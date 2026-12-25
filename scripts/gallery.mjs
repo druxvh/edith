@@ -10,13 +10,13 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const [out, what = "transitions", preset = "editorial-dark", ratio = "16:9", only = ""] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
-const file = path.join(root, "public/sample/maya-raw.mp4");
+const file = path.join(root, "public/sample/podcast.mp4");
 const media = createServer((_, res) => {
   res.setHeader("Content-Length", statSync(file).size);
   createReadStream(file).pipe(res);
 });
 await new Promise((ready) => media.listen(0, "127.0.0.1", ready));
-const aRollSrc = `http://127.0.0.1:${media.address().port}/maya-raw.mp4`;
+const aRollSrc = `http://127.0.0.1:${media.address().port}/podcast.mp4`;
 
 // Lists come from the schema source, so a new kind can never be missed here.
 const schema = readFileSync(path.join(root, "src/types/timeline.ts"), "utf8");

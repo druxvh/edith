@@ -9,7 +9,7 @@ import type {
   TransitionBlock,
 } from "../../types/timeline";
 import { clipKeys, shiftKeys } from "./animate";
-import { buildCaptions } from "./captions";
+import { buildCaptions, speakersIn } from "./captions";
 import { defaultLayers, DIRECTOR_LAYER, layerById, videoLayer } from "./layers";
 import { sanitizeTimelineWithReport, type SanitizeReport } from "./sanitizeTimeline";
 import {
@@ -116,22 +116,65 @@ function placeTransitions(
 const beatsOf = <T extends AiBeat["type"]>(plan: AiEditPlan, type: T) =>
   plan.beats.filter((beat): beat is Extract<AiBeat, { type: T }> => beat.type === type);
 
+const short = (text: string, max: number) => {
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+};
+type GraphicBeat = Exclude<AiBeat, { type: "punch_zoom" | "transition" }>;
+type Drawn = Pick<OverlayBlock, "type" | "props"> & Partial<Pick<OverlayBlock, "transform" | "stage" | "placement">>;
+
+/**
+ * The content of a beat as something the timeline can hold. Beats with no graphic of their own
+ * are drawn by a motion graphic. Null when there is not enough in one to show.
+ */
+function drawBeat(beat: GraphicBeat): Drawn | null {
+  const motion = (kind: string, params: Record<string, string | number | boolean | string[]>, extra: Partial<Drawn> = {}): Drawn => ({ type: "motion", props: { kind, params }, ...extra }) as Drawn;
+  switch (beat.type) {
+    case "timeline": {
+      const events = beat.props.events.filter((e) => e.when.trim() && e.what.trim()).slice(0, 5).map((e) => `${short(e.when.replace(/:/g, "."), 12)}: ${short(e.what, 44)}`);
+      return events.length < 2 ? null : motion("timeline", { title: short(beat.props.title, 48), events, active: clamp(Math.round(beat.props.active), 0, events.length) }, { placement: "center", transform: { x: 0, y: 236, scale: 0.94, rotation: 0, opacity: 1 } });
+    }
+    case "definition":
+      return beat.props.term.trim() && beat.props.meaning.trim() ? motion("definition", { term: short(beat.props.term, 28), kind: "", meaning: short(beat.props.meaning, 170) }) : null;
+    case "versus": {
+      const { left, right, leftNote = "", rightNote = "" } = beat.props;
+      return left.trim() && right.trim() ? motion("versus", { left: short(left, 24), right: short(right, 24), leftNote: short(leftNote, 48), rightNote: short(rightNote, 48), cover: false }, { placement: "center", stage: "dim" }) : null;
+    }
+    case "code":
+      return beat.props.code.trim() ? motion("code", { file: short(beat.props.file || "index.html", 32), code: beat.props.code.split("\n").slice(0, 8).join("\n").slice(0, 600) }, { placement: "center", stage: "blur" }) : null;
+    case "flow": {
+      const steps = beat.props.steps.filter((step) => step.trim()).slice(0, 4).map((step) => short(step, 18));
+      return steps.length < 2 ? null : motion("flow", { title: short(beat.props.title, 40), steps }, { placement: "center", transform: { x: 0, y: 214, scale: 1, rotation: 0, opacity: 1 } });
+    }
+    case "checklist": {
+      const items = beat.props.items.filter((item) => item.trim()).slice(0, 6).map((item) => short(item, 48));
+      return items.length === 0 ? null : { type: "checklist", props: { ...beat.props, title: short(beat.props.title, 60), items } };
+    }
+    case "title_card":
+      return beat.props.title.trim() ? { type: "title_card", props: { ...beat.props, title: short(beat.props.title, 60) } } : null;
+    default:
+      return { type: beat.type, props: beat.props } as Drawn;
+  }
+}
+
 function overlaysFor(plan: AiEditPlan, transcript: TranscriptWord[], segments: ARollSegment[], fps: number, idPrefix: string) {
   return plan.beats.flatMap((beat, i): OverlayBlock[] => {
     if (beat.type === "punch_zoom" || beat.type === "transition") return [];
     const word = spokenWord(transcript, beat.anchorWord);
     if (!word) return [];
-    const { anchorWord: _anchor, durationSeconds, ...block } = beat;
+    const drawn = drawBeat(beat);
+    if (!drawn) return [];
     const startFrame =
       sourceToTimelineExact(segments, secondsToFrames(word.start, fps)) ??
       sourceToTimeline(segments, secondsToFrames(word.start, fps));
     return [
       {
-        ...block,
+        placement: beat.placement,
+        ...drawn,
         id: `${idPrefix}-${i + 1}`,
         layer: DIRECTOR_LAYER,
         startFrame,
-        durationInFrames: Math.max(1, secondsToFrames(durationSeconds, fps)),
+        durationInFrames: Math.max(1, secondsToFrames(beat.durationSeconds, fps)),
       } as OverlayBlock,
     ];
   });
@@ -149,11 +192,13 @@ export interface BuildProjectInput {
   title?: string;
   /** Loudness of the recording, for sound-reactive graphics. */
   loudness?: string;
+  sourceAspect?: number;
 }
 
 /** Turns a director's plan into a complete, sanitized project. No model output gets past this. */
 export function buildProject(input: BuildProjectInput): SanitizeReport {
   const { plan, transcript, fps, sourceDurationInFrames } = input;
+  const speakers = speakersIn(transcript);
   const segments = packSegments(applyZooms(input.segments, transcript, beatsOf(plan, "punch_zoom"), fps));
   return sanitizeTimelineWithReport({
     id: input.id,
@@ -170,7 +215,9 @@ export function buildProject(input: BuildProjectInput): SanitizeReport {
     transitions: placeTransitions(segments, transcript, beatsOf(plan, "transition"), fps),
     captions: buildCaptions(transcript, segments, fps),
     layers: defaultLayers(),
+    ...(speakers.length > 0 && { speakers }),
     ...(input.loudness && { loudness: input.loudness }),
+    ...(input.sourceAspect && { sourceAspect: input.sourceAspect }),
   });
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_CLIP, SAMPLE_TRANSCRIPT } from "../../data/sample";
+import { TALK, TALK_SECONDS } from "../../test/talk";
 import type { OverlayBlock, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { defaultLayers, DIRECTOR_LAYER } from "./layers";
 import { MAX_TRANSITION_FRAMES } from "./transitions";
@@ -8,7 +8,7 @@ import { sanitizeTimeline } from "./sanitizeTimeline";
 import { segmentEnd, sourceToTimelineExact, tightenTranscript, totalDuration } from "./segments";
 
 const fps = 30;
-const sourceFrames = Math.floor(SAMPLE_CLIP.durationInSeconds * fps);
+const sourceFrames = Math.floor(TALK_SECONDS * fps);
 
 const word = (text: string, start: number, end: number, isFiller = false): TranscriptWord => ({
   word: text,
@@ -78,11 +78,11 @@ describe("tightenTranscript", () => {
   });
 
   it("keeps every spoken word of the sample and no fillers", () => {
-    const { segments } = tightenTranscript(SAMPLE_TRANSCRIPT, { fps, durationInFrames: sourceFrames });
+    const { segments } = tightenTranscript(TALK, { fps, durationInFrames: sourceFrames });
     segments.forEach((segment, i) => {
       expect(segment.startFrame).toBe(i === 0 ? 0 : segmentEnd(segments[i - 1]));
     });
-    for (const spoken of SAMPLE_TRANSCRIPT) {
+    for (const spoken of TALK) {
       const middle = Math.round(((spoken.start + spoken.end) / 2) * fps);
       const placed = sourceToTimelineExact(segments, middle);
       if (spoken.isFiller) expect(placed, spoken.word).toBeNull();
@@ -92,11 +92,11 @@ describe("tightenTranscript", () => {
 });
 
 describe("captions", () => {
-  const { segments } = tightenTranscript(SAMPLE_TRANSCRIPT, { fps, durationInFrames: sourceFrames });
-  const captions = buildCaptions(SAMPLE_TRANSCRIPT, segments, fps);
+  const { segments } = tightenTranscript(TALK, { fps, durationInFrames: sourceFrames });
+  const captions = buildCaptions(TALK, segments, fps);
 
   it("covers every kept word once, in order, without overlaps", () => {
-    const spoken = SAMPLE_TRANSCRIPT.filter((w) => !w.isFiller).map((w) => w.word);
+    const spoken = TALK.filter((w) => !w.isFiller).map((w) => w.word);
     const bare = (word: string) => word.replace(/,$/, "");
     expect(captions.flatMap((c) => c.words.map((w) => bare(w.text)))).toEqual(spoken.map(bare));
     captions.slice(1).forEach((caption, i) => {

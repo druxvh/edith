@@ -218,7 +218,7 @@ export function KineticCaptions({ captions, override, speakers }: { captions: Ca
         Object.assign(css, { padding: "0 0.02em 0.06em", backgroundImage: `linear-gradient(100deg, ${style.color}, ${highlight} 45%, ${style.color} 90%)`, backgroundSize: "260% 100%", backgroundPosition: `${(-(frame * 1.6 + i * 14)).toFixed(1)}% 0`, backgroundClip: "text", WebkitBackgroundClip: "text", color: "transparent", opacity: spoken ? 1 : 0.35, filter: `drop-shadow(0 ${u(3)}px ${u(10)}px rgba(0,0,0,0.65))` });
         break;
       default:
-        Object.assign(css, { opacity: spoken ? 1 : 0.55, textShadow: soft });
+        Object.assign(css, { opacity: spoken ? 1 : 0.72, textShadow: soft });
         extra = isActive ? <span style={{ position: "absolute", left: 0, right: 0, bottom: u(-2), height: u(5), borderRadius: u(5), background: highlight, transform: `scaleX(${clamp01(pop)})`, transformOrigin: "left" }} /> : null;
     }
     // Emphasis changes size for every mode, and colour wherever the mode has not already used it.

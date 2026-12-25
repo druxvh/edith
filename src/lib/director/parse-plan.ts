@@ -2,7 +2,8 @@ import { AiBeatSchema, type AiBeat, type AiEditPlan } from "../../types/timeline
 
 /** Small and local models drift from a schema in predictable ways. This accepts what is usable. */
 
-const NUMERIC = new Set(["anchorWord", "endWord", "durationSeconds", "scale", "value", "percentage", "activeIndex"]);
+const NUMERIC = new Set(["anchorWord", "endWord", "durationSeconds", "scale", "value", "percentage", "activeIndex", "active"]);
+const CENTRED = new Set(["kinetic_quote", "title_card", "timeline", "versus", "code", "flow"]);
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** `"12"` becomes 12 where a number belongs, and nulls standing in for "left out" are removed. */
@@ -29,7 +30,7 @@ function toBeat(raw: unknown): AiBeat | null {
         type,
         anchorWord: typeof anchorWord === "number" ? Math.round(anchorWord) : anchorWord,
         durationSeconds: durationSeconds ?? 5,
-        placement: placement ?? (type === "kinetic_quote" ? "center" : "right"),
+        placement: placement ?? (CENTRED.has(String(type)) ? "center" : "right"),
         props: isRecord(props) ? props : rest,
       }
     : { ...value, ...(isRecord(props) ? props : {}), type };

@@ -2,16 +2,24 @@ import { z } from "zod";
 import { TranscriptWordSchema, type TranscriptWord } from "../types/timeline";
 import raw from "./sample-transcript.json";
 
-/** The bundled demo clip. Its transcript is timed to the actual audio in the file. */
+/** The bundled demo clip: two minutes of a real podcast, shortened from a 24-minute episode. */
 export const SAMPLE_CLIP = {
-  src: "/sample/maya-raw.mp4",
-  title: "Fixing week-one churn",
-  durationInSeconds: 116.6,
+  src: "/sample/podcast.mp4",
+  title: "How the web went cross-origin",
+  durationInSeconds: 134.2,
 } as const;
 
-export const SAMPLE_TRANSCRIPT: TranscriptWord[] = z.array(TranscriptWordSchema).parse(raw);
+/** The licence asks for the author, a link, and a note of what was changed. */
+export const SAMPLE_CREDIT = {
+  short: "Clip from “Cross-origin fetches” by Chrome for Developers, CC BY 3.0, shortened.",
+  author: "Chrome for Developers",
+  licence: "CC BY 3.0",
+  licenceUrl: "https://creativecommons.org/licenses/by/3.0/",
+  url: "https://commons.wikimedia.org/wiki/File:Cross-origin_fetches_-_HTTP_203_(vfAHa5GBLio).webm",
+} as const;
 
-/** Stand-in transcript for uploads when no Deepgram key is set, cut to the clip's length. */
-export function mockTranscriptFor(durationInSeconds: number): TranscriptWord[] {
-  return SAMPLE_TRANSCRIPT.filter((word) => word.end <= durationInSeconds);
-}
+const data = z.object({ words: z.array(TranscriptWordSchema), loudness: z.string() }).parse(raw);
+
+/** Heard by the same model people can download, then checked by hand. */
+export const SAMPLE_TRANSCRIPT: TranscriptWord[] = data.words;
+export const SAMPLE_LOUDNESS: string = data.loudness;

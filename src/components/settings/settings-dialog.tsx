@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Field, Segmented, Switch } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { useServerStatus } from "@/components/settings/model-status";
+import { SpeechChoices } from "@/components/settings/speech-page";
 import { SHORTCUTS } from "@/components/studio/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -13,18 +14,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_ANTHROPIC_MODEL, PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/ai/providers";
 import { fetchModels } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
+import { resetWorkspace, setPreference, useLayout } from "@/store/layout-store";
 import { setKey, updateSettings, useSettings } from "@/store/settings-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 
-const PAGES = ["AI Director", "Transcription", "First cut", "Privacy", "Shortcuts"] as const;
-type Page = (typeof PAGES)[number];
+const PAGES = ["AI Director", "Transcription", "First cut", "Editor", "Privacy", "Shortcuts"] as const;
+export type SettingsPage = (typeof PAGES)[number];
+type Page = SettingsPage;
 
 export function SettingsDialog() {
   const dialog = useUiStore((state) => state.dialog);
   const [page, setPage] = useState<Page>("AI Director");
-  const shown = dialog === "shortcuts" ? "Shortcuts" : page;
+  const wanted = useUiStore((state) => state.settingsPage) as Page | null;
+  const shown = dialog === "shortcuts" ? "Shortcuts" : (wanted ?? page);
   return (
-    <Dialog open={dialog !== null} onOpenChange={(open) => !open && setUi({ dialog: null })}>
+    <Dialog open={dialog === "settings" || dialog === "shortcuts"} onOpenChange={(open) => !open && setUi({ dialog: null, settingsPage: null })}>
       <DialogContent className="flex h-[min(640px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogTitle className="flex h-11 shrink-0 items-center border-b px-4 text-sm font-semibold">Settings</DialogTitle>
         <DialogDescription className="sr-only">Models, keys, first-cut choices and shortcuts</DialogDescription>
@@ -37,7 +41,7 @@ export function SettingsDialog() {
                 aria-current={shown === name}
                 onClick={() => {
                   setPage(name);
-                  setUi({ dialog: "settings" });
+                  setUi({ dialog: "settings", settingsPage: null });
                 }}
                 className={cn("h-7 shrink-0 rounded-md px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", shown === name ? "bg-white/14 text-white" : "text-muted-foreground hover:bg-white/6 hover:text-foreground")}
               >
@@ -49,6 +53,7 @@ export function SettingsDialog() {
             {shown === "AI Director" ? <DirectorPage /> : null}
             {shown === "Transcription" ? <TranscriptionPage /> : null}
             {shown === "First cut" ? <FirstCutPage /> : null}
+            {shown === "Editor" ? <EditorPage /> : null}
             {shown === "Privacy" ? <PrivacyPage /> : null}
             {shown === "Shortcuts" ? <ShortcutsPage /> : null}
           </div>
@@ -110,7 +115,7 @@ function DirectorPage() {
               role="radio"
               aria-checked={on}
               onClick={() => choose(id)}
-              className={cn("rounded-md px-3 py-2 text-left ring-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-blue/20 ring-value" : "bg-white/4 ring-line hover:bg-white/8")}
+              className={cn("rounded-md px-3 py-2 text-left ring-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-white/10 ring-white/50" : "bg-white/3 ring-line hover:bg-white/7")}
             >
               <span className="block font-semibold">{id ? PROVIDERS[id].name : onServer ? "This server’s key" : "No model"}</span>
               <span className="block truncate text-xs text-muted-foreground">{id ? PROVIDERS[id].summary : onServer ? status?.defaultModel : "Built-in rules"}</span>
@@ -225,13 +230,28 @@ function TranscriptionPage() {
   const id = useId();
   return (
     <>
-      <Intro title="Hearing your clip">Edith uses Deepgram to time every word, including the ums. Captions, cuts and graphics all hang on those timings.</Intro>
-      <Field label="Deepgram key" htmlFor={id} hint={<a href="https://console.deepgram.com" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-value hover:underline">Get a key from Deepgram<ExternalLink className="size-3" aria-hidden="true" /></a>}>
-        <KeyInput id={id} value={key} placeholder={status?.deepgram ? "Using the key on this server" : "Paste your key"} onChange={(value) => setKey("deepgram", value)} />
-      </Field>
-      {!key && status && !status.deepgram ? (
-        <p className="mt-4 max-w-prose rounded-md bg-[#ffb84d]/12 p-3 text-pretty ring-1 ring-[#ffb84d]/35">Without a key, your own clips get the sample script’s words as a stand-in. The sample clip works fully either way.</p>
-      ) : null}
+      <Intro title="Who listens to your clip">Edith times every word, including the ums. Captions, cuts and graphics all hang on those timings.</Intro>
+      <SpeechChoices hasKey={Boolean(key) || Boolean(status?.deepgram)} />
+      <div className="mt-4">
+        <Field label="Deepgram key" htmlFor={id} hint="Only needed if you want Deepgram to listen.">
+          <KeyInput id={id} value={key} placeholder={status?.deepgram ? "Using the key on this server" : "Paste your key"} onChange={(value) => setKey("deepgram", value)} />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function EditorPage() {
+  const autoPreview = useLayout((state) => state.autoPreview);
+  const snapping = useUiStore((state) => state.snapping);
+  return (
+    <>
+      <Intro title="How the editor behaves">Arrange the panels themselves from the Layout menu at the top.</Intro>
+      <div className="max-w-md space-y-4">
+        <Switch label="Play what I add" hint="Plays the moment around a new graphic, transition or camera move once, so you see its effect at once." checked={autoPreview} onChange={(on) => setPreference({ autoPreview: on })} />
+        <Switch label="Snap to edges" hint="Things line up with cuts, markers and each other while you drag. Hold Alt to ignore it once." checked={snapping} onChange={(on) => setUi({ snapping: on })} />
+        <div className="flex items-center gap-3 pt-1"><Button variant="secondary" size="sm" onClick={resetWorkspace}>Put every panel back</Button></div>
+      </div>
     </>
   );
 }
@@ -265,7 +285,7 @@ function PrivacyPage() {
       <div className="max-w-prose space-y-4">
         <Switch label="Remember keys in this browser" hint="Turn this off on a shared computer. Keys are then forgotten when the browser closes." checked={remember} onChange={(rememberKeys) => updateSettings({ rememberKeys })} />
         <dl className="space-y-3 text-pretty">
-          <div><dt className="font-semibold">Your video</dt><dd className="text-muted-foreground">Stays on the computer running Edith. With a Deepgram key, the clip is sent to Deepgram to be transcribed.</dd></div>
+          <div><dt className="font-semibold">Your video</dt><dd className="text-muted-foreground">Stays on the computer running Edith, and so does listening to it when you use a model here. If you choose Deepgram, the clip is sent there to be transcribed.</dd></div>
           <div><dt className="font-semibold">Your words</dt><dd className="text-muted-foreground">The transcript goes to the model you choose. With Ollama it never leaves your computer.</dd></div>
           <div><dt className="font-semibold">Your projects</dt><dd className="text-muted-foreground">Saved in this browser. Clearing its data removes them, so download the edit list from Export to keep a copy.</dd></div>
         </dl>

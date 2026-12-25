@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { dressSample } from "@/data/sample-project";
 import { directEdit, type Direction } from "@/lib/director";
 import { buildProject } from "@/lib/edl/applyPlan";
 import { tightenTranscript } from "@/lib/edl/segments";
@@ -10,7 +11,7 @@ import { AiEditRequestSchema, type AiEditResponse } from "@/types/timeline";
 export async function POST(request: Request) {
   const body = AiEditRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return apiError("Send { transcript, activePresetId, durationInFrames }.", 400);
-  const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim, cut, graphics, director, brief } = body.data;
+  const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim, cut, graphics, director, brief, loudness, sourceAspect } = body.data;
 
   const { segments, stats } = tightenTranscript(transcript, { fps: FPS, durationInFrames, trim, cut });
 
@@ -28,8 +29,11 @@ export async function POST(request: Request) {
       activePresetId,
       aRollSrc,
       title,
+      loudness,
+      sourceAspect,
     });
-    return Response.json({ project, director: directed.director, model: directed.model, stats, notes: [...directed.notes, ...pacing] } satisfies AiEditResponse);
+    const finished = directed.director === "sample" ? dressSample(project) : project;
+    return Response.json({ project: finished, director: directed.director, model: directed.model, stats, notes: [...directed.notes, ...pacing] } satisfies AiEditResponse);
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     console.error("AI edit failed", error instanceof Error ? error.message : error);

@@ -1,16 +1,18 @@
 "use client";
 
-import { Check, ChevronRight, Cpu, Film, Loader2, TriangleAlert, Upload } from "lucide-react";
-import { useId, useRef } from "react";
+import { ArrowLeft, Check, ChevronRight, CircleAlert, Cpu, Ear, Loader2 } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { Field, Segmented, Switch } from "@/components/bench/fields";
-import { Panel, PanelTitle } from "@/components/bench/panel";
 import type { Clip } from "@/components/home/clip";
 import { useDirector, useServerStatus } from "@/components/settings/model-status";
+import { engineFor, SpeechChoices, useSpeech } from "@/components/settings/speech-page";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ASPECTS, type AspectRatio } from "@/lib/edl/edit";
 import { formatClock } from "@/lib/edl/time";
+import { SPEECH_MODELS } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import { updateSettings, useSettings } from "@/store/settings-store";
 import { setUi } from "@/store/ui-store";
@@ -19,7 +21,8 @@ export type Stage = "upload" | "transcribe" | "direct" | "open";
 export interface Job {
   stages: Stage[];
   stage: Stage;
-  uploaded: number;
+  /** How far the current stage has got, from 0 to 1, when that is known. */
+  share: number | null;
   error: string | null;
 }
 export interface EditSettings {
@@ -30,156 +33,128 @@ export interface EditSettings {
 }
 
 const STAGE_NAMES: Record<Stage, string> = {
-  upload: "Uploading the clip",
-  transcribe: "Timing every word",
+  upload: "Copying the clip",
+  transcribe: "Listening to every word",
   direct: "Cutting and placing graphics",
-  open: "Opening the studio",
+  open: "Opening the editor",
 };
 
-export function NewEditPanel({
-  clip,
-  reading,
-  settings,
-  job,
-  onSettings,
-  onFile,
-  onSample,
-  onCreate,
-  onCancel,
-}: {
-  clip: Clip | null;
-  reading: boolean;
-  settings: EditSettings;
-  job: Job | null;
-  onSettings: (patch: Partial<EditSettings>) => void;
-  onFile: (file: File) => void;
-  onSample: () => void;
-  onCreate: () => void;
-  onCancel: () => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
+/** Choices for a new edit, beside its preview. Every one of them can be changed later. */
+export function NewEditPanel({ clip, settings, job, onSettings, onBack, onCreate, onCancel }: { clip: Clip; settings: EditSettings; job: Job | null; onSettings: (patch: Partial<EditSettings>) => void; onBack: () => void; onCreate: () => void; onCancel: () => void }) {
   const cut = useSettings((s) => s.cut);
   const brief = useSettings((s) => s.brief);
-  const deepgram = useSettings((s) => s.keys.deepgram);
-  const status = useServerStatus();
   const director = useDirector();
   const ids = { title: useId(), notes: useId() };
-  const demoWords = clip?.kind === "upload" && status !== null && !status.deepgram && !deepgram;
-  const picker = (
-    <input
-      ref={input}
-      type="file"
-      accept="video/mp4,video/quicktime,video/webm,.mov"
-      className="sr-only"
-      tabIndex={-1}
-      aria-label="Choose a video file"
-      onChange={(event) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (file) onFile(file);
-      }}
-    />
-  );
-
   return (
-    <Panel label="New edit">
-      <PanelTitle>New edit</PanelTitle>
+    <section aria-label="New edit" className="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-panel">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
+        <Button variant="ghost" size="sm" disabled={job !== null} onClick={onBack}><ArrowLeft aria-hidden="true" />Back</Button>
+        <p className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground tabular">{formatClock(clip.durationInSeconds)}, {clip.width} × {clip.height}</p>
+        <span className="w-2" />
+      </div>
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="space-y-4 p-4">
-          {picker}
-          {clip ? (
-            <div className="flex items-center gap-3 rounded-md bg-white/5 p-2.5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-clip-video"><Film className="size-5" aria-hidden="true" /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{clip.kind === "sample" ? "Sample clip" : clip.title}</span>
-                <span className="block text-xs text-muted-foreground tabular">{formatClock(clip.durationInSeconds)}, {clip.width} × {clip.height}</span>
-              </span>
-              <Button variant="secondary" size="sm" disabled={job !== null || reading} onClick={() => input.current?.click()}>Replace</Button>
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed border-[#5a5a5a] px-4 py-6 text-center">
-              <Upload className="mx-auto size-6 text-value" strokeWidth={1.6} aria-hidden="true" />
-              <p className="mt-3 text-[0.9375rem] font-semibold">Drop a video of someone talking</p>
-              <p className="mt-1 text-xs text-pretty text-muted-foreground">MP4, MOV or WebM. One to two minutes works best.</p>
-              <div className="mt-4 flex flex-col items-center gap-2">
-                <Button disabled={reading} onClick={() => input.current?.click()}>{reading ? "Reading the file" : "Choose a file"}</Button>
-                <Button variant="ghost" size="sm" disabled={reading} onClick={onSample}>Try sample 2-min clip</Button>
-              </div>
-            </div>
-          )}
-          {demoWords ? (
-            <button type="button" onClick={() => setUi({ dialog: "settings" })} className="flex w-full gap-2.5 rounded-md bg-[#ffb84d]/12 p-3 text-left ring-1 ring-[#ffb84d]/35 outline-none hover:bg-[#ffb84d]/18 focus-visible:ring-2 focus-visible:ring-ring">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[#ffb84d]" aria-hidden="true" />
-              <span className="text-xs leading-relaxed text-pretty"><span className="block text-sm font-semibold">Edith can’t hear this clip yet</span>Without a Deepgram key the captions use demo words and nothing is trimmed. Add a key in Settings.</span>
-            </button>
+        <fieldset disabled={job !== null} className="space-y-4 p-4 disabled:opacity-50">
+          <Field label="Name" htmlFor={ids.title}><Input id={ids.title} value={settings.title} maxLength={80} placeholder="Untitled edit" onChange={(event) => onSettings({ title: event.target.value })} /></Field>
+          <Field label="Shape">
+            <Segmented label="Shape of the video" value={settings.aspect} onChange={(aspect) => onSettings({ aspect })} options={(Object.keys(ASPECTS) as AspectRatio[]).map((value) => ({ value, label: value }))} />
+          </Field>
+          {clip.kind === "upload" ? <Listener /> : null}
+          <Field label="Graphics">
+            <Segmented
+              label="Graphics"
+              value={settings.graphics ? brief.density : "none"}
+              onChange={(value) => {
+                onSettings({ graphics: value !== "none" });
+                if (value !== "none") updateSettings({ brief: { ...brief, density: value } });
+              }}
+              options={[{ value: "none", label: "None" }, { value: "light", label: "A few" }, { value: "balanced", label: "Balanced" }, { value: "rich", label: "Many" }]}
+            />
+          </Field>
+          {settings.graphics ? (
+            <>
+              <ChoiceRow icon={<Cpu aria-hidden="true" />} title={director.name} detail={director.connected ? `Directs the edit, ${director.detail}` : "Directs the edit. Connect Claude, GPT, Gemini or Ollama"} onClick={() => setUi({ dialog: "settings", settingsPage: "AI Director" })} />
+              {director.connected ? <Field label="Notes for the director" htmlFor={ids.notes}><Textarea id={ids.notes} rows={2} maxLength={1500} value={settings.notes} placeholder="Optional. What matters in this one?" onChange={(event) => onSettings({ notes: event.target.value })} /></Field> : null}
+            </>
           ) : null}
-
-          <fieldset disabled={job !== null} className="space-y-4 disabled:opacity-50">
-            <Field label="Name" htmlFor={ids.title}><Input id={ids.title} value={settings.title} maxLength={80} placeholder="Untitled edit" onChange={(event) => onSettings({ title: event.target.value })} /></Field>
-            <Field label="Frame">
-              <Segmented label="Frame shape" value={settings.aspect} onChange={(aspect) => onSettings({ aspect })} options={(Object.keys(ASPECTS) as AspectRatio[]).map((value) => ({ value, label: value }))} />
-            </Field>
-          </fieldset>
-        </div>
-
-        <div className="space-y-4 border-t p-4">
-          <h3 className="font-semibold">First cut</h3>
-          <fieldset disabled={job !== null} className="space-y-3.5 disabled:opacity-50">
-            <Switch label="Cut long pauses" checked={cut.pauses} onChange={(pauses) => updateSettings({ cut: { ...cut, pauses } })} />
-            <Switch label="Cut filler words" checked={cut.fillers} onChange={(fillers) => updateSettings({ cut: { ...cut, fillers } })} />
-            <Field label="Graphics">
-              <Segmented
-                label="Graphics"
-                value={settings.graphics ? brief.density : "none"}
-                onChange={(value) => {
-                  onSettings({ graphics: value !== "none" });
-                  if (value !== "none") updateSettings({ brief: { ...brief, density: value } });
-                }}
-                options={[{ value: "none", label: "None" }, { value: "light", label: "A few" }, { value: "balanced", label: "Balanced" }, { value: "rich", label: "Many" }]}
-              />
-            </Field>
-            {settings.graphics ? (
-              <>
-                <button type="button" onClick={() => setUi({ dialog: "settings" })} className="flex w-full items-center gap-2.5 rounded-md bg-white/5 p-2.5 text-left outline-none hover:bg-white/9 focus-visible:ring-2 focus-visible:ring-ring">
-                  <Cpu className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1"><span className="block truncate">{director.name}</span><span className="block truncate text-xs text-muted-foreground">{director.connected ? director.detail : "Use Claude, GPT, Gemini, Ollama and more"}</span></span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                </button>
-                {director.connected ? <Field label="Notes for the director" htmlFor={ids.notes}><Textarea id={ids.notes} rows={2} maxLength={1500} value={settings.notes} placeholder="Optional. What matters in this one?" onChange={(event) => onSettings({ notes: event.target.value })} /></Field> : null}
-              </>
-            ) : null}
-          </fieldset>
-        </div>
+          <Switch label="Cut long pauses" checked={cut.pauses} onChange={(pauses) => updateSettings({ cut: { ...cut, pauses } })} />
+          <Switch label="Cut filler words" checked={cut.fillers} onChange={(fillers) => updateSettings({ cut: { ...cut, fillers } })} />
+        </fieldset>
       </div>
-
       <div className="shrink-0 border-t p-4">
-        {job ? (
-          <div aria-live="polite">
-            <ol className="space-y-2">
-              {job.stages.map((stage, i) => {
-                const now = job.stages.indexOf(job.stage);
-                const state = i < now ? "done" : i > now ? "waiting" : job.error ? "failed" : "active";
-                return (
-                  <li key={stage} className={cn("flex items-center gap-2.5", state === "waiting" && "text-muted-foreground")}>
-                    <span className="flex size-4 items-center justify-center" aria-hidden="true">
-                      {state === "done" ? <Check className="size-4 text-[#5fd38d]" /> : state === "active" ? <Loader2 className="size-4 animate-spin text-value" /> : state === "failed" ? <TriangleAlert className="size-4 text-destructive" /> : <span className="size-1.5 rounded-full bg-[#5a5a5a]" />}
-                    </span>
-                    <span className="flex-1">{STAGE_NAMES[stage]}</span>
-                    {stage === "upload" && state === "active" ? <span className="text-xs text-muted-foreground tabular">{Math.round(job.uploaded * 100)}%</span> : null}
-                  </li>
-                );
-              })}
-            </ol>
-            {job.error ? <p role="alert" className="mt-3 rounded-md bg-destructive/12 p-2.5 text-pretty text-destructive">{job.error}</p> : null}
-            <div className="mt-3 flex gap-2">
-              {job.error ? <Button className="flex-1" onClick={onCreate}>Try again</Button> : null}
-              <Button variant="outline" className={job.error ? undefined : "w-full"} onClick={onCancel}>{job.error ? "Close" : "Cancel"}</Button>
-            </div>
-          </div>
-        ) : (
-          <Button size="lg" className="w-full" disabled={!clip || reading} onClick={onCreate}>Create edit</Button>
-        )}
+        {job ? <Progress job={job} onRetry={onCreate} onCancel={onCancel} /> : <Button size="lg" className="w-full" onClick={onCreate}>Create edit</Button>}
       </div>
-    </Panel>
+    </section>
+  );
+}
+
+function ChoiceRow({ icon, title, detail, onClick }: { icon: ReactNode; title: string; detail: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-3 text-left outline-none hover:bg-white/9 focus-visible:ring-2 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+      {icon}
+      <span className="min-w-0 flex-1"><span className="block truncate">{title}</span><span className="block text-xs text-pretty text-muted-foreground">{detail}</span></span>
+      <ChevronRight aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Who will hear the clip. Until something can, it says what that means and how to change it. */
+function Listener() {
+  const choice = useSettings((s) => s.speech);
+  const key = useSettings((s) => s.keys.deepgram);
+  const server = useServerStatus();
+  const { status } = useSpeech();
+  const [open, setOpen] = useState(false);
+  const hasKey = Boolean(key) || Boolean(server?.deepgram);
+  const engine = engineFor(choice, status, hasKey);
+  const waiting = status === null || server === null;
+  return (
+    <>
+      {engine || waiting ? (
+        <ChoiceRow icon={<Ear aria-hidden="true" />} title={waiting ? "Checking speech recognition" : engine === "deepgram" ? "Deepgram Nova-3" : `${SPEECH_MODELS[engine as "accurate"].name}, on this computer`} detail={engine === "deepgram" ? "Listens to the clip over the internet" : "Listens to the clip. Nothing leaves this computer"} onClick={() => setOpen(true)} />
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className="flex w-full items-start gap-3 rounded-xl bg-[#ffb84d]/12 p-3 text-left ring-1 ring-[#ffb84d]/35 outline-none hover:bg-[#ffb84d]/18 focus-visible:ring-2 focus-visible:ring-ring">
+          <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ffb84d]" aria-hidden="true" />
+          <span className="text-xs leading-relaxed text-pretty"><span className="block text-sm font-semibold">Edith can’t hear clips yet</span>Choose who should listen. Until then you get the plain clip, without captions, cuts or graphics.</span>
+        </button>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogTitle>Who should listen?</DialogTitle>
+          <DialogDescription>Captions, cuts and graphics all start from the words in your clip.</DialogDescription>
+          {open ? <SpeechChoices hasKey={hasKey} /> : null}
+          <div className="flex justify-end"><Button onClick={() => setOpen(false)}>Done</Button></div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function Progress({ job, onRetry, onCancel }: { job: Job; onRetry: () => void; onCancel: () => void }) {
+  return (
+    <div aria-live="polite">
+      <ol className="space-y-2.5">
+        {job.stages.map((stage, i) => {
+          const now = job.stages.indexOf(job.stage);
+          const state = i < now ? "done" : i > now ? "waiting" : job.error ? "failed" : "active";
+          return (
+            <li key={stage}>
+              <div className={cn("flex items-center gap-2.5", state === "waiting" && "text-muted-foreground")}>
+                <span className="flex size-4 items-center justify-center" aria-hidden="true">
+                  {state === "done" ? <Check className="size-4 text-[#5fd38d]" /> : state === "active" ? <Loader2 className="size-4 animate-spin" /> : state === "failed" ? <CircleAlert className="size-4 text-destructive" /> : <span className="size-1.5 rounded-full bg-white/25" />}
+                </span>
+                <span className="flex-1">{STAGE_NAMES[stage]}</span>
+                {state === "active" && job.share !== null ? <span className="font-mono text-xs text-muted-foreground tabular">{Math.round(job.share * 100)}%</span> : null}
+              </div>
+              {state === "active" && job.share !== null ? <span className="mt-2 ml-6.5 block h-1 overflow-hidden rounded-full bg-white/12"><span className="block h-full rounded-full bg-white transition-[width] duration-300" style={{ width: `${job.share * 100}%` }} /></span> : null}
+            </li>
+          );
+        })}
+      </ol>
+      {job.error ? <p role="alert" className="mt-3 rounded-lg bg-destructive/12 p-2.5 text-pretty text-destructive">{job.error}</p> : null}
+      <div className="mt-3.5 flex gap-2">
+        {job.error ? <Button className="flex-1" onClick={onRetry}>Try again</Button> : null}
+        <Button variant="outline" className={job.error ? undefined : "w-full"} onClick={onCancel}>{job.error ? "Close" : "Cancel"}</Button>
+      </div>
+    </div>
   );
 }

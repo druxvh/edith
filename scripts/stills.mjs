@@ -14,13 +14,13 @@ const serveUrl = await bundle({
   entryPoint: path.join(root, "src/remotion/index.ts"),
   publicDir: path.join(root, "public"),
 });
-// The renderer needs an absolute URL for the A-roll, so serve that one file.
-const media = createServer((_, res) => createReadStream(path.join(root, "public/sample/maya-raw.mp4")).pipe(res));
-await new Promise((ready) => media.listen(0, "127.0.0.1", ready));
-const aRollSrc = `http://127.0.0.1:${media.address().port}/maya-raw.mp4`;
 const browser = await openBrowser("chrome");
 const base = await selectComposition({ serveUrl, id: "Main", puppeteerInstance: browser });
-const project = base.defaultProps.project;
+const { project } = base.defaultProps;
+// The renderer needs an absolute URL for the footage, so serve that one file.
+const media = createServer((_, res) => createReadStream(path.join(root, "public", project.aRollSrc)).pipe(res));
+await new Promise((ready) => media.listen(0, "127.0.0.1", ready));
+const aRollSrc = `http://127.0.0.1:${media.address().port}${project.aRollSrc}`;
 const presets = ["editorial-dark", "clean-saas-light", "high-energy-creator"].filter((p) => !onlyPreset || p === onlyPreset);
 const ratios = ["16:9", "9:16"].filter((r) => !onlyRatio || r === onlyRatio);
 const frames = frameList

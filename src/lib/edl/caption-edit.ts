@@ -1,6 +1,6 @@
 import type { CaptionBlock, CaptionOverride, Speaker, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { byStart, nearestStart, trimBounds, type Edge } from "./blocks";
-import { buildCaptions } from "./captions";
+import { buildCaptions, newSpeaker } from "./captions";
 import { clamp } from "./time";
 
 /** Manual edits to captions. */
@@ -87,14 +87,10 @@ export const rebuildCaptions = (project: TimelineProject, words: TranscriptWord[
 /* Speakers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Colours given to speakers in turn. Bright enough to read over footage. */
-const SPEAKER_COLORS = ["#7CC4FF", "#FFD166", "#9BE7A5", "#FF9AA8", "#C9A7FF", "#7EE3E0"];
-
 export function addSpeaker(project: TimelineProject, id: string, name?: string): TimelineProject {
   const speakers = project.speakers ?? [];
   if (speakers.some((s) => s.id === id)) return project;
-  const speaker: Speaker = { id, name: name ?? `Speaker ${speakers.length + 1}`, color: SPEAKER_COLORS[speakers.length % SPEAKER_COLORS.length] };
-  return { ...project, speakers: [...speakers, speaker] };
+  return { ...project, speakers: [...speakers, newSpeaker(id, speakers.length, name)] };
 }
 
 export const updateSpeaker = (project: TimelineProject, id: string, patch: Partial<Omit<Speaker, "id">>): TimelineProject => ({

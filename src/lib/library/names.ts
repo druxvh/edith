@@ -1,4 +1,5 @@
 import { blockById, type BlockRef } from "../edl/edit";
+import { graphicParams } from "../../remotion/graphics";
 import type { OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
 import { TRANSITION_NAMES } from "./transitions";
 
@@ -42,7 +43,8 @@ export function overlayLabel(overlay: OverlayBlock): string {
     case "annotation":
       return kindName(overlay.props.shape);
     case "motion": {
-      const { params, kind } = overlay.props;
+      const { kind } = overlay.props;
+      const params = graphicParams(kind, overlay.props.params);
       const said = TEXT_PARAMS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
       return said?.replace(/\s+/g, " ") ?? kindName(kind);
     }

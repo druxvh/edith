@@ -20,7 +20,7 @@ export const sampleClip: Clip = {
   height: 1080,
 };
 
-const MAX_SECONDS = 10 * 60;
+const MAX_SECONDS = 30 * 60;
 const MIN_SECONDS = 3;
 
 /** Checks a chosen file in the browser, so a bad one is caught before any upload. */
@@ -29,7 +29,7 @@ export async function readClip(file: File): Promise<Clip> {
   const previewUrl = URL.createObjectURL(file);
   try {
     const info = await readVideoInfo(previewUrl);
-    if (info.durationInSeconds > MAX_SECONDS) throw new Error("Clips can be up to 10 minutes long. Trim this one and try again.");
+    if (info.durationInSeconds > MAX_SECONDS) throw new Error("Clips can be up to 30 minutes long. Trim this one and try again.");
     if (info.durationInSeconds < MIN_SECONDS) throw new Error("That clip is too short to edit. Use at least 3 seconds.");
     return { kind: "upload", title: file.name.replace(/\.[^.]+$/, ""), previewUrl, file, ...info };
   } catch (error) {

@@ -1,4 +1,4 @@
-import type { ARollSegment, CaptionBlock, CaptionWord, TranscriptWord } from "../../types/timeline";
+import type { ARollSegment, CaptionBlock, CaptionWord, Speaker, TranscriptWord } from "../../types/timeline";
 import { sourceToTimelineExact, totalDuration } from "./segments";
 import { secondsToFrames } from "./time";
 
@@ -32,6 +32,17 @@ function withoutOrphanComma(word: TranscriptWord, next: TranscriptWord | undefin
   return JOINING_WORDS.has(bare.toLowerCase()) ? bare : word.word;
 }
 
+/** Colours given to speakers in turn. Bright enough to read over footage. */
+export const SPEAKER_COLORS = ["#7CC4FF", "#FFD166", "#9BE7A5", "#FF9AA8", "#C9A7FF", "#7EE3E0"];
+export const newSpeaker = (id: string, index: number, name?: string): Speaker => ({ id, name: name ?? `Speaker ${index + 1}`, color: SPEAKER_COLORS[index % SPEAKER_COLORS.length] });
+const speakerId = (voice: number) => `speaker-${voice + 1}`;
+
+/** The people in a transcript, in the order they first speak. Empty when there is only one voice. */
+export function speakersIn(transcript: TranscriptWord[]): Speaker[] {
+  const voices = [...new Set(transcript.flatMap((word) => word.speaker ?? []))];
+  return voices.length < 2 ? [] : voices.map((voice, i) => newSpeaker(speakerId(voice), i));
+}
+
 /**
  * Groups kept words into phrases. Phrases are theme-neutral: each preset splits them
  * further at render time (`captionStyle.maxWords`), so switching looks never edits data.
@@ -42,12 +53,13 @@ export function buildCaptions(
   fps: number,
 ): CaptionBlock[] {
   const end = totalDuration(segments);
+  const several = speakersIn(transcript).length > 0;
   const placed = transcript.flatMap((word, i) => {
     if (word.isFiller) return [];
     const from = sourceToTimelineExact(segments, secondsToFrames(word.start, fps));
     if (from === null) return [];
     const length = Math.max(2, secondsToFrames(word.end - word.start, fps));
-    return [{ text: withoutOrphanComma(word, transcript[i + 1]), from, to: Math.min(end, from + length) }];
+    return [{ text: withoutOrphanComma(word, transcript[i + 1]), from, to: Math.min(end, from + length), speaker: several ? word.speaker : undefined }];
   });
 
   // Sentences first, then an even split, so no caption is left holding one stray word.
@@ -58,6 +70,7 @@ export function buildCaptions(
     const startsNew =
       !group ||
       !last ||
+      word.speaker !== last.speaker ||
       /[.?!]["')\]]?$/.test(last.text) ||
       word.from - last.to > MAX_GAP_SECONDS * fps;
     if (startsNew) sentences.push([word]);
@@ -71,6 +84,7 @@ export function buildCaptions(
     const endFrame = Math.max(startFrame + 1, Math.min(nextStart, group.at(-1)!.to + TAIL_FRAMES));
     return {
       id: `cap-${index + 1}`,
+      ...(group[0].speaker !== undefined && { speaker: speakerId(group[0].speaker) }),
       startFrame,
       durationInFrames: endFrame - startFrame,
       words: group.map((word) => ({

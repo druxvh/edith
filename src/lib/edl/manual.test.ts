@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_TRANSCRIPT } from "../../data/sample";
-import { SAMPLE_PLAN } from "../../data/sample-plan";
-import { sampleProject } from "../../data/sample-project";
+import { TALK } from "../../test/talk";
+import { TALK_PLAN } from "../../test/talk-plan";
+import { talkProject } from "../../test/talk-project";
 import { buildClips } from "../../remotion/clips";
 import { EASES, OVERLAY_TYPES, TimelineProjectSchema, type OverlayBlock, type TimelineProject } from "../../types/timeline";
 import { clipKeys, ease, setKey, shiftKeys, valueAt } from "./animate";
@@ -13,7 +13,7 @@ import { sourceEnd, sourceToTimelineExact, timelineToSource } from "./segments";
 import { upgradeProject } from "./upgrade";
 import { visibilityOf } from "./visibility";
 
-const base = sampleProject("editorial-dark");
+const base = talkProject("editorial-dark");
 const wordsOf = (p: TimelineProject) => p.captions.flatMap((c) => c.words.map((w) => w.text));
 
 function expectValid(project: TimelineProject) {
@@ -330,16 +330,16 @@ describe("clips", () => {
 });
 
 describe("editing by transcript", () => {
-  const word = SAMPLE_TRANSCRIPT.findIndex((w) => w.word.startsWith("embarrassing"));
-  const from = Math.round(SAMPLE_TRANSCRIPT[word - 2].start * 30);
-  const to = Math.round(SAMPLE_TRANSCRIPT[word].end * 30);
+  const word = TALK.findIndex((w) => w.word.startsWith("embarrassing"));
+  const from = Math.round(TALK[word - 2].start * 30);
+  const to = Math.round(TALK[word].end * 30);
 
   it("cuts words out and brings them back", () => {
     const cut = edit.cutSource(base, from, to);
     expectValid(cut);
     expect(cut.durationInFrames).toBeLessThan(base.durationInFrames);
     expect(wordsOf(cut)).not.toContain("embarrassing.");
-    const restored = edit.restoreSource(cut, SAMPLE_TRANSCRIPT, from, to);
+    const restored = edit.restoreSource(cut, TALK, from, to);
     expectValid(restored);
     expect(wordsOf(restored)).toContain("embarrassing.");
     expect(Math.abs(restored.durationInFrames - base.durationInFrames)).toBeLessThanOrEqual(6);
@@ -349,7 +349,7 @@ describe("editing by transcript", () => {
   it("leaves no extra cut behind after bringing words back", () => {
     const middle = base.aRollSegments.find((s) => s.durationInFrames > 100)!;
     const [a, b] = [middle.sourceStartFrame + 40, middle.sourceStartFrame + 60];
-    const restored = edit.restoreSource(edit.cutSource(base, a, b), SAMPLE_TRANSCRIPT, a, b);
+    const restored = edit.restoreSource(edit.cutSource(base, a, b), TALK, a, b);
     expect(restored.aRollSegments).toEqual(base.aRollSegments);
   });
 
@@ -398,7 +398,7 @@ describe("sound and markers", () => {
 describe("directing an existing edit", () => {
   it("replaces the director’s layer and keeps cuts, captions and hand-placed graphics", () => {
     const mine = edit.addOverlay(base, "text", 700, "mine")!;
-    const { project } = redirectProject(mine, { ...SAMPLE_PLAN, beats: SAMPLE_PLAN.beats.slice(0, 5) }, SAMPLE_TRANSCRIPT, { transitions: false, idPrefix: "r1" });
+    const { project } = redirectProject(mine, { ...TALK_PLAN, beats: TALK_PLAN.beats.slice(0, 5) }, TALK, { transitions: false, idPrefix: "r1" });
     expect(project.overlays.some((o) => o.id === "mine")).toBe(true);
     expect(project.overlays.filter((o) => o.layer === layers.DIRECTOR_LAYER).length).toBeLessThan(base.overlays.length);
     expect(project.aRollSegments).toBe(mine.aRollSegments);

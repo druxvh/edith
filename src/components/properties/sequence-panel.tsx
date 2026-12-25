@@ -36,7 +36,7 @@ function DemoNotice() {
       <div>
         <p className="font-semibold">These are demo words, not yours</p>
         <p className="mt-1 text-pretty text-foreground/80">Speech recognition was not set up when this edit was made, so the captions and graphics come from the sample script and nothing is trimmed.</p>
-        <Button variant="secondary" size="sm" className="mt-2.5" onClick={() => setUi({ dialog: "settings" })}>Set up speech recognition</Button>
+        <Button variant="secondary" size="sm" className="mt-2.5" onClick={() => setUi({ dialog: "settings", settingsPage: "Transcription" })}>Set up speech recognition</Button>
       </div>
     </div>
   );

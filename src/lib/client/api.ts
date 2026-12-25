@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { ServerStatusSchema, type Connection, type ServerStatus } from "@/lib/ai/providers";
+import { SpeechStatusSchema, type SpeechEngine, type SpeechModelId, type SpeechStatus } from "@/lib/speech";
 import {
   AiEditResponseSchema,
   AiPlanResponseSchema,
-  TranscribeResponseSchema,
+  TranscribeLineSchema,
   type AiEditRequest,
   type AiEditResponse,
   type AiPlanRequest,
@@ -36,8 +37,39 @@ async function postJson<S extends z.ZodType>(url: string, body: unknown, schema:
   return schema.parse(await response.json());
 }
 
-export const transcribe = (src: string, durationInSeconds: number, deepgramKey?: string, signal?: AbortSignal): Promise<TranscribeResponse> =>
-  postJson("/api/transcribe", { src, durationInSeconds, deepgramKey }, TranscribeResponseSchema, signal);
+/** Has a clip listened to. The answer arrives in lines, so progress can be shown on the way. */
+export async function transcribe(body: { src: string; durationInSeconds: number; engine?: SpeechEngine; deepgramKey?: string }, options: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<TranscribeResponse> {
+  let response: Response;
+  try {
+    response = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: options.signal });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new Error(UNREACHABLE);
+  }
+  if (!response.ok || !response.body) throw new Error(await readError(response));
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    rest += value ?? "";
+    const lines = rest.split("\n");
+    rest = lines.pop() ?? "";
+    for (const text of lines.filter(Boolean)) {
+      const line = TranscribeLineSchema.parse(JSON.parse(text));
+      if (line.type === "progress") options.onProgress?.(line.share);
+      else if (line.type === "done") return line.result;
+      else throw new Error(line.message);
+    }
+    if (done) throw new Error("The server stopped before the clip was heard. Try again.");
+  }
+}
+
+export const speechStatus = async (signal?: AbortSignal): Promise<SpeechStatus> => {
+  const response = await fetch("/api/speech", { signal, cache: "no-store" });
+  if (!response.ok) throw new Error(await readError(response));
+  return SpeechStatusSchema.parse(await response.json());
+};
+export const speechAction = (model: SpeechModelId, action: "download" | "cancel" | "remove"): Promise<SpeechStatus> => postJson("/api/speech", { model, action }, SpeechStatusSchema);
 
 export const requestEdit = (body: AiEditRequest, signal?: AbortSignal): Promise<AiEditResponse> =>
   postJson("/api/ai-edit", body, AiEditResponseSchema, signal);

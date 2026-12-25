@@ -127,8 +127,8 @@ const renderTab = (tab: TabNode<null>, { className, ...props }: TabRenderProps) 
       className={cn("group/tab relative flex h-full cursor-grab items-center gap-1.5 px-2 text-[13px] whitespace-nowrap outline-none select-none focus-visible:text-value", selected ? "text-white" : "text-muted-foreground hover:text-foreground", className)}
     >
       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-      {PANELS[tab.id as PanelId]}
-      <TabCloseButton aria-label={`Close ${PANELS[tab.id as PanelId]}`} title="Close. Bring it back from the Layout menu" className="-mr-1 flex size-4 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 outline-none group-hover/tab:opacity-100 hover:bg-white/15 hover:text-white focus-visible:opacity-100"><X className="size-3" aria-hidden="true" /></TabCloseButton>
+      <span className="edith-tab-label">{PANELS[tab.id as PanelId]}</span>
+      <TabCloseButton aria-label={`Close ${PANELS[tab.id as PanelId]}`} title="Close. Bring it back from the Layout menu" className="edith-tab-label -mr-1 flex size-4 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 outline-none group-hover/tab:opacity-100 hover:bg-white/15 hover:text-white focus-visible:opacity-100"><X className="size-3" aria-hidden="true" /></TabCloseButton>
       {selected ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-white" aria-hidden="true" /> : null}
     </div>
   );
@@ -142,7 +142,7 @@ const renderToolbar = () => (
 
 const CLASS_NAMES = {
   tabset: "flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-panel",
-  header: "flex h-8 shrink-0 items-stretch border-b border-line",
+  header: "edith-tabs flex h-8 shrink-0 items-stretch border-b border-line",
   tabList: "flex min-w-0 flex-1 items-stretch overflow-x-auto px-1 [scrollbar-width:none]",
   tabPanels: "min-h-0 flex-1 bg-panel",
   tabContent: "absolute inset-0 overflow-hidden",

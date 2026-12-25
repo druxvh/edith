@@ -10,24 +10,16 @@ export const PREVIEW = { width: 1600, height: 1000, fps: 30, durationInFrames: 2
 /** A frame where everything is settled, used when motion is reduced. */
 export const PREVIEW_STILL_FRAME = 62;
 
+/** From the sample itself, so nothing is put into anyone's mouth. */
 const OVERLAYS: OverlayBlock[] = [
   {
-    id: "chart",
+    id: "steps",
     layer: "preview",
-    type: "bar_chart",
+    type: "progress_steps",
     startFrame: 4,
     durationInFrames: 98,
     placement: "right",
-    props: {
-      title: "Week-one retention",
-      suffix: "%",
-      items: [
-        { label: "Jan", value: 32 },
-        { label: "Feb", value: 41 },
-        { label: "Mar", value: 55 },
-        { label: "Apr", value: 71 },
-      ],
-    },
+    props: { title: "The early web", steps: ["1993: images", "1994: cookies", "1995: scripts"], activeIndex: 1 },
   },
   {
     id: "stat",
@@ -36,7 +28,7 @@ const OVERLAYS: OverlayBlock[] = [
     startFrame: 110,
     durationInFrames: 96,
     placement: "right",
-    props: { value: 2.4, prefix: "$", suffix: "M", label: "New annual revenue", sublabel: "Four months, no new features" },
+    props: { value: 3, label: "Years that shaped it", sublabel: "1993 to 1995" },
   },
 ];
 
@@ -50,8 +42,8 @@ const phrase = (id: string, startFrame: number, text: string, step: number): Cap
   };
 };
 const CAPTIONS = [
-  phrase("one", 6, "Retention more than doubled by April.", 14),
-  phrase("two", 112, "And it showed up in revenue.", 14),
+  phrase("one", 6, "Loved it, always had the sidebar", 14),
+  phrase("two", 112, "because you could drag it.", 14),
 ];
 
 /** The gallery card: the real components, playing a short loop over a still. */
@@ -64,7 +56,7 @@ export function PresetPreview({ presetId }: { presetId: PresetId }) {
       <AbsoluteFill style={{ overflow: "hidden" }}>
         <Img
           src="/sample/poster.jpg"
-          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "52% 40%", transform: `scale(${scale})`, transformOrigin: "100% 40%" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "12% 40%", transform: `scale(${scale})`, transformOrigin: "100% 40%" }}
         />
         <OverlayLayer overlays={OVERLAYS} />
         <KineticCaptions captions={CAPTIONS} />

@@ -36,6 +36,8 @@ interface UiState {
   zoom: number | null;
   safeMargins: boolean;
   dialog: "settings" | "shortcuts" | "commands" | null;
+  /** Opens Settings on a certain page, when something sent the person there. */
+  settingsPage: string | null;
   /** The layer whose name is being typed. */
   renaming: string | null;
 }
@@ -55,6 +57,7 @@ const initial: UiState = {
   zoom: null,
   safeMargins: false,
   dialog: null,
+  settingsPage: null,
   renaming: null,
 };
 export const useUiStore = create<UiState>()(() => initial);

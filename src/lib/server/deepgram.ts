@@ -3,14 +3,14 @@ import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { z } from "zod";
 import type { TranscriptWord } from "../../types/timeline";
+import { isFillerWord } from "../fillers";
 
 const ENDPOINT = "https://api.deepgram.com/v1/listen";
-/** `numerals` writes "68" instead of "sixty eight", which the stat and chart beats rely on. */
-const QUERY = "model=nova-3&filler_words=true&punctuate=true&numerals=true";
-
-const FILLERS = new Set(["uh", "um", "mhmm", "mm-mm", "uh-uh", "uh-huh", "nuh-uh", "hmm", "er", "erm", "uhm", "ah"]);
-export const isFillerWord = (word: string) =>
-  FILLERS.has(word.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""));
+/**
+ * `numerals` writes "68" instead of "sixty eight", which the stat and chart beats rely on.
+ * `diarize` tells voices apart, so captions break when someone else starts talking.
+ */
+const QUERY = "model=nova-3&filler_words=true&punctuate=true&numerals=true&diarize=true";
 
 const ResponseSchema = z.object({
   results: z.object({
@@ -26,6 +26,7 @@ const ResponseSchema = z.object({
                   start: z.number(),
                   end: z.number(),
                   confidence: z.number(),
+                  speaker: z.number().int().nonnegative().optional(),
                 }),
               )
               .default([]),
@@ -74,5 +75,6 @@ export async function transcribeFile(file: string, contentType: string, apiKey: 
     end: Math.max(word.end, word.start),
     confidence: Math.min(1, Math.max(0, word.confidence)),
     isFiller: isFillerWord(word.word),
+    ...(word.speaker !== undefined && { speaker: word.speaker }),
   }));
 }

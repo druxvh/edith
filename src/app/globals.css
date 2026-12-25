@@ -125,6 +125,16 @@
 }
 
 /* Sliders drawn like the ones in a grading panel: a hairline track and a hollow handle. */
+/* Many tabs in a narrow panel: the ones in the background shrink to their icons, so all of them stay in reach. */
+.edith-tabs {
+  container-type: inline-size;
+}
+@container (max-width: 640px) {
+  [data-tab-list]:has(> :nth-child(5)) > [data-tab]:not([aria-selected="true"]) .edith-tab-label {
+    display: none;
+  }
+}
+
 /* What has just changed glows once, so the eye finds it. */
 @keyframes edith-pulse {
   0% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0.95), 0 0 0 0 rgb(98 160 255 / 0.9); }

@@ -53,7 +53,8 @@ export function bestFrame(project: TimelineProject, ref: BlockRef): number | nul
   const span = spanOf(project, ref);
   if (!span) return null;
   const [from, to] = span;
-  if (ref.track === "transition") return Math.round((from + to) / 2);
+  // A little before the middle, where both sides are still in the picture.
+  if (ref.track === "transition") return Math.round(from + (to - from) * 0.4);
   if (ref.track !== "overlay") return from;
   return from + Math.min(Math.round(project.fps * 1.5), Math.floor((to - from) / 2));
 }

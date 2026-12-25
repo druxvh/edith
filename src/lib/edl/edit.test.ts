@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { sampleProject } from "../../data/sample-project";
+import { talkProject } from "../../test/talk-project";
 import { editProject, openProject, redo, travel, undo, useProjectStore } from "../../store/project-store";
 import { TimelineProjectSchema, type TimelineProject } from "../../types/timeline";
 import * as edit from "./edit";
 import { timelineToSource } from "./segments";
 
-const base = sampleProject("editorial-dark");
+const base = talkProject("editorial-dark");
 
 function expectValid(project: TimelineProject) {
   expect(TimelineProjectSchema.safeParse(project).success).toBe(true);

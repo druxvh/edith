@@ -1,6 +1,7 @@
 import { zColor } from "@remotion/zod-types";
 import { z } from "zod";
 import { BriefSchema, DirectorRequestSchema } from "../lib/ai/providers";
+import { SpeechEngineSchema } from "../lib/speech";
 
 /**
  * Single source of truth for everything Edith stores, renders or accepts from a model.
@@ -25,6 +26,8 @@ export const TranscriptWordSchema = z.object({
   end: z.number().nonnegative(),
   confidence: z.number().min(0).max(1),
   isFiller: z.boolean(),
+  /** Which voice this is, counting from 0, when whoever listened told the voices apart. */
+  speaker: z.number().int().nonnegative().optional(),
 });
 export type TranscriptWord = z.infer<typeof TranscriptWordSchema>;
 
@@ -686,6 +689,37 @@ export const AiBeatSchema = z.discriminatedUnion("type", [
   z.object({ ...beatBase, type: z.literal("progress_steps"), props: ProgressStepsPropsSchema }),
   z.object({ ...beatBase, type: z.literal("kinetic_quote"), props: KineticQuotePropsSchema }),
   z.object({ ...beatBase, type: z.literal("broll_card"), props: BrollCardPropsSchema.omit({ imageSrc: true }) }),
+  z.object({ ...beatBase, type: z.literal("checklist"), props: ChecklistPropsSchema }),
+  z.object({ ...beatBase, type: z.literal("title_card"), props: TitleCardPropsSchema.omit({ design: true }) }),
+  z.object({
+    ...beatBase,
+    type: z.literal("timeline"),
+    props: z.object({
+      title: z.string(),
+      events: z.array(z.object({ when: z.string().describe("A date or year, at most 10 characters."), what: z.string().describe("At most six words.") })).describe("Two to five moments, oldest first."),
+      active: z.number().int().describe("Which event is being talked about now, counted from 1. Use 0 for all of them."),
+    }),
+  }),
+  z.object({
+    ...beatBase,
+    type: z.literal("definition"),
+    props: z.object({ term: z.string(), meaning: z.string().describe("One plain sentence, at most 20 words.") }),
+  }),
+  z.object({
+    ...beatBase,
+    type: z.literal("versus"),
+    props: z.object({ left: z.string().describe("At most three words."), right: z.string().describe("At most three words."), leftNote: z.string().optional(), rightNote: z.string().optional() }),
+  }),
+  z.object({
+    ...beatBase,
+    type: z.literal("code"),
+    props: z.object({ file: z.string(), code: z.string().describe("At most six short lines.") }),
+  }),
+  z.object({
+    ...beatBase,
+    type: z.literal("flow"),
+    props: z.object({ title: z.string(), steps: z.array(z.string()).describe("Two to four parts, in the order things travel. At most two words each.") }),
+  }),
   z.object({
     type: z.literal("punch_zoom"),
     anchorWord: z.number().int().describe("First word covered by the zoom."),
@@ -712,15 +746,27 @@ export type AiEditPlan = z.infer<typeof AiEditPlanSchema>;
 export const TranscribeRequestSchema = z.object({
   src: z.string().min(1),
   durationInSeconds: z.number().positive(),
+  /** Who should listen. Left out, the server takes the best thing it has. */
+  engine: SpeechEngineSchema.optional(),
   deepgramKey: z.string().trim().max(400).optional(),
 });
 
 export const TranscribeResponseSchema = z.object({
   transcript: z.array(TranscriptWordSchema),
-  /** `mock` means the words do not come from the uploaded video. */
-  source: z.enum(["deepgram", "sample", "mock"]),
+  /** `none` means nobody listened. `mock` only appears in edits from an earlier version. */
+  source: z.enum(["local", "deepgram", "sample", "mock", "none"]),
+  /** Loudness of the recording, for sound-reactive graphics. */
+  loudness: z.string().optional(),
 });
 export type TranscribeResponse = z.infer<typeof TranscribeResponseSchema>;
+
+/** One line of the answer while a clip is being heard. The last one is `done` or `error`. */
+export const TranscribeLineSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("progress"), share: z.number() }),
+  z.object({ type: z.literal("done"), result: TranscribeResponseSchema }),
+  z.object({ type: z.literal("error"), message: z.string() }),
+]);
+export type TranscribeLine = z.infer<typeof TranscribeLineSchema>;
 
 export const CutOptionsSchema = z.object({ pauses: z.boolean(), fillers: z.boolean() });
 export type CutOptions = z.infer<typeof CutOptionsSchema>;
@@ -731,7 +777,8 @@ export const AiEditRequestSchema = z.object({
   durationInFrames: duration,
   aRollSrc: z.string().default(""),
   title: z.string().optional(),
-  /** Off when the transcript is only a stand-in, so real speech is never cut by fake timings. */
+  loudness: z.string().optional(),
+  sourceAspect: z.number().positive().optional(),
   trim: z.boolean().default(true),
   cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
   /** Off to start from a plain cut with captions and no graphics. */
