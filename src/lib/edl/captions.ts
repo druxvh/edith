@@ -7,6 +7,19 @@ const MAX_GAP_SECONDS = 0.6;
 /** How long a caption lingers after its last word when nothing follows it. */
 const TAIL_FRAMES = 8;
 
+/** Splits a list into the fewest runs of at most `max` items, all of similar size. */
+export function splitEvenly<T>(items: T[], max: number): T[][] {
+  const count = Math.ceil(items.length / max);
+  const runs: T[][] = [];
+  let taken = 0;
+  for (let i = 0; i < count; i++) {
+    const size = Math.ceil((items.length - taken) / (count - i));
+    runs.push(items.slice(taken, taken + size));
+    taken += size;
+  }
+  return runs;
+}
+
 /**
  * Groups kept words into phrases. Phrases are theme-neutral: each preset splits them
  * further at render time (`captionStyle.maxWords`), so switching looks never edits data.
@@ -25,19 +38,20 @@ export function buildCaptions(
     return [{ text: word.word, from, to: Math.min(end, from + length) }];
   });
 
-  const groups: (typeof placed)[] = [];
+  // Sentences first, then an even split, so no caption is left holding one stray word.
+  const sentences: (typeof placed)[] = [];
   for (const word of placed) {
-    const group = groups.at(-1);
+    const group = sentences.at(-1);
     const last = group?.at(-1);
     const startsNew =
       !group ||
       !last ||
-      group.length >= MAX_WORDS_PER_CAPTION ||
       /[.?!]["')\]]?$/.test(last.text) ||
       word.from - last.to > MAX_GAP_SECONDS * fps;
-    if (startsNew) groups.push([word]);
+    if (startsNew) sentences.push([word]);
     else group.push(word);
   }
+  const groups = sentences.flatMap((sentence) => splitEvenly(sentence, MAX_WORDS_PER_CAPTION));
 
   return groups.map((group, index) => {
     const startFrame = group[0].from;

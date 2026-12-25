@@ -3,6 +3,7 @@ import { sourceEnd } from "./segments";
 
 export const MIN_TRANSITION_FRAMES = 6;
 export const MAX_TRANSITION_FRAMES = 40;
+export const DEFAULT_TRANSITION_FRAMES = 16;
 
 /**
  * Longest transition a cut can carry.

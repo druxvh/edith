@@ -67,7 +67,14 @@ function sanitizeProps(overlay: OverlayBlock): OverlayBlock | null {
         .slice(0, 6)
         .map((item) => ({ label: trimText(item.label, 16), value: item.value }));
       if (items.length < 2) return null;
-      return { ...overlay, props: { title: trimText(overlay.props.title, 60), items } };
+      return {
+        ...overlay,
+        props: {
+          title: trimText(overlay.props.title, 60),
+          suffix: overlay.props.suffix?.slice(0, 4) || undefined,
+          items,
+        },
+      };
     }
     case "donut_chart":
       return {

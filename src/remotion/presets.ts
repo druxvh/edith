@@ -15,7 +15,7 @@ const editorialDark: PresetTheme = {
     text: "#FFFFFF",
     mutedText: "rgba(226, 232, 240, 0.72)",
     accent: "#10B981",
-    accentAlt: "#BEF264",
+    chartMuted: "rgba(16, 185, 129, 0.4)",
     onAccent: "#04130D",
     track: "rgba(255, 255, 255, 0.14)",
   },
@@ -27,6 +27,7 @@ const editorialDark: PresetTheme = {
     bodyWeight: 400,
     numericWeight: 400,
     headingTracking: "-0.02em",
+    numericTracking: "-0.03em",
     uppercaseHeadings: false,
   },
   card: {
@@ -47,7 +48,7 @@ const editorialDark: PresetTheme = {
     highlight: "#10B981",
     stroke: false,
   },
-  defaultTransition: { kind: "fade", durationInFrames: 16 },
+  defaultTransition: "fade",
 };
 
 const cleanSaasLight: PresetTheme = {
@@ -61,7 +62,7 @@ const cleanSaasLight: PresetTheme = {
     text: "#0F172A",
     mutedText: "#5B6780",
     accent: "#4F46E5",
-    accentAlt: "#A5B4FC",
+    chartMuted: "#BDB9F6",
     onAccent: "#FFFFFF",
     track: "#E7E9F4",
   },
@@ -73,6 +74,7 @@ const cleanSaasLight: PresetTheme = {
     bodyWeight: 500,
     numericWeight: 800,
     headingTracking: "-0.025em",
+    numericTracking: "-0.04em",
     uppercaseHeadings: false,
   },
   card: {
@@ -93,7 +95,7 @@ const cleanSaasLight: PresetTheme = {
     highlight: "#4F46E5",
     stroke: false,
   },
-  defaultTransition: { kind: "slide", durationInFrames: 18 },
+  defaultTransition: "slide",
 };
 
 const highEnergyCreator: PresetTheme = {
@@ -107,7 +109,7 @@ const highEnergyCreator: PresetTheme = {
     text: "#FFFFFF",
     mutedText: "#D9D4CC",
     accent: "#F59E0B",
-    accentAlt: "#FDE68A",
+    chartMuted: "#5E5952",
     onAccent: "#111111",
     track: "rgba(255, 255, 255, 0.16)",
   },
@@ -119,6 +121,7 @@ const highEnergyCreator: PresetTheme = {
     bodyWeight: 600,
     numericWeight: 400,
     headingTracking: "-0.01em",
+    numericTracking: "0.01em",
     uppercaseHeadings: true,
   },
   card: {
@@ -139,7 +142,7 @@ const highEnergyCreator: PresetTheme = {
     highlight: "#F59E0B",
     stroke: true,
   },
-  defaultTransition: { kind: "push_cut", durationInFrames: 12 },
+  defaultTransition: "push_cut",
 };
 
 export const PRESETS: readonly PresetTheme[] = [

@@ -1,0 +1,47 @@
+import "server-only";
+import { mkdir, stat } from "node:fs/promises";
+import path from "node:path";
+
+/** Uploads and renders live beside the app, outside `public`, and are never committed. */
+export const DATA_DIR = path.join(process.cwd(), ".data");
+export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
+export const RENDER_DIR = path.join(DATA_DIR, "renders");
+
+export const MEDIA_TYPES: Record<string, string> = {
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+export const extensionFor = (contentType: string) =>
+  Object.entries(MEDIA_TYPES).find(([, type]) => type === contentType.split(";")[0].trim())?.[0];
+
+const FILE_NAME = /^[0-9a-f-]{36}\.(mp4|mov|webm|jpg|png|webp)$/;
+export const MEDIA_ROUTE = "/api/media/";
+
+/** Resolves a stored file name to a path. Anything but our own generated names is refused. */
+export function uploadPath(name: string): string | null {
+  return FILE_NAME.test(name) ? path.join(UPLOAD_DIR, name) : null;
+}
+
+/** Turns `/api/media/<file>` into a path on disk, or null when it is not one of ours. */
+export function uploadPathFromSrc(src: string): string | null {
+  return src.startsWith(MEDIA_ROUTE) ? uploadPath(src.slice(MEDIA_ROUTE.length)) : null;
+}
+
+export const ensureDir = (dir: string) => mkdir(dir, { recursive: true });
+
+export async function fileSize(file: string): Promise<number | null> {
+  try {
+    const info = await stat(file);
+    return info.isFile() ? info.size : null;
+  } catch {
+    return null;
+  }
+}
+
+export const apiError = (message: string, status: number) =>
+  Response.json({ error: message }, { status });

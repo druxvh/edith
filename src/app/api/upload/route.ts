@@ -1,0 +1,54 @@
+import { randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { rename, rm } from "node:fs/promises";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import path from "node:path";
+import { apiError, ensureDir, extensionFor, MEDIA_ROUTE, UPLOAD_DIR } from "@/lib/server/media";
+
+const MB = 1024 * 1024;
+const LIMITS = { video: 1024 * MB, image: 20 * MB };
+
+class TooLarge extends Error {}
+
+/** Streams the raw request body to disk, so a long clip never has to fit in memory. */
+export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") ?? "";
+  const extension = extensionFor(contentType);
+  if (!extension) return apiError("Use an MP4, MOV or WebM video, or a JPG, PNG or WebP image.", 415);
+  if (!request.body) return apiError("The upload was empty.", 400);
+
+  const limit = contentType.startsWith("video/") ? LIMITS.video : LIMITS.image;
+  const tooLarge = () => apiError(`Files can be up to ${limit / MB} MB.`, 413);
+  if (Number(request.headers.get("content-length") ?? 0) > limit) return tooLarge();
+
+  await ensureDir(UPLOAD_DIR);
+  const name = `${randomUUID()}.${extension}`;
+  const target = path.join(UPLOAD_DIR, name);
+  const partial = `${target}.part`;
+  let received = 0;
+  const counter = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      received += chunk.length;
+      if (received > limit) done(new TooLarge());
+      else done(null, chunk);
+    },
+  });
+
+  try {
+    await pipeline(
+      Readable.fromWeb(request.body as unknown as NodeReadableStream),
+      counter,
+      createWriteStream(partial),
+    );
+    if (received === 0) throw new Error("empty");
+    await rename(partial, target);
+  } catch (error) {
+    await rm(partial, { force: true });
+    if (error instanceof TooLarge) return tooLarge();
+    console.error("Upload failed", error);
+    return apiError("The upload was interrupted. Try again.", 400);
+  }
+  return Response.json({ src: `${MEDIA_ROUTE}${name}` }, { status: 201 });
+}

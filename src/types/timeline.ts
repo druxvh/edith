@@ -52,7 +52,8 @@ export const PresetThemeSchema = z.object({
     text: zColor(),
     mutedText: zColor(),
     accent: zColor(),
-    accentAlt: zColor(),
+    /** Bars that are not the highlighted one. */
+    chartMuted: zColor(),
     onAccent: zColor(),
     track: zColor(),
   }),
@@ -65,6 +66,7 @@ export const PresetThemeSchema = z.object({
     bodyWeight: z.number().int(),
     numericWeight: z.number().int(),
     headingTracking: z.string(),
+    numericTracking: z.string(),
     uppercaseHeadings: z.boolean(),
   }),
   card: z.object({
@@ -90,10 +92,7 @@ export const PresetThemeSchema = z.object({
     highlight: zColor(),
     stroke: z.boolean(),
   }),
-  defaultTransition: z.object({
-    kind: TransitionKindSchema,
-    durationInFrames: duration,
-  }),
+  defaultTransition: TransitionKindSchema,
 });
 export type PresetTheme = z.infer<typeof PresetThemeSchema>;
 
@@ -111,6 +110,8 @@ export const StatCounterPropsSchema = z.object({
 
 export const BarChartPropsSchema = z.object({
   title: z.string(),
+  /** Unit shown after every value, for example "%". */
+  suffix: z.string().optional(),
   items: z
     .array(z.object({ label: z.string(), value: z.number() }))
     .min(1)
