@@ -24,7 +24,7 @@ export async function runMediaTool(bin: Tool, args: string[], signal?: AbortSign
 }
 
 /** Hands over what ffmpeg prints in pieces of one size, so a long clip never has to fit in memory. */
-export async function eachPiece(args: string[], bytes: number, use: (piece: Buffer, index: number) => void, signal?: AbortSignal): Promise<void> {
+export async function eachPiece(args: string[], bytes: number, take: (piece: Buffer, index: number) => void, signal?: AbortSignal): Promise<void> {
   const { task, done } = await start("ffmpeg", args, signal, true);
   // Handled at the end. Until then a failure must not count as nobody caring.
   task.catch(() => undefined);
@@ -34,7 +34,7 @@ export async function eachPiece(args: string[], bytes: number, use: (piece: Buff
     for await (const chunk of task.stdout as AsyncIterable<Buffer>) {
       rest = rest.length === 0 ? chunk : Buffer.concat([rest, chunk]);
       let from = 0;
-      for (; from + bytes <= rest.length; from += bytes) use(rest.subarray(from, from + bytes), index++);
+      for (; from + bytes <= rest.length; from += bytes) take(rest.subarray(from, from + bytes), index++);
       rest = rest.subarray(from);
     }
     await task;
