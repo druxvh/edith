@@ -12,12 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ASPECTS, type AspectRatio } from "@/lib/edl/edit";
 import { formatClock } from "@/lib/edl/time";
-import { SPEECH_MODELS } from "@/lib/speech";
+import { SPEECH_MODEL_IDS, SPEECH_MODELS } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import { updateSettings, useSettings } from "@/store/settings-store";
 import { setUi } from "@/store/ui-store";
 
-export type Stage = "upload" | "transcribe" | "direct" | "open";
+export type Stage = "upload" | "model" | "transcribe" | "direct" | "open";
 export interface Job {
   stages: Stage[];
   stage: Stage;
@@ -34,6 +34,7 @@ export interface EditSettings {
 
 const STAGE_NAMES: Record<Stage, string> = {
   upload: "Copying the clip",
+  model: "Getting speech recognition ready",
   transcribe: "Listening to every word",
   direct: "Cutting and placing graphics",
   open: "Opening the editor",
@@ -108,10 +109,13 @@ function Listener() {
   const hasKey = Boolean(key) || Boolean(server?.deepgram);
   const engine = engineFor(choice, status, hasKey);
   const waiting = status === null || server === null;
+  const coming = status && !engine ? SPEECH_MODEL_IDS.find((id) => status.models[id].progress !== null) : undefined;
   return (
     <>
       {engine || waiting ? (
         <ChoiceRow icon={<Ear aria-hidden="true" />} title={waiting ? "Checking speech recognition" : engine === "deepgram" ? "Deepgram Nova-3" : `${SPEECH_MODELS[engine as "accurate"].name}, on this computer`} detail={engine === "deepgram" ? "Listens to the clip over the internet" : "Listens to the clip. Nothing leaves this computer"} onClick={() => setOpen(true)} />
+      ) : coming ? (
+        <ChoiceRow icon={<Loader2 className="animate-spin" aria-hidden="true" />} title={`${SPEECH_MODELS[coming].name}, ${Math.round((status!.models[coming].progress ?? 0) * 100)}% here`} detail="Create the edit whenever you like. It starts listening once this has arrived" onClick={() => setOpen(true)} />
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="flex w-full items-start gap-3 rounded-xl bg-[#ffb84d]/12 p-3 text-left ring-1 ring-[#ffb84d]/35 outline-none hover:bg-[#ffb84d]/18 focus-visible:ring-2 focus-visible:ring-ring">
           <CircleAlert className="mt-0.5 size-4 shrink-0 text-[#ffb84d]" aria-hidden="true" />

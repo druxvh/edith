@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { previewProject } from "@/data/preview-project";
 import { SAMPLE_CREDIT } from "@/data/sample";
 import { SAMPLE_STILL_FRAME, sampleProject } from "@/data/sample-project";
-import { captureThumb, requestEdit, transcribe, uploadFile } from "@/lib/client/api";
+import { captureThumb, requestEdit, speechStatus, transcribe, uploadFile } from "@/lib/client/api";
 import { setAspect, type AspectRatio } from "@/lib/edl/edit";
 import { FPS } from "@/lib/edl/time";
 import { RECIPES } from "@/lib/library/recipes";
@@ -28,6 +28,13 @@ import { setUi } from "@/store/ui-store";
 const shapeOf = ({ width, height }: Clip): AspectRatio => (height > width * 1.4 ? "9:16" : height > width ? "4:5" : height === width ? "1:1" : "16:9");
 const recipeOf = (style: Style) => RECIPES.find((r) => r.id === style.recipe);
 const blank: EditSettings = { title: "", aspect: "16:9", graphics: true, notes: "" };
+
+/** How far a speech model still on its way has got, or undefined when none is. */
+async function modelArriving(): Promise<number | null | undefined> {
+  const status = await speechStatus().catch(() => null);
+  const busy = Object.values(status?.models ?? {}).find((model) => model.progress !== null);
+  return busy && (busy.step === "unpack" ? null : busy.progress);
+}
 
 export function Home() {
   const router = useRouter();
@@ -92,16 +99,26 @@ export function Home() {
     abort.current = controller;
     const { signal } = controller;
     const done = clip.file && uploaded.current?.file === clip.file ? uploaded.current.src : null;
-    const stages: Stage[] = clip.kind === "upload" && !done ? ["upload", "transcribe", "direct", "open"] : ["transcribe", "direct", "open"];
+    // Pressing Create while a model is still downloading is no mistake: the edit waits for it.
+    const awaited = clip.kind === "upload" && (await modelArriving()) !== undefined;
+    const stages: Stage[] = [...(clip.kind === "upload" && !done ? ["upload" as const] : []), ...(awaited ? ["model" as const] : []), "transcribe", "direct", "open"];
     const patch = (change: Partial<Job>) => setJob((current) => (current && !signal.aborted ? { ...current, ...change } : current));
     setJob({ stages, stage: stages[0], share: stages[0] === "upload" ? 0 : null, error: null });
 
     try {
       let src: string = done ?? sampleClip.previewUrl;
-      const thumb = clip.kind === "sample" ? "/sample/thumb-a.jpg" : ((await captureThumb(clip.previewUrl, 1.5)) ?? undefined);
+      const thumb = clip.kind === "sample" ? "/sample/podcast-wide.jpg" : ((await captureThumb(clip.previewUrl, 1.5)) ?? undefined);
       if (clip.file && !done) {
         src = await uploadFile(clip.file, { signal, onProgress: (share) => patch({ share }) });
         uploaded.current = { file: clip.file, src };
+      }
+      if (awaited) {
+        patch({ stage: "model", share: null });
+        for (let share = await modelArriving(); share !== undefined; share = await modelArriving()) {
+          if (signal.aborted) return;
+          patch({ share });
+          await new Promise((resolve) => setTimeout(resolve, 800));
+        }
       }
       patch({ stage: "transcribe", share: null });
       const { cut, brief, speech } = useSettings.getState();

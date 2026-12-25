@@ -18,6 +18,15 @@ function ago(at: number, now: number): string {
   return relative.format(Math.round(minutes / 60 / 24), "day");
 }
 
+/** A frame of the clip, or a plain sign when there is none or its file has gone. */
+function Picture({ src }: { src?: string }) {
+  const [lost, setLost] = useState(false);
+  if (!src || lost) return <FolderOpen className="size-5 text-muted-foreground" aria-hidden="true" />;
+  // A small data URL from the clip itself, so there is nothing for an image service to do.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" className="size-full object-cover" onError={() => setLost(true)} />;
+}
+
 /** Earlier edits as pictures. The whole card opens one; the menu holds the rest. */
 export function RecentEdits({ entries, now, onChange }: { entries: ProjectEntry[]; now: number; onChange: () => void }) {
   const [removing, setRemoving] = useState<ProjectEntry | null>(null);
@@ -28,9 +37,7 @@ export function RecentEdits({ entries, now, onChange }: { entries: ProjectEntry[
         {entries.map((entry) => (
           <li key={entry.id} className="group/entry relative">
             <span className="flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-panel ring-1 ring-white/10 transition-shadow group-hover/entry:ring-white/50">
-              {/* A small data URL from the clip itself, so there is nothing for an image service to do. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {entry.thumb ? <img src={entry.thumb} alt="" className="size-full object-cover" /> : <FolderOpen className="size-5 text-muted-foreground" aria-hidden="true" />}
+              <Picture src={entry.thumb} />
               <span className="absolute top-2 left-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[11px] text-white tabular">{formatClock(entry.seconds)}</span>
             </span>
             <div className="mt-2 flex items-start gap-1 pl-0.5">

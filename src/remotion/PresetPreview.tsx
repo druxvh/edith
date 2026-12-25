@@ -59,7 +59,7 @@ export function PresetPreview({ presetId }: { presetId: PresetId }) {
     <ThemeProvider theme={getPreset(presetId)}>
       <AbsoluteFill style={{ overflow: "hidden" }}>
         <Img
-          src="/sample/poster.jpg"
+          src="/sample/podcast-still.jpg"
           style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "12% 40%", transform: `scale(${scale})`, transformOrigin: "100% 40%" }}
         />
         <OverlayLayer overlays={OVERLAYS} />

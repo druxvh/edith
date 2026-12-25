@@ -161,7 +161,7 @@ function migrate(): ProjectEntry[] {
   if (!old.success) return [];
   const { project } = old.data;
   localStorage.setItem(docKey(project.id), JSON.stringify(old.data));
-  const entries = [entryFor(project, Date.now(), project.aRollSrc.startsWith("/sample/") ? "/sample/poster.jpg" : undefined)];
+  const entries = [entryFor(project, Date.now(), undefined)];
   localStorage.setItem(INDEX_KEY, JSON.stringify(entries));
   localStorage.removeItem("edith:project:v1");
   return entries;

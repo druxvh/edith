@@ -19,8 +19,8 @@ import { NEUTRAL_GRADE } from "@/lib/edl/edit";
 import { stagePose } from "@/remotion/stage";
 import type { CameraMove, CaptionMode, CaptionOverride, Grade, Look, LoopKind, MotionKind, PresetId, Stage } from "@/types/timeline";
 
-const STILL_A = "/sample/thumb-a.jpg";
-const STILL_B = "/sample/thumb-b.jpg";
+const STILL_A = "/sample/podcast-wide.jpg";
+const STILL_B = "/sample/podcast-close.jpg";
 const WIDTH = 160;
 const HEIGHT = 90;
 

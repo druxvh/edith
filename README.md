@@ -15,7 +15,7 @@ Open http://localhost:3000, press **Try it**, then **Use the sample** and **Crea
 
 ## Let it hear your clips
 
-Captions, cuts and graphics all start from the words, so choose who listens under **Settings, Speech**.
+Captions, cuts and graphics all start from the words, so choose who listens under **Settings, Transcription**.
 
 | Listener | What it needs | Good to know |
 | --- | --- | --- |

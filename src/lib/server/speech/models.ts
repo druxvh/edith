@@ -79,10 +79,14 @@ async function fetchModel(id: SpeechModelId, job: Download): Promise<void> {
     if ((await checksum(file)) !== sha256) throw new Error("The download arrived damaged");
     const unpacked = path.join(work, "files");
     await mkdir(unpacked);
-    await run("tar", ["-xjf", file, "-C", unpacked, "--strip-components", "1"], signal);
-    await rm(path.join(unpacked, "test_wavs"), { recursive: true, force: true });
+    await run("tar", ["-xjf", file, "-C", unpacked], signal);
+    // The files sit a folder or two down, and not at the same depth in every archive.
+    const home = (await readdir(unpacked, { recursive: true, withFileTypes: true })).find((entry) => entry.name === "tokens.txt")?.parentPath;
+    if (!home) throw new Error("The download did not contain a model");
+    await rm(path.join(home, "test_wavs"), { recursive: true, force: true });
     await rm(modelPath(id), { recursive: true, force: true });
-    await rename(unpacked, modelPath(id));
+    await rename(home, modelPath(id));
+    if (!(await isInstalled(id))) throw new Error("The model is missing some of its files");
   } finally {
     await rm(work, { recursive: true, force: true });
   }
