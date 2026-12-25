@@ -19,7 +19,7 @@ async function chooseEngine(asked: SpeechEngine | undefined, hasKey: boolean): P
 export async function POST(request: Request) {
   const body = TranscribeRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return apiError("Send { src, durationInSeconds }.", 400);
-  const { src, engine: asked, deepgramKey } = body.data;
+  const { src, durationInSeconds, engine: asked, deepgramKey } = body.data;
   const sample = src === SAMPLE_CLIP.src;
   // Only files this app stored are read, so the route cannot be pointed at other URLs or paths.
   const file = sample ? null : uploadPathFromSrc(src);
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     }
     if (engine === "deepgram" && !apiKey) throw new Error("Deepgram needs a key. Add one in Settings, or use a model on this computer.");
     // Looked for while someone listens, so it costs no time of its own.
-    const looking = findSubject(file, request.signal);
+    const looking = findSubject(file, durationInSeconds, request.signal);
     const wav = await extractSound(file, request.signal);
     if (!wav) return { transcript: [], source: "none", subject: await looking };
     try {

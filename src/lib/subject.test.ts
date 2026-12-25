@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sampleProject } from "../data/sample-project";
 import { centreOn, focusXAt, followsSpeaker, subjectAt } from "./edl/subject";
-import { findSubjects, SAMPLE_BYTES, SAMPLE_HEIGHT, SAMPLE_WIDTH } from "./subject";
+import { findSubjects, IS_CUT, jump, SAMPLE_BYTES, SAMPLE_HEIGHT, SAMPLE_WIDTH } from "./subject";
 
 type Pixel = [y: number, cb: number, cr: number];
 const SKIN: Pixel = [150, 112, 150];
@@ -49,6 +49,12 @@ describe("findSubjects", () => {
   it("prefers the person faced over the shoulder in front", () => {
     const [found] = film([{ room: GREEN, blocks: [{ x: 0.3, sway: 0.03 }, { x: 0.9, top: 0, width: 0.3, height: 1, sway: 0.06 }], frames: 8 }]);
     expect(found.x).toBeLessThan(0.45);
+  });
+
+  it("tells a cut from a gesture", () => {
+    const waving = [{ x: 0.4, sway: 0.12 }];
+    expect(jump(picture(GREEN, waving, 0), picture(GREEN, waving, 1))).toBeLessThan(IS_CUT);
+    expect(jump(picture(GREEN, waving, 0), picture(BLUE, waving, 0))).toBeGreaterThan(IS_CUT);
   });
 
   it("stays in the middle when nothing moves or nobody is there", () => {

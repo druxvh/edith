@@ -3,7 +3,7 @@ import type { Subject } from "../types/timeline";
 /**
  * Finds the person to look at in each shot, so that a tall crop of a wide picture lands on them.
  *
- * It works on tiny pictures of the key frames and on two facts about filmed conversations: whoever
+ * It works on tiny pictures taken every so often and on two facts about filmed conversations: whoever
  * matters moves, and shows skin. Cameras are usually fixed, so shots are first grouped by angle and
  * judged together, which gives enough to go on even for a shot of a second. When nothing stands out,
  * as in a close-up of a screen, the answer is the middle.
@@ -24,22 +24,21 @@ const ENOUGH = 45;
 interface Spot {
   x: number;
   weight: number;
+  /** Runs off the side of the picture, from 0 to 0.75. */
+  cut: number;
 }
 interface Angle {
   frames: number[];
   spots: Spot[];
 }
 
-export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
+/** `cuts` are pictures already known to start a new shot. Others are found by how much the picture jumps. */
+export function findSubjects(pictures: Uint8Array, times: number[], cuts: ReadonlySet<number> = new Set()): Subject[] {
   const count = Math.min(times.length, Math.floor(pictures.length / SAMPLE_BYTES));
   const at = (frame: number, plane: 0 | 1 | 2, i: number) => pictures[frame * SAMPLE_BYTES + plane * PIXELS + i];
 
-  /** How different two pictures are overall. A cut is a big jump, a gesture is not. */
-  const distance = (a: number, b: number) => {
-    let sum = 0;
-    for (let i = 0; i < PIXELS; i += 2) sum += Math.min(70, Math.abs(at(a, 0, i) - at(b, 0, i))) + Math.abs(at(a, 2, i) - at(b, 2, i)) * 1.5;
-    return sum / (PIXELS / 2);
-  };
+  const picture = (frame: number) => pictures.subarray(frame * SAMPLE_BYTES, (frame + 1) * SAMPLE_BYTES);
+  const distance = (a: number, b: number) => jump(picture(a), picture(b));
   /** Share of the picture that is the same, which is most of it when a camera has not moved. */
   const alike = (a: number, b: number) => {
     let same = 0;
@@ -56,7 +55,7 @@ export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
   const shots: { frames: number[]; angle?: Angle }[] = [];
   for (let f = 0; f < count; f++) {
     const last = shots.at(-1);
-    if (last && distance(f, last.frames.at(-1)!) < 17) last.frames.push(f);
+    if (last && !cuts.has(f) && distance(f, last.frames.at(-1)!) < 17) last.frames.push(f);
     else shots.push({ frames: [f] });
   }
   const angles: Angle[] = [];
@@ -73,7 +72,8 @@ export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
   const look = (frames: number[]): Spot[] => {
     if (frames.length < 2) return [];
     const columns = new Float64Array(SAMPLE_WIDTH);
-    const edges = [0, 0];
+    /** How much each column moves at all, from 0 to 1, whatever its colour. */
+    const stir = new Float64Array(SAMPLE_WIDTH);
     for (let i = 0; i < PIXELS; i++) {
       const x = i % SAMPLE_WIDTH;
       const y = Math.floor(i / SAMPLE_WIDTH) / SAMPLE_HEIGHT;
@@ -85,12 +85,23 @@ export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
       }
       let moves = 0;
       for (const f of frames) moves += Math.min(50, Math.abs(at(f, 0, i) - mean)) / frames.length;
-      if (x < 5) edges[0] += Math.min(1, moves / 7);
-      if (x >= SAMPLE_WIDTH - 5) edges[1] += Math.min(1, moves / 7);
+      stir[x] += Math.min(1, moves / 7) / SAMPLE_HEIGHT;
       if (y > FACES_ABOVE || skin < 0.12) continue;
       // Something always the colour of skin is as likely to be a wooden wall.
       columns[x] += Math.min(1, moves / 9) * (skin > 0.97 ? 0.35 : 1) * (y < 0.5 ? 1 : 0.4);
     }
+    /**
+     * Someone cut off by the side of the picture is the one being talked to, over whose shoulder we
+     * look. Their movement runs on without a break until it leaves the picture.
+     */
+    const cutOff = (x: number): number => {
+      const [from, to] = x < 0.5 ? [0, Math.round(x * SAMPLE_WIDTH)] : [Math.round(x * SAMPLE_WIDTH), SAMPLE_WIDTH];
+      const edge = Math.min(...(x < 0.5 ? stir.slice(0, 5) : stir.slice(-5)));
+      const other = Math.max(...(x < 0.5 ? stir.slice(-5) : stir.slice(0, 5)));
+      // Both sides moving means the camera moves, which says nothing about anyone.
+      if (other > 0.5 || Math.min(...stir.slice(from, to)) < edge * 0.5) return 0;
+      return Math.min(0.75, Math.max(0, (edge - 0.3) / 0.35));
+    };
     const width = Math.round(PERSON * SAMPLE_WIDTH);
     const spots: Spot[] = [];
     for (let from = 0; from + width <= SAMPLE_WIDTH; from++) {
@@ -102,10 +113,8 @@ export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
       }
       if (weight <= 0) continue;
       const x = centre / weight / SAMPLE_WIDTH;
-      // Someone cut off by the side of the picture is the one being talked to, over whose shoulder we look.
-      const side = x < 0.5 ? edges[0] : edges[1];
-      const cut = Math.min(x, 1 - x) < 0.3 ? Math.min(0.75, Math.max(0, (side / (5 * SAMPLE_HEIGHT) - 0.3) / 0.4)) : 0;
-      spots.push({ x, weight: weight * (1 - cut) * (Math.min(x, 1 - x) < 0.12 ? 0.3 : 1) });
+      const cut = cutOff(x);
+      spots.push({ x, cut, weight: weight * (1 - cut) * (Math.min(x, 1 - x) < 0.12 ? 0.3 : 1) });
     }
     const best: Spot[] = [];
     for (const spot of spots.sort((a, b) => b.weight - a.weight)) if (best.every((s) => Math.abs(s.x - spot.x) > 0.24)) best.push(spot);
@@ -117,8 +126,8 @@ export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
   for (const shot of shots) {
     const [first, second] = shot.angle!.spots;
     let x = first?.x ?? 0.5;
-    if (first && second && second.weight > first.weight * 0.5 && shot.frames.length >= 3) {
-      // Two people in view: whoever is livelier in this very shot.
+    if (first && second && second.cut < 0.1 && second.weight > first.weight * 0.5 && shot.frames.length >= 3) {
+      // Two people facing the camera: whoever is livelier in this very shot.
       const here = look(shot.frames);
       const lively = (spot: Spot) => Math.max(0, ...here.filter((s) => Math.abs(s.x - spot.x) < 0.14).map((s) => s.weight));
       if (lively(second) > lively(first) * 1.5) x = second.x;
@@ -129,3 +138,12 @@ export function findSubjects(pictures: Uint8Array, times: number[]): Subject[] {
   // Always looking at the middle is what happens without any of this.
   return track.every((subject) => subject.x === 0.5) ? [] : track;
 }
+
+/** How much one picture jumps from the one before, on the same scale for every clip. */
+export function jump(before: Uint8Array, after: Uint8Array): number {
+  let sum = 0;
+  for (let i = 0; i < PIXELS; i += 2) sum += Math.min(70, Math.abs(after[i] - before[i])) + Math.abs(after[2 * PIXELS + i] - before[2 * PIXELS + i]) * 1.5;
+  return sum / (PIXELS / 2);
+}
+/** A cut jumps this much from one frame to the next. Even fast gestures stay well below. */
+export const IS_CUT = 14;
