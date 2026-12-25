@@ -15,6 +15,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useElementSize } from "@/hooks/use-element-size";
 import { usePlayhead } from "@/hooks/use-playhead";
+import { focusXAt } from "@/lib/edl/subject";
 import { ASPECTS, aspectOf, framingAt, setAspect, setFraming, type AspectRatio, type BlockRef } from "@/lib/edl/edit";
 import { isLocked, videoLayer } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
@@ -109,7 +110,9 @@ export function ProgramMonitor() {
     if (!segment || isLocked(project, videoLayer(project).id)) return;
     const element = event.currentTarget;
     const frame = clamp(currentFrame() - segment.startFrame, 0, segment.durationInFrames - 1);
-    const from = framingAt(segment, frame);
+    const chosen = framingAt(segment, frame);
+    // Picks up where the picture is, also when it was following the speaker until now.
+    const from = { ...chosen, focusX: focusXAt(project, segment, frame, chosen.focusX) };
     const start = { x: event.clientX, y: event.clientY };
     // How far the picture can travel at this zoom; at 1x only a cropped side has any slack.
     const slack = Math.max(0.35, from.zoom - 1 + (height > width ? 1 : 0));

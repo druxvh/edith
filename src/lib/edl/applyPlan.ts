@@ -4,6 +4,7 @@ import type {
   ARollSegment,
   OverlayBlock,
   PresetId,
+  Subject,
   TimelineProject,
   TranscriptWord,
   TransitionBlock,
@@ -203,6 +204,7 @@ export interface BuildProjectInput {
   /** Loudness of the recording, for sound-reactive graphics. */
   loudness?: string;
   sourceAspect?: number;
+  subject?: Subject[];
 }
 
 /** Turns a director's plan into a complete, sanitized project. No model output gets past this. */
@@ -228,6 +230,7 @@ export function buildProject(input: BuildProjectInput): SanitizeReport {
     ...(speakers.length > 0 && { speakers }),
     ...(input.loudness && { loudness: input.loudness }),
     ...(input.sourceAspect && { sourceAspect: input.sourceAspect }),
+    ...(input.subject && input.subject.length > 0 && { subject: input.subject }),
   });
 }
 

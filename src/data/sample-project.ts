@@ -5,7 +5,7 @@ import { sourceToTimeline, tightenTranscript } from "../lib/edl/segments";
 import { FPS, secondsToFrames } from "../lib/edl/time";
 import { SOUNDS } from "../lib/library/animations";
 import type { PresetId, TimelineProject, TransitionKind } from "../types/timeline";
-import { SAMPLE_CLIP, SAMPLE_LOUDNESS, SAMPLE_TRANSCRIPT } from "./sample";
+import { SAMPLE_CLIP, SAMPLE_LOUDNESS, SAMPLE_SUBJECT, SAMPLE_TRANSCRIPT } from "./sample";
 import { at, SAMPLE_PLAN } from "./sample-plan";
 
 const TEXTURE_LAYER = "texture";
@@ -91,6 +91,7 @@ export function sampleProject(activePresetId: PresetId): TimelineProject {
     aRollSrc: SAMPLE_CLIP.src,
     loudness: SAMPLE_LOUDNESS,
     sourceAspect: 16 / 9,
+    subject: SAMPLE_SUBJECT,
   });
   return dressSample(project);
 }

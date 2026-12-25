@@ -1,11 +1,14 @@
-import { useCallback, useState, type CSSProperties } from "react";
+import { use, useCallback, useState, type CSSProperties } from "react";
 import { AbsoluteFill, OffthreadVideo, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { framingAt } from "../../lib/edl/edit";
-import type { ARollSegment } from "../../types/timeline";
+import { speedOf } from "../../lib/edl/segments";
+import { centreOn, followsSpeaker, subjectAt } from "../../lib/edl/subject";
+import type { ARollSegment, TimelineProject } from "../../types/timeline";
 import type { Clip } from "../clips";
 import { cameraPose, coverScale } from "../fx/camera";
 import { gradeLook } from "../fx/grade";
 import { useCanvas, useTheme } from "../theme";
+import { WindowAspect } from "./ARollStage";
 
 /** Short ramps so a cut in the middle of room tone does not click. */
 const AUDIO_RAMP_FRAMES = 2;
@@ -22,7 +25,7 @@ function indexAt(segments: ARollSegment[], local: number): number {
  * `contain` is the footage's own width over height when all of it should show, with the
  * backdrop around it, or null to crop it to the frame.
  */
-export function ARollClip({ clip, src, muted, contain, level }: { clip: Clip; src: string; muted: boolean; contain: number | null; level: number }) {
+export function ARollClip({ clip, src, muted, contain, level, framing: how }: { clip: Clip; src: string; muted: boolean; contain: number | null; level: number; framing: Pick<TimelineProject, "subject" | "follow" | "sourceAspect"> }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { palette, spring: config } = useTheme();
@@ -46,7 +49,14 @@ export function ARollClip({ clip, src, muted, contain, level }: { clip: Clip; sr
   const pose = cameraPose(segment.move?.kind ?? "none", segment.move?.amount ?? 0, at, segment.durationInFrames, fps);
   const rotation = framing.rotation + pose.rotation;
   const scale = framing.zoom * pose.scale * coverScale(rotation, width, height);
-  const focus = `${framing.focusX * 100}% ${framing.focusY * 100}%`;
+  // Cropped, the picture is slid until the speaker is in the middle. Zooms then grow out of them.
+  const windowAspect = use(WindowAspect) ?? width / height;
+  const sourceAspect = how.sourceAspect ?? 16 / 9;
+  const subject = followsSpeaker(how, segment) ? subjectAt(how.subject, (segment.sourceStartFrame + at * speedOf(segment)) / fps) : null;
+  const shown = contain === null ? Math.min(1, windowAspect / sourceAspect) : 1;
+  const slide = subject === null ? framing.focusX : centreOn(subject, shown * sourceAspect, sourceAspect);
+  const origin = subject === null || shown > 0.99 ? (subject ?? framing.focusX) : (subject - slide * (1 - shown)) / shown;
+  const across = (x: number) => `${(x * 100).toFixed(2)}% ${(framing.focusY * 100).toFixed(2)}%`;
   const grade = gradeLook(segment.grade, frame, unit);
 
   // Handles under a transition contain whatever was cut, often an "um". Keep them silent.
@@ -74,6 +84,8 @@ export function ARollClip({ clip, src, muted, contain, level }: { clip: Clip; sr
   return (
     <AbsoluteFill style={{ ...box, overflow: "hidden", isolation: "isolate" }}>
       {src && !failed ? (
+        // Turned round as a whole, so a mirrored picture stays where its framing put it.
+        <AbsoluteFill style={segment.mirrored ? { transform: "scaleX(-1)" } : undefined}>
         <OffthreadVideo
           src={src}
           trimBefore={Math.max(0, Math.round(clip.sourceStartFrame - head * speed))}
@@ -87,12 +99,13 @@ export function ARollClip({ clip, src, muted, contain, level }: { clip: Clip; sr
             width: "100%",
             height: "100%",
             objectFit: contain === 0 ? "contain" : "cover",
-            objectPosition: focus,
-            transform: `translate(${pose.x * 100}%, ${pose.y * 100}%) scale(${scale * (segment.mirrored ? -1 : 1)}, ${scale}) rotate(${rotation}deg)`,
-            transformOrigin: focus,
+            objectPosition: across(slide),
+            transform: `translate(${pose.x * 100}%, ${pose.y * 100}%) scale(${scale}) rotate(${rotation}deg)`,
+            transformOrigin: across(origin),
             filter: grade.filter,
           }}
         />
+        </AbsoluteFill>
       ) : null}
       {grade.layers.map((layer, i) => <AbsoluteFill key={i} style={layer} />)}
     </AbsoluteFill>

@@ -62,6 +62,7 @@ export function SequencePanel() {
         <Row label="Picture">
           <Segmented label="How the footage fits" className="flex-1" value={project.fit ?? "fill"} onChange={(fit) => editProject((p) => ({ ...p, fit: fit === "fill" ? undefined : fit }))} options={[{ value: "fill", label: "Fill the frame" }, { value: "fit", label: "Show all of it" }]} />
         </Row>
+        {project.subject ? <Switch label="Follow the speaker" hint="Keeps whoever talks in the picture when it is cropped, and zooms towards them. A clip you frame yourself stays as you left it." checked={project.follow !== false} onChange={(on) => editProject((p) => ({ ...p, follow: on ? undefined : false }))} /> : null}
         <SelectRow label="Backdrop" value={project.backdrop ?? (project.fit === "fit" ? "blur" : "look")} options={BACKDROPS.map((value) => ({ value, label: BACKDROP_NAMES[value] }))} onChange={(backdrop) => editProject((p) => ({ ...p, backdrop }))} />
         <p className="text-xs text-pretty text-muted-foreground">The backdrop shows wherever the picture leaves room, such as beside a speaker layout.</p>
         <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5 pt-1">

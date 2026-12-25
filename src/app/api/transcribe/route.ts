@@ -1,9 +1,10 @@
 import { rm } from "node:fs/promises";
-import { SAMPLE_CLIP, SAMPLE_LOUDNESS, SAMPLE_TRANSCRIPT } from "@/data/sample";
+import { SAMPLE_CLIP, SAMPLE_LOUDNESS, SAMPLE_SUBJECT, SAMPLE_TRANSCRIPT } from "@/data/sample";
 import { DeepgramError, transcribeFile } from "@/lib/server/deepgram";
 import { apiError, fileSize, MEDIA_TYPES, uploadPathFromSrc } from "@/lib/server/media";
 import { extractSound, listen, soundLevels } from "@/lib/server/speech/listen";
 import { isInstalled, speechStatus } from "@/lib/server/speech/models";
+import { findSubject } from "@/lib/server/subject";
 import { SPEECH_MODEL_IDS, type SpeechEngine } from "@/lib/speech";
 import { TranscribeRequestSchema, type TranscribeLine, type TranscribeResponse } from "@/types/timeline";
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   const apiKey = deepgramKey || process.env.DEEPGRAM_API_KEY;
 
   const work = async (send: (line: TranscribeLine) => void): Promise<TranscribeResponse> => {
-    if (!file) return { transcript: SAMPLE_TRANSCRIPT, source: "sample", loudness: SAMPLE_LOUDNESS };
+    if (!file) return { transcript: SAMPLE_TRANSCRIPT, source: "sample", loudness: SAMPLE_LOUDNESS, subject: SAMPLE_SUBJECT };
     const engine = await chooseEngine(asked, Boolean(apiKey));
     if (engine && engine !== "deepgram") {
       const { allowed } = await speechStatus();
@@ -34,13 +35,15 @@ export async function POST(request: Request) {
       if (!(await isInstalled(engine))) throw new Error("That speech model is not on this computer yet. Download it in Settings first.");
     }
     if (engine === "deepgram" && !apiKey) throw new Error("Deepgram needs a key. Add one in Settings, or use a model on this computer.");
+    // Looked for while someone listens, so it costs no time of its own.
+    const looking = findSubject(file, request.signal);
     const wav = await extractSound(file, request.signal);
-    if (!wav) return { transcript: [], source: "none" };
+    if (!wav) return { transcript: [], source: "none", subject: await looking };
     try {
       const loudness = await soundLevels(wav);
-      if (!engine) return { transcript: [], source: "none", loudness };
-      if (engine === "deepgram") return { transcript: await transcribeFile(file, MEDIA_TYPES[file.split(".").pop() ?? ""], apiKey!), source: "deepgram", loudness };
-      return { transcript: await listen(wav, engine, { signal: request.signal, onProgress: (share) => send({ type: "progress", share }) }), source: "local", loudness };
+      if (!engine) return { transcript: [], source: "none", loudness, subject: await looking };
+      if (engine === "deepgram") return { transcript: await transcribeFile(file, MEDIA_TYPES[file.split(".").pop() ?? ""], apiKey!), source: "deepgram", loudness, subject: await looking };
+      return { transcript: await listen(wav, engine, { signal: request.signal, onProgress: (share) => send({ type: "progress", share }) }), source: "local", loudness, subject: await looking };
     } finally {
       await rm(wav, { force: true });
     }

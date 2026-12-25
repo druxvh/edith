@@ -62,7 +62,7 @@ export function MainComposition({ project }: MainCompositionProps) {
   const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc, overlays, captions, layers, fps, loudness } = project;
   const audio = project.audio ?? NO_AUDIO;
   // Editing a chart must not re-render the video track, and vice versa.
-  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect]);
+  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow]);
   const on = useMemo(() => new Set(layers.filter((layer) => isLayerOn({ layers }, layer)).map((layer) => layer.id)), [layers]);
   const visible = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
   const byLayer = useMemo(() => new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id)])), [layers, visible]);

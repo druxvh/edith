@@ -11,7 +11,7 @@ import { AiEditRequestSchema, type AiEditResponse } from "@/types/timeline";
 export async function POST(request: Request) {
   const body = AiEditRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return apiError("Send { transcript, activePresetId, durationInFrames }.", 400);
-  const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim, cut, graphics, director, brief, loudness, sourceAspect } = body.data;
+  const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim, cut, graphics, director, brief, loudness, sourceAspect, subject } = body.data;
 
   const { segments, stats } = tightenTranscript(transcript, { fps: FPS, durationInFrames, trim, cut });
 
@@ -31,6 +31,7 @@ export async function POST(request: Request) {
       title,
       loudness,
       sourceAspect,
+      subject,
     });
     const finished = directed.director === "sample" ? dressSample(project) : project;
     return Response.json({ project: finished, director: directed.director, model: directed.model, stats, notes: [...directed.notes, ...pacing] } satisfies AiEditResponse);

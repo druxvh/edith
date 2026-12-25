@@ -122,7 +122,7 @@ export function Home() {
       }
       patch({ stage: "transcribe", share: null });
       const { cut, brief, speech } = useSettings.getState();
-      const { transcript, source, loudness } = await transcribe(
+      const { transcript, source, loudness, subject } = await transcribe(
         { src, durationInSeconds: clip.durationInSeconds, engine: clip.kind === "upload" ? (speech ?? undefined) : undefined, deepgramKey: deepgramKey() },
         { signal, onProgress: (share) => patch({ share }) },
       );
@@ -136,6 +136,7 @@ export function Home() {
           title: settings.title.trim() || clip.title,
           loudness,
           sourceAspect: clip.width / clip.height,
+          subject,
           cut,
           graphics: settings.graphics,
           director: directorRequest(),

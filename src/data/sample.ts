@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TranscriptWordSchema, type TranscriptWord } from "../types/timeline";
+import { SubjectSchema, TranscriptWordSchema, type Subject, type TranscriptWord } from "../types/timeline";
 import raw from "./sample-transcript.json";
 
 /** The bundled demo clip: two minutes of a real podcast, shortened from a 24-minute episode. */
@@ -18,8 +18,9 @@ export const SAMPLE_CREDIT = {
   url: "https://commons.wikimedia.org/wiki/File:Cross-origin_fetches_-_HTTP_203_(vfAHa5GBLio).webm",
 } as const;
 
-const data = z.object({ words: z.array(TranscriptWordSchema), loudness: z.string() }).parse(raw);
+const data = z.object({ words: z.array(TranscriptWordSchema), loudness: z.string(), subject: z.array(SubjectSchema) }).parse(raw);
 
 /** Heard by the same model people can download, then checked by hand. */
 export const SAMPLE_TRANSCRIPT: TranscriptWord[] = data.words;
 export const SAMPLE_LOUDNESS: string = data.loudness;
+export const SAMPLE_SUBJECT: Subject[] = data.subject;

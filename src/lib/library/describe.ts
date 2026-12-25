@@ -187,6 +187,7 @@ export function describeChange(before: TimelineProject, after: TimelineProject, 
   if (!same(before.captionStyle, after.captionStyle)) return plain("Changed the caption style");
   if (!same(before.speakers, after.speakers)) return plain("Changed the speakers");
   if (before.backdrop !== after.backdrop) return plain("Changed the backdrop");
+  if (before.follow !== after.follow) return plain(after.follow === false ? "Stopped following the speaker" : "Followed the speaker");
   if (before.fit !== after.fit) return plain(after.fit === "fit" ? "Showed the whole picture" : "Filled the frame");
   if (!same(before.markers, after.markers)) {
     const change = (after.markers?.length ?? 0) - (before.markers?.length ?? 0);

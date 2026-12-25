@@ -574,6 +574,10 @@ export const CaptionWordSchema = z.object({
 });
 export type CaptionWord = z.infer<typeof CaptionWordSchema>;
 
+/** From this moment of the clip, in seconds, the person to look at is `x` of the way across, from 0 to 1. */
+export const SubjectSchema = z.object({ at: z.number().nonnegative(), x: z.number().min(0).max(1) });
+export type Subject = z.infer<typeof SubjectSchema>;
+
 export const SpeakerSchema = z.object({ id: z.string().min(1), name: itemName, color: zColor() });
 export type Speaker = z.infer<typeof SpeakerSchema>;
 
@@ -659,6 +663,10 @@ export const TimelineProjectSchema = z.object({
   backdrop: BackdropSchema.optional(),
   /** Width over height of the original footage, once it is known. */
   sourceAspect: z.number().positive().optional(),
+  /** Where the person to look at is in each shot of the clip, found when it was added. */
+  subject: z.array(SubjectSchema).optional(),
+  /** Frames and zooms by `subject`. On unless someone switched it off. */
+  follow: z.boolean().optional(),
   /** Loudness of the original recording, one base64 byte per 1/30 s. Drives sound-reactive graphics. */
   loudness: z.string().optional(),
 });
@@ -762,6 +770,8 @@ export const TranscribeResponseSchema = z.object({
   source: z.enum(["local", "deepgram", "sample", "mock", "none"]),
   /** Loudness of the recording, for sound-reactive graphics. */
   loudness: z.string().optional(),
+  /** Where the speaker is in each shot, for framing. */
+  subject: z.array(SubjectSchema).optional(),
 });
 export type TranscribeResponse = z.infer<typeof TranscribeResponseSchema>;
 
@@ -784,6 +794,7 @@ export const AiEditRequestSchema = z.object({
   title: z.string().optional(),
   loudness: z.string().optional(),
   sourceAspect: z.number().positive().optional(),
+  subject: z.array(SubjectSchema).optional(),
   trim: z.boolean().default(true),
   cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
   /** Off to start from a plain cut with captions and no graphics. */

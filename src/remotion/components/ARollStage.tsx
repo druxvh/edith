@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { createContext, useMemo, type ReactNode } from "react";
 import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { stageCues, type StageCue } from "../../lib/edl/stage";
 import type { OverlayBlock, OverlayType, Stage, TimelineProject } from "../../types/timeline";
@@ -35,6 +35,9 @@ function withSplits(cues: StageCue[], overlays: OverlayBlock[], fps: number): Cu
   }
   return result;
 }
+
+/** Width over height of the window the picture is seen through, which a layout can change from frame to frame. */
+export const WindowAspect = createContext<number | null>(null);
 
 /** Moves and shapes the speaker's picture. Everything inside keeps its own framing. */
 export function ARollStage({ project, overlays, children }: { project: Pick<TimelineProject, "overlays" | "aRollSegments" | "layers">; overlays: OverlayBlock[]; children: ReactNode }) {
@@ -73,7 +76,7 @@ export function ARollStage({ project, overlays, children }: { project: Pick<Time
         boxShadow: shadow > 0.01 ? `0 ${40 * unit}px ${110 * unit}px rgba(0,0,0,${0.42 * shadow}), 0 0 0 ${2 * unit}px color-mix(in srgb, ${palette.text} ${(shadow * 16).toFixed(1)}%, transparent)` : undefined,
       }}
     >
-      <AbsoluteFill style={{ transform: zoom !== 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 40%", filter: blur > 0.2 ? `blur(${blur * unit}px)` : undefined }}>{children}</AbsoluteFill>
+      <AbsoluteFill style={{ transform: zoom !== 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 40%", filter: blur > 0.2 ? `blur(${blur * unit}px)` : undefined }}><WindowAspect value={(w * width) / (h * height)}>{children}</WindowAspect></AbsoluteFill>
       {dim > 0.005 ? <AbsoluteFill style={{ background: "#000", opacity: dim }} /> : null}
     </AbsoluteFill>
   );

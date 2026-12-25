@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePlayhead } from "@/hooks/use-playhead";
 import * as edit from "@/lib/edl/edit";
+import { followsSpeaker } from "@/lib/edl/subject";
 import { canDeleteLayer, labelOf, layerItems, layersOf, renameLayer, updateLayer } from "@/lib/edl/layers";
 import { retimeCaptionText } from "@/lib/edl/captions";
 import { sourceEnd, speedOf } from "@/lib/edl/segments";
@@ -384,7 +385,8 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
     editProject((p) => keys.filter((key) => Boolean(segment.keyframes?.[key]) === on).reduce((q, key) => edit.toggleFramingKeys(q, id, key, frame), p));
   };
   const transition = transitions.find((t) => t.toSegmentId === id);
-  const reframed = segment.zoom !== 1 || segment.rotation || segment.mirrored || segment.keyframes;
+  const following = followsSpeaker(project, segment);
+  const reframed = segment.zoom !== 1 || segment.focusX !== 0.5 || segment.rotation || segment.mirrored || segment.keyframes;
 
   return (
     <>
@@ -400,6 +402,7 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
           <ScrubNumber label="Focus X" value={base.focusX * 100} read={read("focusX", 100)} min={0} max={100} step={0.5} onChange={(x) => set("focusX", x / 100)} /><span className="text-xs text-muted-foreground">X</span>
           <ScrubNumber label="Focus Y" value={base.focusY * 100} read={read("focusY", 100)} min={0} max={100} step={0.5} onChange={(y) => set("focusY", y / 100)} /><span className="text-xs text-muted-foreground">Y</span>
         </KeyframeRow>
+        {following ? <p className="text-xs text-pretty text-muted-foreground">Following the speaker. Change X, or drag the picture, to frame it yourself.</p> : null}
         <KeyframeRow label="Rotation" start={startFrame} length={durationInFrames} properties={[keyed("rotation")]} onToggle={toggle("rotation")}>
           <ScrubNumber label="Rotation" value={base.rotation} read={read("rotation")} min={-180} max={180} precision={1} step={0.25} suffix="°" onChange={(rotation) => set("rotation", rotation)} />
         </KeyframeRow>
