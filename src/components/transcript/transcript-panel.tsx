@@ -8,21 +8,23 @@ import { usePlayhead } from "@/hooks/use-playhead";
 import { IconButton } from "@/components/bench/icon-button";
 import { newId } from "@/components/studio/actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { speakerId } from "@/lib/edl/captions";
 import { addSpeaker, cutSource, removeSpeaker, restoreSource, setSpeaker, updateSpeaker } from "@/lib/edl/edit";
 import { sourceToTimelineExact, timelineToSource } from "@/lib/edl/segments";
 import { formatClock, secondsToFrames } from "@/lib/edl/time";
 import { cn } from "@/lib/utils";
 import { seekTo } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
-import type { TranscriptWord } from "@/types/timeline";
+import type { Speaker, TranscriptWord } from "@/types/timeline";
 
-/** Paragraphs break after a sentence once there is enough in them to be worth a timestamp. */
-function paragraphs(words: TranscriptWord[]): { from: number; to: number }[] {
+/** Paragraphs break when someone else talks, and after a sentence once there is enough in them to be worth a timestamp. */
+function paragraphs(words: TranscriptWord[], who: (string | undefined)[] | null): { from: number; to: number }[] {
   const list: { from: number; to: number }[] = [];
   let from = 0;
   words.forEach((word, i) => {
     const pause = (words[i + 1]?.start ?? Infinity) - word.end;
-    if (i - from >= 22 && /[.?!]$/.test(word.word) || pause > 1.6 || i === words.length - 1) {
+    const turn = who !== null && i < words.length - 1 && who[i + 1] !== who[i];
+    if ((i - from >= 22 && /[.?!]$/.test(word.word)) || pause > 1.6 || turn || i === words.length - 1) {
       list.push({ from, to: i + 1 });
       from = i + 1;
     }
@@ -49,7 +51,21 @@ export function TranscriptPanel() {
 
   const placed = useDeferredValue(segments);
   const at = useMemo(() => words.map((word) => sourceToTimelineExact(placed, secondsToFrames(word.start, fps))), [words, placed, fps]);
-  const blocks = useMemo(() => paragraphs(words), [words]);
+  const captions = useProjectStore((state) => state.project!.captions);
+  const speakers = useProjectStore((state) => state.project!.speakers);
+  /** Who says each word: what its caption was given, or what the listener heard if the word is cut. */
+  const who = useMemo(() => {
+    if (!speakers || speakers.length === 0) return null;
+    let k = 0;
+    return words.map((word, i) => {
+      const frame = at[i];
+      if (frame === null) return word.speaker === undefined ? undefined : speakerId(word.speaker);
+      while (k < captions.length - 1 && captions[k + 1].startFrame <= frame) k += 1;
+      while (k > 0 && captions[k].startFrame > frame) k -= 1;
+      return captions[k]?.speaker;
+    });
+  }, [words, at, captions, speakers]);
+  const blocks = useMemo(() => paragraphs(words, who), [words, who]);
   const found = query.trim().toLowerCase();
 
   // The spoken word is lit by hand, so playback never re-renders six hundred words.
@@ -162,8 +178,8 @@ export function TranscriptPanel() {
           <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a word" aria-label="Find a word" className="h-7 w-full rounded-md border border-input bg-field pl-7 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring" />
         </div>
-        <Button variant="ghost" size="sm" disabled={fillers.length === 0} onClick={cutFillers}><Eraser aria-hidden="true" />{fillers.length > 0 ? `Cut ${fillers.length} fillers` : "No fillers left"}</Button>
-        {repeats.length > 0 ? <Button variant="ghost" size="sm" title="Words said twice in a row" onClick={cutRepeats}><Eraser aria-hidden="true" />Cut {repeats.length} repeats</Button> : null}
+        <Button variant="ghost" size="sm" disabled={fillers.length === 0} onClick={cutFillers}><Eraser aria-hidden="true" />{fillers.length > 0 ? `Cut ${fillers.length} ${fillers.length === 1 ? "filler" : "fillers"}` : "No fillers left"}</Button>
+        {repeats.length > 0 ? <Button variant="ghost" size="sm" title="Words said twice in a row" onClick={cutRepeats}><Eraser aria-hidden="true" />Cut {repeats.length} {repeats.length === 1 ? "repeat" : "repeats"}</Button> : null}
       </div>
       <Speakers />
       {mock ? <p className="px-3 pb-2 text-xs text-[#ffb84d]">Demo words. They do not match your clip.</p> : null}
@@ -184,7 +200,10 @@ export function TranscriptPanel() {
       >
         {blocks.map((block) => (
           <div key={block.from} className="mb-3">
-            <span className="block text-xs leading-5 text-muted-foreground tabular">{formatClock(words[block.from].start)}</span>
+            <button type="button" title="Select this part" onPointerDown={(event) => event.stopPropagation()} onClick={() => setRange({ from: block.from, to: block.to - 1 })} className="flex items-baseline gap-2 rounded-sm text-xs leading-5 text-muted-foreground tabular outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              {formatClock(words[block.from].start)}
+              <SpeakerName speaker={speakers?.find((s) => s.id === who?.[block.from])} />
+            </button>
             {words.slice(block.from, block.to).map((word, k) => {
               const i = block.from + k;
               return (
@@ -235,6 +254,9 @@ function Speakers() {
     </div>
   );
 }
+
+/** A name over the words it belongs to, in that person's colour. */
+const SpeakerName = ({ speaker }: { speaker?: Speaker }) => (speaker ? <span className="font-semibold" style={{ color: speaker.color }}>{speaker.name}</span> : null);
 
 function WhoSpeaks({ disabled, onPick }: { disabled: boolean; onPick: (speaker: string | undefined) => void }) {
   const speakers = useProjectStore((state) => state.project!.speakers) ?? [];

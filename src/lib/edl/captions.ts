@@ -35,7 +35,7 @@ function withoutOrphanComma(word: TranscriptWord, next: TranscriptWord | undefin
 /** Colours given to speakers in turn. Bright enough to read over footage. */
 export const SPEAKER_COLORS = ["#7CC4FF", "#FFD166", "#9BE7A5", "#FF9AA8", "#C9A7FF", "#7EE3E0"];
 export const newSpeaker = (id: string, index: number, name?: string): Speaker => ({ id, name: name ?? `Speaker ${index + 1}`, color: SPEAKER_COLORS[index % SPEAKER_COLORS.length] });
-const speakerId = (voice: number) => `speaker-${voice + 1}`;
+export const speakerId = (voice: number) => `speaker-${voice + 1}`;
 
 /** The people in a transcript, in the order they first speak. Empty when there is only one voice. */
 export function speakersIn(transcript: TranscriptWord[]): Speaker[] {

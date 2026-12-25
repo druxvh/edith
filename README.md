@@ -1,6 +1,6 @@
 # Edith
 
-A video editor for people talking to a camera. An AI director makes the first cut, then you finish it by hand in a Premiere-style workspace: multi-track timeline, keyframes, colour, sound, and a library of over 160 transitions, graphics, animations and effects.
+A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 300 transitions, motion graphics, caption styles and effects.
 
 ## Run it
 
@@ -11,62 +11,82 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000, choose **Try sample 2-min clip**, then **Create edit**. No keys are needed. The first export downloads a headless Chrome (about 140 MB), once.
+Open http://localhost:3000, press **Try it**, then **Use the sample** and **Create edit**. No keys are needed. The first export downloads a headless Chrome (about 140 MB), once.
+
+## Let it hear your clips
+
+Captions, cuts and graphics all start from the words, so choose who listens under **Settings, Speech**.
+
+| Listener | What it needs | Good to know |
+| --- | --- | --- |
+| Parakeet v3 | A 488 MB download, once | Runs on your computer, 25 European languages, hears every um. 24 minutes of talk took 46 seconds on an M1 with 8 GB |
+| Parakeet 110M | A 108 MB download, once | For older computers. English only, misses most ums |
+| Deepgram Nova-3 | Your key | Runs online, tells speakers apart by itself |
+
+With none of them a clip still opens in the editor, without captions or cuts.
 
 ## Bring your own model
 
-Open **Settings** (the gear, top right) and pick who directs the edit.
+Under **Settings, AI Director**, pick who directs the edit.
 
 | Provider | Needs |
 | --- | --- |
 | Anthropic, OpenAI, Google Gemini, OpenRouter, Groq, Mistral, xAI, DeepSeek | Your key. **Check key** lists the models it can use |
 | Ollama | [Ollama](https://ollama.com/download) running, and a model: `ollama pull qwen3:8b` |
 | Other server | The address of any OpenAI-style API, such as LM Studio or vLLM |
-| None | Nothing. Fixed rules find spoken numbers, lists and names |
+| None | Nothing. Built-in rules find names, numbers, claims, questions, lists and comparisons |
 
-Keys stay in your browser. Each request carries the key to the Edith server, which passes it on and forgets it. You can also set keys for everyone in `.env.local`; see `.env.example`.
-
-Add a **Deepgram** key under Settings, Transcription to use your own clips. Without it, uploads get the sample script's words and nothing is trimmed, and the app says so.
+Keys stay in your browser. Each request carries the key to the Edith server, which passes it on and forgets it. You can also set keys for everyone in `.env.local`; see `.env.example`. Every key is optional.
 
 The default Claude model, `claude-opus-5-6`, needs 30-day data retention. With zero data retention, choose `claude-opus-5-5`. If a current Claude model declines a request, Anthropic may answer with another Claude model.
 
 ## What you can do by hand
 
-- **Library.** Click to apply, or drag onto the timeline. Every thumbnail runs the same code as the export.
-- **Graphics.** 48 templates across titles, name straps, charts, lists, callouts, social prompts and media, on three stacked tracks. Move, scale and rotate them on the picture.
-- **Animation.** 20 entrances and exits, 9 loops, 8 easings. Keyframe position, scale, rotation and opacity.
-- **Transitions.** 45 presets from 34 effects, with direction, length, easing, intensity and colour.
-- **Clips.** Trim, split, reorder, change speed, reframe, flip, rotate, grade, add camera moves.
-- **Captions.** 12 styles, plus size, height, colours and words at a time. Edit, split and join them.
-- **Transcript.** Select words to cut them from the video, or bring cut words back.
+- **Move anything.** Click a graphic on the picture and drag it. Drag it along the timeline, or up and down to another layer.
+- **Layers.** Add, name, colour, reorder, lock, hide and solo them. Graphics can go behind the video, too.
+- **See what happened.** Every change is named in the status bar and in History, where you can jump back to any step. New transitions and graphics play once when you add them, and if something is not on screen Edith says why and offers the fix.
+- **Your layout.** Drag panels anywhere, make them tabs, switch between workspaces, save your own.
+- **Graphics.** 122 templates: titles, name straps, charts, quotes, timelines, browser and phone mockups, voice visualisers, dithered backdrops. Each has its own controls.
+- **Animation.** 33 entrances and exits, 18 loops, 8 easings, keyframes for position, scale, rotation and opacity.
+- **Transitions.** 76 presets from 63 effects, with direction, length, easing, intensity and colour.
+- **Speaker layouts.** Slide the picture aside, frame it, or shrink it to a corner while a graphic is up.
+- **Clips.** Trim, split, reorder, change speed, reframe, grade with 18 looks, add 17 camera moves.
+- **Captions.** 21 styles, a colour per speaker, words at a time, emphasis on key words.
+- **Transcript.** Select words to cut them from the video, bring cut words back, remove repeats, say who is talking.
 - **Sound.** Voice level per clip, music that dips under speech, 12 effects, fades.
+- **Finished styles.** Viral short, podcast clip, documentary, explainer and camcorder change the whole look in one click and leave your cuts alone.
 - **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT subtitles, or the edit as JSON.
 
-Press `?` in the editor for every shortcut.
+Press `/` for every command by name, and `?` for the shortcuts.
 
 ## How it works
 
 ```
-clip ─ transcribe ─ tighten ─ AI Director ─ sanitize ─ TimelineProject (JSON) ─ Remotion
-        words        cuts       beats        guardrails                          + look
+clip ─ listen ─ tighten ─ AI Director ─ sanitize ─ TimelineProject (JSON) ─ Remotion
+       words     cuts       beats        guardrails                          + look
 ```
 
 - **The model never writes code.** It returns typed beats pinned to word indexes. Near misses are repaired, anything else is dropped, and code works out the frames.
 - **Content and style never mix.** Fonts, colours and springs live in the look, so switching looks re-skins the video without touching the edit or calling a model.
 - **Guardrails are pure functions.** `sanitizeTimeline.ts` keeps generated graphics in bounds, four seconds apart and never overlapping. Work done by hand may sit closer.
-- **Everything follows its words.** Cutting, speeding up or moving a clip carries its graphics, captions, sound effects and markers along by tracing them through the source footage.
+- **Everything follows its words.** Cutting, speeding up or moving a clip carries its graphics, captions, sounds and markers along by tracing them through the source footage.
+- **A graphic describes its own controls.** Each motion graphic declares its settings once. The editor builds the form from that, and the renderer never sees a value outside the limits.
 - **One source for effects.** Transitions, animations and colour are plain functions in `src/remotion/fx`, shared by the preview, the export and the thumbnails.
 - **The playhead is separate.** Scrubbing writes to the page directly and never re-renders the panels.
 
 | Path | Contents |
 | --- | --- |
 | `src/types/timeline.ts` | Every Zod schema: timeline, looks, AI output, API contracts |
-| `src/lib/edl/` | Pure edit logic: cuts, keyframes, speed, tracks, captions, sanitizer |
-| `src/lib/library/` | The template catalogue |
-| `src/lib/ai/`, `src/lib/server/llm.ts` | Providers and model calls |
-| `src/remotion/` | Looks, graphics, effects and the composition |
-| `src/components/` | Home, studio, library, properties, timeline, export, settings |
-| `scripts/gallery.mjs` | Renders contact sheets of the whole library |
+| `src/lib/edl/` | Pure edit logic: cuts, layers, keyframes, captions, visibility, sanitizer |
+| `src/lib/library/` | The template catalogue and finished styles |
+| `src/lib/director/` | The prompt, the parser and the built-in rules |
+| `src/lib/server/` | Speech, model calls, uploads, rendering |
+| `scripts/speech-worker.mjs` | Speech recognition, in a process of its own so its memory is given back |
+| `src/remotion/` | Looks, motion graphics, effects and the composition |
+| `src/components/` | Landing page, Home, studio, library, properties, timeline, settings |
+| `scripts/gallery.mjs`, `scripts/stills.mjs` | Render contact sheets of the library and of the sample |
+
+To add a motion graphic, write one `define({ … })` in `src/remotion/graphics` and name it in `index.ts`. It appears in the library, the properties panel and exports by itself.
 
 ## Checks
 
@@ -79,8 +99,14 @@ npm run build
 
 ## Before you deploy
 
-- **Storage is local.** Uploads and exports go to `.data/` on the server's disk and are never cleaned up. Rendering runs in the same process, one export at a time. Serverless hosting needs object storage and a render service such as Remotion Lambda.
+- **Storage is local.** Uploads, speech models and exports go to `.data/` on the server's disk and are never cleaned up. Rendering runs in the same process, one export at a time. Serverless hosting needs object storage and a render service such as Remotion Lambda.
 - **There are no accounts.** Anyone who can reach the server can upload and render. Projects are saved in each person's browser.
-- **Local models are off in production** unless you set `EDITH_LOCAL_MODELS=1`, because they let the server call addresses on its own network.
-- **Remotion licence.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
-- **Sample voice.** The demo clip uses the macOS system voice Samantha, which Apple licenses for personal, non-commercial use. Replace `public/sample/maya-raw.mp4` before using it publicly or commercially. The sound effects are synthesised by `scripts/sfx.mjs` and are free to use.
+- **Local models are off in production** unless you set `EDITH_LOCAL_MODELS=1`. That covers Ollama and on-device speech, because they let visitors start large downloads and make the server call addresses on its own network.
+
+## Credits and licences
+
+- **Sample podcast.** [“Cross-origin fetches – HTTP 203”](https://commons.wikimedia.org/wiki/File:Cross-origin_fetches_-_HTTP_203_(vfAHa5GBLio).webm) by Chrome for Developers, with Jake Archibald and Surma, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Shortened and edited here. Keep the credit if you share anything made from it. It does not mean they endorse Edith.
+- **Speech models.** Parakeet TDT 0.6B v3 and Parakeet TDT-CTC 110M by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, whose runtime is Apache 2.0.
+- **Remotion.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
+- **Wordmark.** Drawn from Bodoni Moda Italic, SIL Open Font License.
+- **Sound effects.** Synthesised by `scripts/sfx.mjs`, free to use.

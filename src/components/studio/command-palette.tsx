@@ -81,7 +81,7 @@ function Finder() {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const wanted = useDeferredValue(query.trim().toLowerCase());
-  const all = useMemo(commands, []);
+  const all = useMemo(() => commands(), []);
   const list = useRef<HTMLDivElement>(null);
   const found = useMemo(() => {
     if (!wanted) return ACTIONS;

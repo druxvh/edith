@@ -160,7 +160,7 @@ const renderSeparator = (orientation: "horizontal" | "vertical") => (
 function Dock({ size }: { size: Size }) {
   const api = useWorkspaceRef<null, null>();
   // Only the first render needs it: afterwards the workspace keeps its own arrangement.
-  const start = useRef(startingModel(size));
+  const [start] = useState(() => startingModel(size));
   useEffect(() => {
     attachWorkspace(api.current, size);
     return () => attachWorkspace(null, size);
@@ -171,7 +171,7 @@ function Dock({ size }: { size: Size }) {
     <Workspace<null, null>
       id="edith-bench"
       workspaceRef={api}
-      defaultModel={start.current}
+      defaultModel={start}
       onModelChanged={keep}
       renderTab={renderTab}
       renderTabContent={renderContent}

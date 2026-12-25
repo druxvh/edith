@@ -396,7 +396,7 @@ function Transport({ durationInFrames, fps, player }: { durationInFrames: number
       <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-1">
         <div className="flex min-w-0 items-center gap-1.5 font-mono text-[12.5px] whitespace-nowrap tabular">
           <span ref={timecode} data-testid="timecode" className="font-medium text-value">{formatTimecode(0, fps)}</span>
-          {room > 400 ? <span className="text-muted-foreground">/ {formatTimecode(durationInFrames, fps)}</span> : null}
+          {room > 480 ? <span className="text-muted-foreground">/ {formatTimecode(durationInFrames, fps)}</span> : null}
         </div>
         <div className="flex items-center">
           {room > 330 ? <IconButton label="Previous cut" shortcut="↑" onClick={() => jumpToEdit(-1)}><ChevronFirst /></IconButton> : null}

@@ -196,7 +196,7 @@ export function StageThumb({ stage, presetId }: { stage: Stage; presetId: Preset
   );
 }
 
-const RECIPE_WORDS = "This changes everything".split(" ").map((text, i) => ({ text, from: i * 14, to: i * 14 + 13 }));
+const RECIPE_WORDS = "It’s still stateless".split(" ").map((text, i) => ({ text, from: i * 14, to: i * 14 + 13 }));
 
 /** A recipe's own captions and colour over the sample frame. */
 export function RecipeThumb({ presetId, style, grade, playing }: { presetId: PresetId; style?: CaptionOverride; grade?: Grade; playing: boolean }) {

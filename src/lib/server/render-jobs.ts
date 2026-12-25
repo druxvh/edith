@@ -1,8 +1,10 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
+import { cpus, totalmem } from "node:os";
 import path from "node:path";
 import type { RenderOptions, TimelineProject } from "../../types/timeline";
+import { PICTURE_PARAMS } from "../library/pictures";
 import { ensureDir, RENDER_DIR } from "./media";
 
 export interface RenderJob {
@@ -52,14 +54,27 @@ function withAbsoluteMedia(project: TimelineProject, origin: string): TimelinePr
     overlays: project.overlays.map((overlay) => {
       if (overlay.type === "broll_card" && overlay.props.imageSrc) return { ...overlay, props: { ...overlay.props, imageSrc: absolute(overlay.props.imageSrc) } };
       if (overlay.type === "media" && overlay.props.src) return { ...overlay, props: { ...overlay.props, src: absolute(overlay.props.src) } };
+      if (overlay.type === "motion") {
+        const pictures = PICTURE_PARAMS[overlay.props.kind] ?? [];
+        const params = Object.fromEntries(Object.entries(overlay.props.params).map(([key, value]) => [key, pictures.includes(key) && typeof value === "string" ? absolute(value) : value]));
+        return { ...overlay, props: { ...overlay.props, params } };
+      }
       return overlay;
     }),
     audio: project.audio?.map((sound) => ({ ...sound, src: absolute(sound.src) })),
   };
 }
 
-/** Lower is better quality and a bigger file. */
-const CRF: Record<RenderOptions["quality"], number> = { draft: 28, standard: 20, high: 15 };
+/** Lower `crf` is better quality and a bigger file. A slower preset packs the same quality smaller. */
+const ENCODING = {
+  draft: { crf: 28, x264Preset: "ultrafast" },
+  standard: { crf: 20, x264Preset: "veryfast" },
+  high: { crf: 15, x264Preset: "medium" },
+} as const satisfies Record<RenderOptions["quality"], object>;
+/** Blur and colour are drawn on the graphics chip where one is sure to be there. */
+const chromiumOptions = process.platform === "darwin" ? { gl: "angle" as const } : {};
+/** Frames drawn at once: most of the processor, with a little over a gigabyte for each. */
+const concurrency = Math.max(1, Math.min(Math.ceil(cpus().length * 0.75), Math.floor(totalmem() / 1.25e9)));
 
 /** H.264 needs even sides, so the size is nudged to the nearest scale that gives them. */
 function scaleFor(project: TimelineProject, shortSide: number): number {
@@ -77,8 +92,8 @@ export async function renderFrame(project: TimelineProject, frame: number, origi
   await ensureBrowser();
   const serveUrl = await bundleComposition();
   const inputProps = { project: withAbsoluteMedia(project, origin) };
-  const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
-  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png" });
+  const composition = await selectComposition({ serveUrl, id: "Main", inputProps, chromiumOptions });
+  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png", chromiumOptions });
   if (!buffer) throw new Error("The renderer returned no picture");
   return buffer;
 }
@@ -109,7 +124,7 @@ export function startRender(project: TimelineProject, origin: string, options: R
     const serveUrl = await bundleComposition();
     if (cancelled()) return;
     const inputProps = { project: withAbsoluteMedia(project, origin) };
-    const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
+    const composition = await selectComposition({ serveUrl, id: "Main", inputProps, chromiumOptions });
     if (cancelled()) return;
     job.status = "rendering";
     await renderMedia({
@@ -117,7 +132,9 @@ export function startRender(project: TimelineProject, origin: string, options: R
       composition,
       inputProps,
       codec: "h264",
-      crf: CRF[options.quality],
+      ...ENCODING[options.quality],
+      chromiumOptions,
+      concurrency,
       scale: scaleFor(project, options.shortSide),
       outputLocation: job.file,
       cancelSignal,
