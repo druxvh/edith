@@ -27,6 +27,11 @@ function expectValid(project: TimelineProject) {
       expect(block.startFrame + block.durationInFrames).toBeLessThanOrEqual(project.durationInFrames);
     });
   }
+  for (const caption of project.captions) {
+    // Every word must be on screen while its caption is, or it would silently vanish.
+    for (const word of caption.words) expect(word.to).toBeLessThanOrEqual(caption.durationInFrames);
+  }
+  expect(new Set(project.captions.map((c) => c.id)).size).toBe(project.captions.length);
   expect(new Set(project.aRollSegments.map((s) => s.id)).size).toBe(project.aRollSegments.length);
   // No two clips may play the same source frame.
   const bySource = [...project.aRollSegments].sort((a, b) => a.sourceStartFrame - b.sourceStartFrame);
@@ -162,7 +167,18 @@ describe("clips", () => {
     expectValid(next);
     expect(next.durationInFrames).toBe(base.durationInFrames);
     expect(sourceToTimelineExact(next.aRollSegments, spoken)).toBe(next.overlays.find((o) => o.id === graphic.id)!.startFrame);
-    expect(wordsOf(next).length).toBeGreaterThan(wordsOf(base).length * 0.95);
+    expect(wordsOf(next).length).toBeGreaterThan(wordsOf(base).length * 0.98);
+  });
+
+  it("splits a caption when a clip inside it moves away, leaving no hole", () => {
+    for (const [from, to] of [[0, 2], [3, 0], [5, 12]]) {
+      const next = edit.moveSegment(base, base.aRollSegments[from].id, to);
+      expectValid(next);
+      expect(wordsOf(next).length).toBeGreaterThanOrEqual(wordsOf(base).length - 2);
+      // Speech is never left without words for longer than it already was.
+      const longest = (p: TimelineProject) => Math.max(...p.captions.slice(1).map((c, i) => c.startFrame - p.captions[i].startFrame - p.captions[i].durationInFrames));
+      expect(longest(next)).toBeLessThanOrEqual(longest(base) + 20);
+    }
   });
 });
 
@@ -180,6 +196,14 @@ describe("editing by transcript", () => {
     expectValid(restored);
     expect(wordsOf(restored)).toContain("embarrassing.");
     expect(Math.abs(restored.durationInFrames - base.durationInFrames)).toBeLessThanOrEqual(6);
+    expect(wordsOf(restored)).toHaveLength(wordsOf(base).length);
+  });
+
+  it("leaves no extra cut behind after bringing words back", () => {
+    const middle = base.aRollSegments.find((s) => s.durationInFrames > 100)!;
+    const [a, b] = [middle.sourceStartFrame + 40, middle.sourceStartFrame + 60];
+    const restored = edit.restoreSource(edit.cutSource(base, a, b), SAMPLE_TRANSCRIPT, a, b);
+    expect(restored.aRollSegments).toEqual(base.aRollSegments);
   });
 
   it("refuses to cut the whole video", () => {

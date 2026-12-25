@@ -8,7 +8,7 @@ import { heldItem } from "@/components/library/drag";
 import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyTransition } from "@/components/studio/actions";
 import { audioLane, CaptionLane, overlayLane, SurfaceContext, TransitionLane, VideoLane, VoiceLane } from "@/components/timeline/blocks";
 import { BlockMenu } from "@/components/timeline/block-menu";
-import { overlayTrackAt, snap, snapPoints, type DragSurface } from "@/components/timeline/drag";
+import { HEADER_PX as HEADER, overlayTrackAt, snap, snapPoints, type DragSurface } from "@/components/timeline/drag";
 import { LevelMeter } from "@/components/timeline/level-meter";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { useElementSize } from "@/hooks/use-element-size";
@@ -45,7 +45,6 @@ const LANES: LaneSpec[] = [
   { lane: "audio-1", code: "A3", name: "Effects", height: 32, Blocks: audioLane(1), sound: true },
 ];
 
-const HEADER = 148;
 /** Room before 0:00 for the playhead's handle, and after the end for dragging. */
 const PAD_START = 10;
 const PAD_END = 40;

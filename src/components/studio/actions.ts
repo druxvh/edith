@@ -211,13 +211,28 @@ export function applyLoop(kind: LoopKind, overlayId = selectedOverlay()?.id): vo
   select({ track: "overlay", id: overlayId });
 }
 
-/** Parks the playhead just before an animation, so pressing play shows it. */
+let previewing = 0;
+/** Runs the playhead through an entrance or exit once, without sound, so a choice can be judged at once. */
 export function previewEdge(overlayId: string, edge: "in" | "out"): void {
-  const overlay = project()?.overlays.find((o) => o.id === overlayId);
-  if (!overlay || usePlaybackStore.getState().playing) return;
+  cancelAnimationFrame(previewing);
+  const p = project();
+  const overlay = p?.overlays.find((o) => o.id === overlayId);
+  if (!p || !overlay || usePlaybackStore.getState().playing) return;
   const length = overlay.motion?.[edge]?.durationInFrames ?? 12;
-  const middle = Math.round(length * 0.45);
-  seekTo(edge === "in" ? overlay.startFrame + middle : overlay.startFrame + overlay.durationInFrames - 1 - middle);
+  const end = overlay.startFrame + overlay.durationInFrames - 1;
+  const [from, to, rest] = edge === "in" ? [overlay.startFrame, Math.min(end, overlay.startFrame + length + 6), Math.min(end, overlay.startFrame + length + 6)] : [Math.max(overlay.startFrame, end - length - 6), end, Math.max(overlay.startFrame, end - length - 6)];
+  const started = performance.now();
+  let last = from;
+  seekTo(from);
+  const step = (now: number) => {
+    // Anything the person does with the playhead wins over the preview.
+    if (usePlaybackStore.getState().playing || currentFrame() !== last) return;
+    const frame = Math.min(to, from + Math.floor(((now - started) / 1000) * p.fps));
+    if (frame !== last) seekTo((last = frame));
+    if (frame < to) previewing = requestAnimationFrame(step);
+    else setTimeout(() => currentFrame() === to && seekTo(rest), 350);
+  };
+  previewing = requestAnimationFrame(step);
 }
 
 export function applyLook(look: Look, segmentId = targetSegment()?.id): void {

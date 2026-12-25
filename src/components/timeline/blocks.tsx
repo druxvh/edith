@@ -93,7 +93,7 @@ const Block = memo(function Block({
         "group/block absolute inset-y-px touch-none overflow-hidden rounded-[4px] text-left outline-none select-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
         TINTS[tint ?? track],
         locked && "opacity-60",
-        selected ? "z-10 brightness-125 outline-2 -outline-offset-2 outline-white" : !locked && "hover:brightness-110",
+        selected ? "z-10 brightness-125 after:pointer-events-none after:absolute after:inset-0 after:rounded-[4px] after:border-2 after:border-white" : !locked && "hover:brightness-110",
       )}
       style={{ left, width }}
     >

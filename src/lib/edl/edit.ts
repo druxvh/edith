@@ -461,35 +461,43 @@ export function withSegments(project: TimelineProject, changed: ARollSegment[]):
   const follow = (frame: number) => sourceToTimeline(segments, timelineToSource(before, frame));
 
   const captions = project.captions.flatMap((caption): CaptionBlock[] => {
-    const words = caption.words.flatMap((word) => {
+    const linger = caption.durationInFrames - caption.words.at(-1)!.to;
+    const placed = caption.words.flatMap((word) => {
       const at = sourceToTimelineExact(segments, timelineToSource(before, caption.startFrame + word.from));
       if (at === null) return [];
       const end = sourceToTimelineExact(segments, timelineToSource(before, caption.startFrame + word.to - 1));
-      return [{ text: word.text, at, length: end !== null && end >= at ? end - at + 1 : word.to - word.from }];
+      return [{ text: word.text, was: word.from, at, length: end !== null && end >= at ? end - at + 1 : word.to - word.from }];
     });
-    if (words.length === 0) return [];
-    words.sort((a, b) => a.at - b.at);
-    const startFrame = words[0].at;
-    const linger = caption.durationInFrames - caption.words.at(-1)!.to;
-    const last = words.at(-1)!;
-    const endFrame = Math.min(total, last.at + last.length + linger);
-    return [
-      {
+    // Words that no longer follow one another, because a clip between them moved, part ways.
+    const runs: (typeof placed)[] = [];
+    for (const word of placed) {
+      const last = runs.at(-1)?.at(-1);
+      const together = last && word.at > last.at && word.at - last.at <= (word.was - last.was) / MIN_SPEED + 8;
+      if (together) runs.at(-1)!.push(word);
+      else runs.push([word]);
+    }
+    return runs.map((words, run) => {
+      const startFrame = words[0].at;
+      const last = words.at(-1)!;
+      const endFrame = Math.min(total, last.at + last.length + linger);
+      return {
         ...caption,
+        id: run === 0 ? caption.id : `${caption.id}~${run}`,
         startFrame,
         durationInFrames: Math.max(1, endFrame - startFrame),
         words: words.map((word) => {
-          const from = Math.max(0, word.at - startFrame);
+          const from = word.at - startFrame;
           return { text: word.text, from, to: Math.max(from + 1, Math.min(from + word.length, endFrame - startFrame)) };
         }),
-      },
-    ];
+      };
+    });
   });
   captions.sort(byStart);
   const trimmedCaptions = captions.flatMap((caption, i) => {
     const ceiling = captions[i + 1]?.startFrame ?? total;
     const durationInFrames = Math.min(caption.durationInFrames, ceiling - caption.startFrame);
-    return durationInFrames > 0 ? [{ ...caption, durationInFrames }] : [];
+    const words = caption.words.filter((word) => word.from < durationInFrames).map((word) => ({ ...word, to: Math.min(word.to, durationInFrames) }));
+    return words.length > 0 ? [{ ...caption, durationInFrames, words }] : [];
   });
 
   const next: TimelineProject = {
@@ -652,6 +660,24 @@ export function cutSource(project: TimelineProject, from: number, to: number): T
   return segments.length === 0 ? project : withSegments(project, segments);
 }
 
+/** Joins clips that meet at a restored edge again, when nothing but the old cut told them apart. */
+function healed(project: TimelineProject, segments: ARollSegment[], seams: Set<number>): ARollSegment[] {
+  const settings = ({ id: _id, startFrame: _start, durationInFrames: _length, sourceStartFrame: _source, ...rest }: ARollSegment) => JSON.stringify(rest);
+  return segments.reduce<ARollSegment[]>((list, segment) => {
+    const previous = list.at(-1);
+    const joins =
+      previous !== undefined &&
+      seams.has(segment.sourceStartFrame) &&
+      sourceEnd(previous) === segment.sourceStartFrame &&
+      !previous.keyframes &&
+      settings(previous) === settings(segment) &&
+      !project.transitions.some((t) => t.toSegmentId === segment.id);
+    if (joins) list[list.length - 1] = { ...previous, durationInFrames: previous.durationInFrames + segment.durationInFrames };
+    else list.push(segment);
+    return list;
+  }, []);
+}
+
 /** Brings back a stretch of the recording that was cut, in its original place, with its captions. */
 export function restoreSource(project: TimelineProject, words: TranscriptWord[], from: number, to: number): TimelineProject {
   const { fps, sourceDurationInFrames } = project;
@@ -689,7 +715,8 @@ export function restoreSource(project: TimelineProject, words: TranscriptWord[],
     }
   }
 
-  const next = withSegments(project, segments);
+  const seams = new Set(holes.flatMap((hole) => [hole.from, hole.to]));
+  const next = withSegments(project, healed(project, segments, seams));
   const revived = words.filter((word) => {
     const at = secondsToFrames(word.start, fps);
     return !word.isFiller && holes.some((hole) => at >= hole.from && at < hole.to);

@@ -243,7 +243,9 @@ const MoveTile = ({ move }: { move: (typeof CAMERA_MOVES)[number] }) => (
 function CaptionTile({ template, presetId }: { template: (typeof CAPTION_TEMPLATES)[number]; presetId: PresetId }) {
   const active = useProjectStore((state) => {
     const style = state.project!.captionStyle;
-    return template.style ? style !== undefined && Object.entries(template.style).every(([key, value]) => style[key as keyof typeof style] === value) : style === undefined;
+    if (!template.style || !style) return template.style === null && style === undefined;
+    const keys = new Set([...Object.keys(template.style), ...Object.keys(style)]) as Set<keyof typeof style>;
+    return [...keys].every((key) => style[key] === template.style![key]);
   });
   return <Tile name={template.name} active={active} onUse={() => applyCaptionStyle(template)}>{(playing) => <CaptionThumb template={template} presetId={presetId} playing={playing} />}</Tile>;
 }

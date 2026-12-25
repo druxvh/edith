@@ -181,7 +181,7 @@ function ConnectionForm({ provider, localAllowed, hasServerKey }: { provider: Pr
   return (
     <div className="mt-4 space-y-3.5 rounded-md bg-white/4 p-4">
       {info.local ? (
-        <Field label="Server address" htmlFor={ids.url} hint={provider === "ollama" ? <>New to Ollama? Install it from <a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-value hover:underline">ollama.com</a>, then run <code className="font-mono">ollama pull qwen3:8b</code>. Models under about 7B parameters often miss the format.</> : "Any server with an OpenAI-style /chat/completions address."}>
+        <Field label="Server address" htmlFor={ids.url} hint={provider === "ollama" ? <>New to Ollama? Install it from <a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-value hover:underline">ollama.com</a>, then run <code className="font-mono">ollama pull qwen3:8b</code>. Very small models may not follow the format, so start with one of 8B or more if you have the memory.</> : "Any server with an OpenAI-style /chat/completions address."}>
           <Input id={ids.url} value={baseUrl} placeholder={info.baseUrl} spellCheck={false} className="font-mono text-xs" onChange={(event) => updateSettings({ baseUrls: { ...useSettings.getState().baseUrls, [provider]: event.target.value.trim() } })} onKeyDown={(event) => event.key === "Enter" && void connect()} />
         </Field>
       ) : null}

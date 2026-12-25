@@ -60,7 +60,9 @@ const Still = ({ src, style }: { src: string; style?: CSSProperties }) => (
 
 export function TransitionThumb({ template, presetId, playing }: { template: TransitionTemplate; presetId: PresetId; playing: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const loop = useLoop(playing, 1.5, 0.45);
+  // Transitions that hide the cut are blank half way, so those rest a little earlier.
+  const covers = ["dip", "flash", "shutter", "color_panels"].includes(template.kind);
+  const loop = useLoop(playing, 1.5, covers ? 0.27 : 0.45);
   // Holds each still for a moment on either side, so the change itself is easy to read.
   const p = playing ? Math.min(1, Math.max(0, (loop - 0.18) / 0.6)) : loop;
   const { palette } = getPreset(presetId);
@@ -95,6 +97,9 @@ function cropFor({ block, category }: GraphicTemplate): CSSProperties {
   const side = "placement" in block && block.placement === "left" ? "2%" : "98%";
   if (category === "Lower thirds") return { transform: "scale(2)", transformOrigin: `${block.placement === "center" ? "50%" : "3%"} 84%` };
   if (category === "Data" || category === "Lists" || block.type === "message") return { transform: "scale(2)", transformOrigin: `${side} 38%` };
+  if (block.type === "title_card" && block.props.design === "minimal") return { transform: "scale(2.6)", transformOrigin: "3% 5%" };
+  if (block.type === "title_card" && block.props.design === "stack") return { transform: "scale(1.5)", transformOrigin: "4% 82%" };
+  if ((block.type === "text" || block.type === "title_card") && block.transform?.y) return { transform: "scale(1.6)", transformOrigin: "50% 88%" };
   if (block.type === "social" || block.type === "typewriter" || (block.type === "callout" && !block.transform?.x)) return { transform: "scale(1.7)", transformOrigin: "50% 92%" };
   if (block.type === "callout" || (block.type === "annotation" && block.transform?.x)) return { transform: "scale(1.9)", transformOrigin: "92% 42%" };
   if (block.type === "countdown") return { transform: "scale(1.7)", transformOrigin: "100% 50%" };
@@ -132,7 +137,7 @@ export function CaptionThumb({ template, presetId, playing }: { template: Captio
     [presetId, template],
   );
   return (
-    <span className="absolute inset-0" style={{ transform: "scale(1.9)" }}>
+    <span className="absolute inset-0" style={{ transform: `scale(${template.style?.scale || template.style?.mode === "word" ? 1.7 : 2.7})` }}>
       <Thumbnail component={LibraryPreview} inputProps={inputProps} compositionWidth={1920} compositionHeight={1080} durationInFrames={length} fps={PREVIEW_FPS} frameToDisplay={Math.floor(progress * (length - 1))} style={{ width: "100%", height: "100%" }} />
     </span>
   );

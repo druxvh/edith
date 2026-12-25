@@ -23,6 +23,8 @@ export interface DragSurface {
 const CLICK_SLOP_PX = 3;
 const SNAP_PX = 8;
 const EDGE_PX = 36;
+/** Width of the track headers, which cover the left of the scroller. */
+export const HEADER_PX = 172;
 
 interface Bounds {
   start: number;
@@ -189,7 +191,7 @@ export function beginDrag(
 
   const scrollAtEdges = () => {
     const box = scroller.getBoundingClientRect();
-    const left = box.left + 148 + EDGE_PX;
+    const left = box.left + HEADER_PX + EDGE_PX;
     const past = pointer.x > box.right - EDGE_PX ? pointer.x - (box.right - EDGE_PX) : pointer.x < left ? pointer.x - left : 0;
     const before = scroller.scrollLeft;
     if (past !== 0) scroller.scrollLeft += clamp(past / 3, -16, 16);
