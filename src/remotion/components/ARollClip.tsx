@@ -1,60 +1,71 @@
 import { useCallback, useState } from "react";
 import { AbsoluteFill, OffthreadVideo, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { framingAt } from "../../lib/edl/edit";
+import type { ARollSegment } from "../../types/timeline";
 import type { Clip } from "../clips";
-import { useTheme } from "../theme";
+import { cameraPose, coverScale } from "../fx/camera";
+import { gradeLook } from "../fx/grade";
+import { useCanvas, useTheme } from "../theme";
 
 /** Short ramps so a cut in the middle of room tone does not click. */
 const AUDIO_RAMP_FRAMES = 2;
 
-export function ARollClip({ clip, src }: { clip: Clip; src: string }) {
+/** The segment playing on a frame of the clip, counted without its transition handles. */
+function indexAt(segments: ARollSegment[], local: number): number {
+  const origin = segments[0].startFrame;
+  let index = 0;
+  while (index + 1 < segments.length && segments[index + 1].startFrame - origin <= local) index += 1;
+  return index;
+}
+
+export function ARollClip({ clip, src, muted }: { clip: Clip; src: string; muted: boolean }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { palette, spring: config } = useTheme();
+  const { unit, width, height } = useCanvas();
   const [failed, setFailed] = useState(false);
 
-  const local = frame - clip.head;
-  const origin = clip.segments[0].startFrame;
-  let index = 0;
-  while (
-    index + 1 < clip.segments.length &&
-    clip.segments[index + 1].startFrame - origin <= local
-  ) {
-    index += 1;
+  const { head, durationInFrames, segments, speed } = clip;
+  const local = frame - head;
+  const index = indexAt(segments, local);
+  const segment = segments[index];
+  const before = segments[index - 1];
+  const at = local - (segment.startFrame - segments[0].startFrame);
+  let framing = framingAt(segment, at);
+  if (before && !segment.keyframes) {
+    // A zoom that starts mid-sentence glides in with the look's spring instead of jumping.
+    const from = framingAt(before, before.durationInFrames - 1);
+    const progress = spring({ frame: at, fps, config: { ...config, overshootClamping: true } });
+    const mix = (key: keyof typeof framing) => from[key] + (framing[key] - from[key]) * progress;
+    framing = { zoom: mix("zoom"), focusX: mix("focusX"), focusY: mix("focusY"), rotation: mix("rotation") };
   }
-  const segment = clip.segments[index];
-  const before = clip.segments[index - 1];
-  const progress = before
-    ? spring({
-        frame: local - (segment.startFrame - origin),
-        fps,
-        config: { ...config, overshootClamping: true },
-      })
-    : 1;
-  const mix = (from: number, to: number) => from + (to - from) * progress;
-  const zoom = mix(before?.zoom ?? segment.zoom, segment.zoom);
-  const focus = `${mix(before?.focusX ?? segment.focusX, segment.focusX) * 100}% ${
-    mix(before?.focusY ?? segment.focusY, segment.focusY) * 100
-  }%`;
+  const pose = cameraPose(segment.move?.kind ?? "none", segment.move?.amount ?? 0, at, segment.durationInFrames, fps);
+  const rotation = framing.rotation + pose.rotation;
+  const scale = framing.zoom * pose.scale * coverScale(rotation, width, height);
+  const focus = `${framing.focusX * 100}% ${framing.focusY * 100}%`;
+  const grade = gradeLook(segment.grade, frame, unit);
 
   // Handles under a transition contain whatever was cut, often an "um". Keep them silent.
-  const { head, durationInFrames } = clip;
   const volume = useCallback(
     (f: number) => {
       const into = f - head;
       if (into < 0 || into >= durationInFrames) return 0;
       const edge = Math.min(into + 1, durationInFrames - into);
-      return Math.min(1, edge / AUDIO_RAMP_FRAMES);
+      return Math.min(1, edge / AUDIO_RAMP_FRAMES) * (segments[indexAt(segments, into)].volume ?? 1);
     },
-    [head, durationInFrames],
+    [head, durationInFrames, segments],
   );
 
   return (
-    <AbsoluteFill style={{ background: palette.background, overflow: "hidden" }}>
+    <AbsoluteFill style={{ background: palette.background, overflow: "hidden", isolation: "isolate" }}>
       {src && !failed ? (
         <OffthreadVideo
           src={src}
-          trimBefore={clip.sourceStartFrame - clip.head}
+          trimBefore={Math.max(0, Math.round(clip.sourceStartFrame - head * speed))}
+          playbackRate={speed}
           volume={volume}
+          muted={muted}
+          useWebAudioApi={segments.some((s) => (s.volume ?? 1) > 1)}
           pauseWhenBuffering
           onError={() => setFailed(true)}
           style={{
@@ -62,11 +73,13 @@ export function ARollClip({ clip, src }: { clip: Clip; src: string }) {
             height: "100%",
             objectFit: "cover",
             objectPosition: focus,
-            transform: `scale(${zoom})`,
+            transform: `translate(${pose.x * 100}%, ${pose.y * 100}%) scale(${scale * (segment.mirrored ? -1 : 1)}, ${scale}) rotate(${rotation}deg)`,
             transformOrigin: focus,
+            filter: grade.filter,
           }}
         />
       ) : null}
+      {grade.layers.map((layer, i) => <AbsoluteFill key={i} style={layer} />)}
     </AbsoluteFill>
   );
 }

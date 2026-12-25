@@ -59,7 +59,7 @@ export async function transcribeFile(file: string, contentType: string, apiKey: 
     console.error("Deepgram error", response.status, await response.text().catch(() => ""));
     throw new DeepgramError(
       response.status === 401 || response.status === 403
-        ? "Deepgram rejected the API key. Check DEEPGRAM_API_KEY."
+        ? "Deepgram rejected the key. Check it in Settings."
         : "Deepgram could not transcribe this clip. Try again in a moment.",
       502,
     );

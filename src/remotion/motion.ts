@@ -1,5 +1,19 @@
+import { createContext, useContext, type CSSProperties } from "react";
 import { Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { useTheme } from "./theme";
+
+/** What the timeline has set for the block being drawn: where it sits and how it moves. */
+export interface BlockMotion {
+  transform: CSSProperties;
+  edge: CSSProperties;
+  loop: CSSProperties;
+  /** True when a chosen animation replaces the look's own entrance or exit. */
+  ownsIn: boolean;
+  ownsOut: boolean;
+}
+const BlockMotionContext = createContext<BlockMotion>({ transform: {}, edge: {}, loop: {}, ownsIn: false, ownsOut: false });
+export const BlockMotionProvider = BlockMotionContext.Provider;
+export const useBlockMotion = () => useContext(BlockMotionContext);
 
 /** Frames a block uses to leave. Entrances take as long as the theme's spring needs. */
 const EXIT_FRAMES = 12;
@@ -10,6 +24,12 @@ export function useThemeSpring(delay = 0): number {
   const { fps } = useVideoConfig();
   const { spring: config } = useTheme();
   return spring({ frame: frame - delay, fps, config });
+}
+
+/** The look's entrance. Already finished when the block brings its own animation. */
+export function useEnter(delay = 0): number {
+  const value = useThemeSpring(delay);
+  return useBlockMotion().ownsIn ? 1 : value;
 }
 
 /** Same spring for many staggered items, without calling a hook in a loop. */
@@ -24,7 +44,9 @@ export function useStaggeredSpring(): (delay: number) => number {
 export function useExit(): number {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
+  const { ownsOut } = useBlockMotion();
   const length = Math.min(EXIT_FRAMES, Math.max(1, Math.floor(durationInFrames / 3)));
+  if (ownsOut) return 0;
   return interpolate(frame, [durationInFrames - 1 - length, durationInFrames - 1], [0, 1], {
     easing: Easing.in(Easing.cubic),
     extrapolateLeft: "clamp",

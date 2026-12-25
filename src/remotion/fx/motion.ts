@@ -1,0 +1,147 @@
+import type { CSSProperties } from "react";
+import { ease } from "../../lib/edl/animate";
+import type { Ease, LoopKind, Motion, MotionEdge, MotionKind } from "../../types/timeline";
+import { hash, jitter } from "./noise";
+
+/** Entrances, exits and loops for anything placed on the timeline. */
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
+
+/**
+ * How a block looks part of the way through an entrance. `t` runs from 0 (gone) to 1 (at rest);
+ * exits play it backwards. `unit` is one pixel of the 1080px design.
+ */
+export function motionLook(kind: MotionKind, t: number, easing: Ease, unit: number): CSSProperties {
+  if (kind === "none" || t >= 1) return {};
+  const p = ease(easing, t);
+  const q = 1 - p;
+  const seen = clamp01(t * 2.4);
+  const px = (n: number) => `${(n * unit).toFixed(2)}px`;
+  switch (kind) {
+    case "fade":
+      return { opacity: clamp01(p) };
+    case "rise":
+      return { opacity: seen, transform: `translateY(${px(q * 90)})` };
+    case "drop":
+      return { opacity: seen, transform: `translateY(${px(q * -90)})` };
+    case "from_left":
+      return { opacity: seen, transform: `translateX(${px(q * -420)})` };
+    case "from_right":
+      return { opacity: seen, transform: `translateX(${px(q * 420)})` };
+    case "zoom":
+      return { opacity: seen, transform: `scale(${0.55 + p * 0.45})` };
+    case "pop":
+      return { opacity: clamp01(t * 6), transform: `scale(${Math.max(0, p)})` };
+    case "shrink":
+      return { opacity: seen, transform: `scale(${1 + q * 0.7})` };
+    case "blur":
+      return { opacity: seen, filter: `blur(${px(Math.max(0, q) * 34)})`, transform: `scale(${1 + q * 0.08})` };
+    // Clips reach past the box so shadows and outlines are not cut off once it has landed.
+    case "wipe_right":
+      return { clipPath: `inset(-20% ${pct(q * 1.2 - 0.2)} -20% -20%)` };
+    case "wipe_up":
+      return { clipPath: `inset(${pct(q * 1.2 - 0.2)} -20% -20% -20%)` };
+    case "center_out":
+      return { clipPath: `inset(-20% ${pct(q * 0.7 - 0.2)})` };
+    case "circle":
+      return { clipPath: `circle(${pct(clamp01(p) * 1.1)} at 50% 50%)` };
+    case "flip_x":
+      return { opacity: seen, transform: `perspective(${px(1100)}) rotateX(${(q * -95).toFixed(2)}deg)` };
+    case "flip_y":
+      return { opacity: seen, transform: `perspective(${px(1100)}) rotateY(${(q * 95).toFixed(2)}deg)` };
+    case "swing":
+      return { opacity: seen, transformOrigin: "50% -20%", transform: `rotate(${(q * -38).toFixed(2)}deg)` };
+    case "roll":
+      return { opacity: seen, transform: `translateX(${px(q * -360)}) rotate(${(q * -200).toFixed(2)}deg)` };
+    case "stamp":
+      return { opacity: clamp01(t * 5), transform: `scale(${1 + q * 1.9}) rotate(${(q * -9).toFixed(2)}deg)` };
+    case "elastic_drop":
+      return { opacity: clamp01(t * 5), transform: `translateY(${px(q * -520)})` };
+    case "glitch": {
+      const step = Math.floor(t * 9);
+      return {
+        opacity: hash(step + 2) > 0.3 - t * 0.3 ? 1 : 0,
+        transform: `translate(${px(jitter(step) * 70 * (1 - t))}, ${px(jitter(step + 40) * 16 * (1 - t))}) skewX(${(jitter(step + 80) * 16 * (1 - t)).toFixed(2)}deg)`,
+        clipPath: `inset(${pct(hash(step + 7) * 0.4 * (1 - t))} -20% ${pct(hash(step + 11) * 0.4 * (1 - t))} -20%)`,
+      };
+    }
+  }
+}
+
+/** Natural defaults, so picking an animation gives a good result before anything is tuned. */
+export const MOTION_DEFAULTS: Record<MotionKind, { ease: Ease; seconds: number }> = {
+  none: { ease: "smooth", seconds: 0.1 },
+  fade: { ease: "smooth", seconds: 0.4 },
+  rise: { ease: "ease_out", seconds: 0.5 },
+  drop: { ease: "ease_out", seconds: 0.5 },
+  from_left: { ease: "snappy", seconds: 0.6 },
+  from_right: { ease: "snappy", seconds: 0.6 },
+  zoom: { ease: "ease_out", seconds: 0.45 },
+  pop: { ease: "back", seconds: 0.5 },
+  shrink: { ease: "ease_out", seconds: 0.45 },
+  blur: { ease: "ease_out", seconds: 0.6 },
+  wipe_right: { ease: "smooth", seconds: 0.55 },
+  wipe_up: { ease: "smooth", seconds: 0.55 },
+  center_out: { ease: "smooth", seconds: 0.55 },
+  circle: { ease: "smooth", seconds: 0.6 },
+  flip_x: { ease: "back", seconds: 0.6 },
+  flip_y: { ease: "back", seconds: 0.6 },
+  swing: { ease: "elastic", seconds: 1 },
+  roll: { ease: "ease_out", seconds: 0.7 },
+  stamp: { ease: "ease_in", seconds: 0.3 },
+  glitch: { ease: "linear", seconds: 0.45 },
+  elastic_drop: { ease: "bounce", seconds: 0.8 },
+};
+
+export const edgeFor = (kind: MotionKind, fps: number): MotionEdge => ({
+  kind,
+  ease: MOTION_DEFAULTS[kind].ease,
+  durationInFrames: Math.max(1, Math.round(MOTION_DEFAULTS[kind].seconds * fps)),
+});
+
+export function loopLook(kind: LoopKind, frame: number, fps: number, amount: number, unit: number): CSSProperties {
+  if (kind === "none" || amount === 0) return {};
+  const t = frame / fps;
+  const px = (n: number) => `${(n * unit * amount * 2).toFixed(2)}px`;
+  const deg = (n: number) => `${(n * amount * 2).toFixed(3)}deg`;
+  const wave = (perSecond: number) => Math.sin(t * Math.PI * 2 * perSecond);
+  switch (kind) {
+    case "float":
+      return { transform: `translateY(${px(wave(0.35) * 14)})` };
+    case "pulse": {
+      const beat = (t * 1.2) % 1;
+      return { transform: `scale(${1 + Math.exp(-beat * 6) * 0.09 * amount * 2})` };
+    }
+    case "breathe":
+      return { transform: `scale(${1 + wave(0.25) * 0.03 * amount * 2})` };
+    case "sway":
+      return { transform: `rotate(${deg(wave(0.4) * 2.6)})` };
+    case "wiggle":
+      return { transform: `rotate(${deg(wave(3.2) * 2.2)})` };
+    case "shake": {
+      const step = Math.floor(frame / 2);
+      return { transform: `translate(${px(jitter(step) * 7)}, ${px(jitter(step + 31) * 7)})` };
+    }
+    case "tilt":
+      return { transform: `perspective(${(1100 * unit).toFixed(0)}px) rotateY(${deg(wave(0.3) * 11)}) rotateX(${deg(Math.cos(t * Math.PI * 0.6) * 5)})` };
+    case "spin":
+      return { transform: `rotate(${(t * 180 * amount * 2) % 360}deg)` };
+    case "blink":
+      return { opacity: wave(1.2) > 0 ? 1 : 1 - amount };
+  }
+}
+
+/** The entrance, exit and loop of a block on one of its frames, as nested wrapper styles. */
+export function motionStyles(motion: Motion | undefined, frame: number, length: number, fps: number, unit: number): { edge: CSSProperties; loop: CSSProperties } {
+  if (!motion) return { edge: {}, loop: {} };
+  let edge: CSSProperties = {};
+  if (motion.in && frame < motion.in.durationInFrames) {
+    edge = motionLook(motion.in.kind, (frame + 1) / (motion.in.durationInFrames + 1), motion.in.ease, unit);
+  }
+  if (motion.out) {
+    const left = length - 1 - frame;
+    if (left < motion.out.durationInFrames) edge = motionLook(motion.out.kind, left / motion.out.durationInFrames, motion.out.ease, unit);
+  }
+  return { edge, loop: motion.loop ? loopLook(motion.loop.kind, frame, fps, motion.loop.amount, unit) : {} };
+}

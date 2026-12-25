@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { directEdit } from "@/lib/director";
+import { directEdit, type Direction } from "@/lib/director";
 import { buildProject } from "@/lib/edl/applyPlan";
 import { tightenTranscript } from "@/lib/edl/segments";
 import { FPS } from "@/lib/edl/time";
@@ -10,15 +10,17 @@ import { AiEditRequestSchema, type AiEditResponse } from "@/types/timeline";
 export async function POST(request: Request) {
   const body = AiEditRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return apiError("Send { transcript, activePresetId, durationInFrames }.", 400);
-  const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim } = body.data;
+  const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim, cut, graphics, director, brief } = body.data;
 
-  const { segments, stats } = tightenTranscript(transcript, { fps: FPS, durationInFrames, trim });
+  const { segments, stats } = tightenTranscript(transcript, { fps: FPS, durationInFrames, trim, cut });
 
   try {
-    const { plan, director, notes } = await directEdit(transcript, { title, signal: request.signal });
+    const directed: Direction = graphics
+      ? await directEdit(transcript, { title, request: director, brief, signal: request.signal })
+      : { plan: { title: title ?? "Untitled edit", beats: [] }, director: "none", notes: [] };
     const { project, notes: pacing } = buildProject({
       id: randomUUID(),
-      plan,
+      plan: directed.plan,
       transcript,
       segments,
       fps: FPS,
@@ -27,10 +29,10 @@ export async function POST(request: Request) {
       aRollSrc,
       title,
     });
-    return Response.json({ project, director, stats, notes: [...notes, ...pacing] } satisfies AiEditResponse);
+    return Response.json({ project, director: directed.director, model: directed.model, stats, notes: [...directed.notes, ...pacing] } satisfies AiEditResponse);
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
-    console.error("AI edit failed", error);
+    console.error("AI edit failed", error instanceof Error ? error.message : error);
     return apiError("The edit could not be built. Try again.", 500);
   }
 }

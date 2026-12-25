@@ -20,7 +20,7 @@ describe("sample project", () => {
 
   it("gives TransitionSeries clips that add up to the timeline exactly", () => {
     const clips = buildClips(project);
-    const overlap = clips.reduce((sum, clip) => sum + (clip.transitionIn?.durationInFrames ?? 0), 0);
+    const overlap = clips.reduce((sum, clip) => sum + (clip.transitionIn?.effectiveFrames ?? 0), 0);
     const mounted = clips.reduce((sum, clip) => sum + clip.head + clip.durationInFrames + clip.tail, 0);
     expect(mounted - overlap).toBe(project.durationInFrames);
     for (const clip of clips) expect(clip.sourceStartFrame - clip.head).toBeGreaterThanOrEqual(0);

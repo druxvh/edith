@@ -1,32 +1,37 @@
-import { linearTiming, TransitionSeries, type TransitionPresentation } from "@remotion/transitions";
-import { fade } from "@remotion/transitions/fade";
-import { pushCut } from "@remotion/transitions/push-cut";
-import { slide } from "@remotion/transitions/slide";
-import { wipe } from "@remotion/transitions/wipe";
+import { linearTiming, TransitionSeries } from "@remotion/transitions";
 import { Fragment, useMemo } from "react";
-import { Easing, useVideoConfig } from "remotion";
-import type { TimelineProject, TransitionKind } from "../../types/timeline";
+import { useVideoConfig } from "remotion";
+import type { PresetTheme, TimelineProject } from "../../types/timeline";
+import type { ResolvedTransition } from "../../lib/edl/transitions";
 import { buildClips } from "../clips";
+import { libraryTransition } from "../fx/LibraryTransition";
+import { DEFAULT_INTENSITY, defaultColor, defaultDirection, type TransitionParams } from "../fx/transitions";
 import { useTheme } from "../theme";
 import { ARollClip } from "./ARollClip";
 
-function presentationFor(kind: TransitionKind): TransitionPresentation<Record<string, unknown>> {
-  const presentations = {
-    fade: () => fade(),
-    slide: () => slide({ direction: "from-right" }),
-    wipe: () => wipe({ direction: "from-left" }),
-    push_cut: () => pushCut({ outgoingScale: 1.25, incomingStartScale: 1.18, flashOpacity: 0.35 }),
+/** Fills in whatever the timeline leaves to the look or to the transition's own defaults. */
+export function transitionSettings(transition: Pick<ResolvedTransition, "kind" | "direction" | "ease" | "color" | "intensity">, theme: PresetTheme, size: { width: number; height: number }) {
+  const kind = transition.kind === "preset" ? theme.defaultTransition : transition.kind;
+  const params: TransitionParams = {
+    direction: transition.direction ?? defaultDirection(kind),
+    ease: transition.ease ?? "smooth",
+    intensity: transition.intensity ?? DEFAULT_INTENSITY,
+    color: transition.color ?? defaultColor(kind),
+    accents: [theme.palette.accent, theme.palette.text, theme.palette.background],
+    ...size,
   };
-  return presentations[kind]() as TransitionPresentation<Record<string, unknown>>;
+  return { kind, params };
 }
 
 export function ARollTrack({
   project,
+  muted,
 }: {
   project: Pick<TimelineProject, "aRollSegments" | "transitions" | "sourceDurationInFrames" | "aRollSrc">;
+  muted: boolean;
 }) {
-  const { defaultTransition } = useTheme();
-  const { fps } = useVideoConfig();
+  const theme = useTheme();
+  const { fps, width, height } = useVideoConfig();
   const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc } = project;
   const clips = useMemo(
     () => buildClips({ aRollSegments, transitions, sourceDurationInFrames }),
@@ -35,31 +40,24 @@ export function ARollTrack({
 
   return (
     <TransitionSeries>
-      {clips.map((clip) => {
-        const { transitionIn } = clip;
-        const kind = transitionIn?.kind === "preset" ? defaultTransition : transitionIn?.kind;
-        return (
-          <Fragment key={clip.key}>
-            {transitionIn && kind ? (
-              <TransitionSeries.Transition
-                presentation={presentationFor(kind)}
-                timing={linearTiming({
-                  durationInFrames: transitionIn.durationInFrames,
-                  // push_cut does its own easing around a hard cut in the middle.
-                  easing: kind === "push_cut" ? Easing.linear : Easing.inOut(Easing.cubic),
-                })}
-              />
-            ) : null}
-            <TransitionSeries.Sequence
-              durationInFrames={clip.head + clip.durationInFrames + clip.tail}
-              // Mount early so the next clip has already seeked when the cut arrives.
-              premountFor={Math.round(fps * 1.5)}
-            >
-              <ARollClip clip={clip} src={aRollSrc} />
-            </TransitionSeries.Sequence>
-          </Fragment>
-        );
-      })}
+      {clips.map((clip) => (
+        <Fragment key={clip.key}>
+          {clip.transitionIn ? (
+            <TransitionSeries.Transition
+              presentation={libraryTransition(transitionSettings(clip.transitionIn, theme, { width, height }))}
+              // Each transition eases itself, because some hide a hard cut in the exact middle.
+              timing={linearTiming({ durationInFrames: clip.transitionIn.effectiveFrames })}
+            />
+          ) : null}
+          <TransitionSeries.Sequence
+            durationInFrames={clip.head + clip.durationInFrames + clip.tail}
+            // Mount early so the next clip has already seeked when the cut arrives.
+            premountFor={Math.round(fps * 1.5)}
+          >
+            <ARollClip clip={clip} src={aRollSrc} muted={muted} />
+          </TransitionSeries.Sequence>
+        </Fragment>
+      ))}
     </TransitionSeries>
   );
 }

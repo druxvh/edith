@@ -12,6 +12,9 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai": "^4.0.144",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@remotion/bundler": "4.0.551",
     "@remotion/google-fonts": "4.0.551",
     "@remotion/player": "4.0.551",
@@ -26,6 +29,7 @@
     "radix-ui": "^1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-resizable-panels": "^4.28.1",
     "remotion": "4.0.551",
     "shadcn": "^4.24.1",
     "sonner": "^2.0.8",

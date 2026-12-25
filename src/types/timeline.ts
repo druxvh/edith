@@ -1,5 +1,6 @@
 import { zColor } from "@remotion/zod-types";
 import { z } from "zod";
+import { BriefSchema, DirectorRequestSchema } from "../lib/ai/providers";
 
 /**
  * Single source of truth for everything Edith stores, renders or accepts from a model.
@@ -600,6 +601,7 @@ export type AiEditPlan = z.infer<typeof AiEditPlanSchema>;
 export const TranscribeRequestSchema = z.object({
   src: z.string().min(1),
   durationInSeconds: z.number().positive(),
+  deepgramKey: z.string().trim().max(400).optional(),
 });
 
 export const TranscribeResponseSchema = z.object({
@@ -609,6 +611,9 @@ export const TranscribeResponseSchema = z.object({
 });
 export type TranscribeResponse = z.infer<typeof TranscribeResponseSchema>;
 
+export const CutOptionsSchema = z.object({ pauses: z.boolean(), fillers: z.boolean() });
+export type CutOptions = z.infer<typeof CutOptionsSchema>;
+
 export const AiEditRequestSchema = z.object({
   transcript: z.array(TranscriptWordSchema),
   activePresetId: PresetIdSchema,
@@ -617,12 +622,18 @@ export const AiEditRequestSchema = z.object({
   title: z.string().optional(),
   /** Off when the transcript is only a stand-in, so real speech is never cut by fake timings. */
   trim: z.boolean().default(true),
+  cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
+  /** Off to start from a plain cut with captions and no graphics. */
+  graphics: z.boolean().default(true),
+  director: DirectorRequestSchema.optional(),
+  brief: BriefSchema.default({ notes: "", density: "balanced" }),
 });
 export type AiEditRequest = z.input<typeof AiEditRequestSchema>;
 
 export const AiEditResponseSchema = z.object({
   project: TimelineProjectSchema,
-  director: z.enum(["model", "sample", "rules"]),
+  director: z.enum(["model", "sample", "rules", "none"]),
+  model: z.string().optional(),
   stats: z.object({
     fillersRemoved: z.number().int(),
     silencesRemoved: z.number().int(),
@@ -631,3 +642,13 @@ export const AiEditResponseSchema = z.object({
   notes: z.array(z.string()),
 });
 export type AiEditResponse = z.infer<typeof AiEditResponseSchema>;
+
+/** Asks only for a plan, to direct an edit that is already open. */
+export const AiPlanRequestSchema = z.object({
+  transcript: z.array(TranscriptWordSchema).min(1),
+  director: DirectorRequestSchema.optional(),
+  brief: BriefSchema,
+});
+export type AiPlanRequest = z.input<typeof AiPlanRequestSchema>;
+export const AiPlanResponseSchema = z.object({ plan: AiEditPlanSchema, model: z.string().optional(), notes: z.array(z.string()) });
+export type AiPlanResponse = z.infer<typeof AiPlanResponseSchema>;

@@ -1,15 +1,24 @@
-import type { CSSProperties, ReactNode } from "react";
-import { AbsoluteFill, Sequence, useVideoConfig } from "remotion";
+import { memo, type CSSProperties, type ReactNode } from "react";
+import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { IDENTITY, transformAt } from "../../lib/edl/edit";
 import type { OverlayBlock, Placement } from "../../types/timeline";
-import { UnitScale, useCanvas } from "../theme";
+import { motionStyles } from "../fx/motion";
+import { BlockMotionProvider, type BlockMotion } from "../motion";
+import { StyledTheme, UnitScale, useCanvas } from "../theme";
 import { AnimatedBarChart } from "./AnimatedBarChart";
 import { AnimatedDonutChart } from "./AnimatedDonutChart";
-import { SPLIT_PICTURE_SHARE } from "./ARollStage";
+import { Annotation, Callout, Media } from "./Annotation";
+import { isCard, SPLIT_PICTURE_SHARE } from "./ARollStage";
 import { BrollCard } from "./BrollCard";
+import { Checklist, Message, Social } from "./Checklist";
+import { Hit } from "./Hit";
 import { KineticQuote } from "./KineticQuote";
+import { Comparison, LineChart } from "./LineChart";
 import { LowerThird } from "./LowerThird";
 import { ProgressSteps } from "./ProgressSteps";
 import { StatCounter } from "./StatCounter";
+import { Countdown, TextBlock, Typewriter } from "./TextBlock";
+import { TitleCard } from "./TitleCard";
 
 /** The one place where a semantic beat becomes a component. */
 function renderOverlay(overlay: OverlayBlock): ReactNode {
@@ -28,6 +37,30 @@ function renderOverlay(overlay: OverlayBlock): ReactNode {
       return <KineticQuote {...overlay.props} />;
     case "broll_card":
       return <BrollCard {...overlay.props} />;
+    case "title_card":
+      return <TitleCard {...overlay.props} />;
+    case "text":
+      return <TextBlock {...overlay.props} />;
+    case "line_chart":
+      return <LineChart {...overlay.props} />;
+    case "comparison":
+      return <Comparison {...overlay.props} />;
+    case "checklist":
+      return <Checklist {...overlay.props} />;
+    case "callout":
+      return <Callout {...overlay.props} />;
+    case "social":
+      return <Social {...overlay.props} />;
+    case "message":
+      return <Message {...overlay.props} />;
+    case "countdown":
+      return <Countdown {...overlay.props} />;
+    case "typewriter":
+      return <Typewriter {...overlay.props} />;
+    case "media":
+      return <Media {...overlay.props} />;
+    case "annotation":
+      return <Annotation {...overlay.props} />;
   }
 }
 
@@ -44,56 +77,82 @@ const PORTRAIT_SCALE: Partial<Record<OverlayBlock["type"], number>> = {
   progress_steps: 1.28,
   broll_card: 1.1,
   bar_chart: 1.08,
+  line_chart: 1.12,
+  comparison: 1.4,
+  checklist: 1.28,
   lower_third: 1.3,
+  social: 1.15,
 };
 
-/** Beside the speaker in 16:9. In 9:16, inside the lower half that `ARollStage` clears. */
+/** Graphics that lay themselves out over the whole frame. */
+const fillsFrame = (overlay: OverlayBlock) =>
+  overlay.type === "kinetic_quote" || overlay.type === "title_card" || (overlay.type === "media" && overlay.props.fit === "full");
+
+/** Beside the speaker in 16:9. In taller frames, inside the lower half that `ARollStage` clears. */
 function OverlaySlot({ overlay, children }: { overlay: OverlayBlock; children: ReactNode }) {
-  const { u, portrait } = useCanvas();
-  const isLowerThird = overlay.type === "lower_third";
+  const { u, portrait, width, height } = useCanvas();
+  const card = isCard(overlay);
+  // Less height than 9:16 means less room for a card under the speaker.
+  const tightness = card ? Math.min(1, height / width / (16 / 9)) : 1;
   let style: CSSProperties;
-  if (isLowerThird) {
+  if (overlay.type === "lower_third") {
     style = {
       justifyContent: "flex-end",
       alignItems: HORIZONTAL[overlay.placement],
-      padding: portrait ? `0 ${u(60)}px ${u(430)}px` : `0 ${u(96)}px ${u(196)}px`,
+      padding: portrait ? `0 ${u(60)}px ${height * 0.224}px` : `0 ${u(96)}px ${u(196)}px`,
     };
-  } else if (portrait) {
-    style = { top: `${SPLIT_PICTURE_SHARE * 100}%`, alignItems: "center", justifyContent: "center", paddingBottom: u(340) };
+  } else if (portrait && card) {
+    style = { top: `${SPLIT_PICTURE_SHARE * 100}%`, alignItems: "center", justifyContent: "center", paddingBottom: height * 0.177 };
   } else {
     style = {
       justifyContent: "center",
       alignItems: HORIZONTAL[overlay.placement],
-      padding: `0 ${u(64)}px ${u(150)}px`,
+      padding: card ? `0 ${u(64)}px ${u(150)}px` : `0 ${u(portrait ? 60 : 96)}px`,
     };
   }
   return (
     <AbsoluteFill style={{ height: "auto", ...style, pointerEvents: "none" }}>
-      <div data-hit style={{ maxWidth: "100%" }}>
-        <UnitScale value={portrait ? (PORTRAIT_SCALE[overlay.type] ?? 1) : 1}>{children}</UnitScale>
-      </div>
+      <Hit>
+        <UnitScale value={portrait ? (PORTRAIT_SCALE[overlay.type] ?? 1) * tightness : 1}>{children}</UnitScale>
+      </Hit>
     </AbsoluteFill>
   );
 }
 
+/** Reads the block's position, keyframes and animations for this frame and hands them down. */
+function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const { unit } = useCanvas();
+  const { motion } = overlay;
+  const { x, y, scale, rotation, opacity } = transformAt(overlay, frame);
+  const moved = overlay.keyframes || overlay.transform !== undefined;
+  const value: BlockMotion = {
+    transform: moved && overlay.transform !== IDENTITY ? { transform: `translate(${x * unit}px, ${y * unit}px) rotate(${rotation}deg) scale(${scale})`, opacity } : {},
+    ...motionStyles(motion, frame, overlay.durationInFrames, fps, unit),
+    ownsIn: motion?.in !== undefined,
+    ownsOut: motion?.out !== undefined,
+  };
+  const content = renderOverlay(overlay);
+  return (
+    <BlockMotionProvider value={value}>
+      <StyledTheme style={overlay.style}>
+        {/* `data-overlay-id` lets the studio find a graphic on the canvas. */}
+        <AbsoluteFill data-overlay-id={overlay.id} style={{ pointerEvents: "none" }}>
+          {fillsFrame(overlay) ? content : <OverlaySlot overlay={overlay}>{content}</OverlaySlot>}
+        </AbsoluteFill>
+      </StyledTheme>
+    </BlockMotionProvider>
+  );
+}
+
+const MemoOverlayFrame = memo(OverlayFrame);
+
 export function OverlayLayer({ overlays }: { overlays: OverlayBlock[] }) {
   const { fps } = useVideoConfig();
   return overlays.map((overlay) => (
-    <Sequence
-      key={overlay.id}
-      from={overlay.startFrame}
-      durationInFrames={overlay.durationInFrames}
-      name={overlay.type}
-      premountFor={fps}
-    >
-      {/* `data-overlay-id` lets the studio select a graphic by clicking it on the canvas. */}
-      <AbsoluteFill data-overlay-id={overlay.id} style={{ pointerEvents: "none" }}>
-        {overlay.type === "kinetic_quote" ? (
-          renderOverlay(overlay)
-        ) : (
-          <OverlaySlot overlay={overlay}>{renderOverlay(overlay)}</OverlaySlot>
-        )}
-      </AbsoluteFill>
+    <Sequence key={overlay.id} from={overlay.startFrame} durationInFrames={overlay.durationInFrames} name={overlay.type} premountFor={fps}>
+      <MemoOverlayFrame overlay={overlay} />
     </Sequence>
   ));
 }

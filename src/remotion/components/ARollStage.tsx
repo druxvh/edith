@@ -1,17 +1,19 @@
 import type { ReactNode } from "react";
 import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import type { OverlayBlock } from "../../types/timeline";
+import type { OverlayBlock, OverlayType } from "../../types/timeline";
 import { useCanvas, useTheme } from "../theme";
 
-/** Share of a 9:16 frame the picture keeps while a card is on screen. */
+/** Share of a tall or square frame the picture keeps while a card is on screen. */
 export const SPLIT_PICTURE_SHARE = 0.48;
 
-export const needsSplit = (overlay: OverlayBlock) =>
-  overlay.type !== "lower_third" && overlay.type !== "kinetic_quote";
+/** Graphics that sit beside the speaker, and so need room made for them in a tall frame. */
+const CARDS = new Set<OverlayType>(["stat_counter", "bar_chart", "donut_chart", "progress_steps", "broll_card", "line_chart", "comparison", "checklist"]);
+export const isCard = (overlay: OverlayBlock) =>
+  CARDS.has(overlay.type) || (overlay.type === "media" && overlay.props.fit === "card");
 
 /**
- * In 9:16 the speaker fills the frame, so a card would sit on their face. While one is
- * showing, the picture springs up into the top half and leaves the lower half for it.
+ * In a tall frame the speaker fills the picture, so a card would sit on their face. While one
+ * is showing, the picture springs up into the top half and leaves the lower half for it.
  */
 export function ARollStage({ overlays, children }: { overlays: OverlayBlock[]; children: ReactNode }) {
   const frame = useCurrentFrame();
@@ -24,7 +26,7 @@ export function ARollStage({ overlays, children }: { overlays: OverlayBlock[]; c
     const settings = { fps, config: { ...config, overshootClamping: true } };
     for (const overlay of overlays) {
       const end = overlay.startFrame + overlay.durationInFrames;
-      if (!needsSplit(overlay) || frame < overlay.startFrame || frame > end + fps * 2) continue;
+      if (!isCard(overlay) || frame < overlay.startFrame || frame > end + fps * 2) continue;
       const enter = spring({ ...settings, frame: frame - overlay.startFrame });
       const leave = spring({ ...settings, frame: frame - (end - 8) });
       split = Math.max(split, enter - leave);

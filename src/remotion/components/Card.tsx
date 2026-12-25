@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { clamp01, useExit, useThemeSpring } from "../motion";
+import { clamp01, useEnter, useExit } from "../motion";
 import { useCanvas, useTheme } from "../theme";
 
 /**
@@ -19,7 +19,7 @@ export function Card({
 }) {
   const { card, palette } = useTheme();
   const { u, width: canvasWidth, portrait } = useCanvas();
-  const enter = useThemeSpring();
+  const enter = useEnter();
   const exit = useExit();
 
   const material: Record<typeof card.style, CSSProperties> = {
@@ -43,7 +43,7 @@ export function Card({
     <div
       style={{
         // 9:16 cards all span the frame; in 16:9 each keeps the width it was designed for.
-        width: portrait ? canvasWidth * 0.86 : u(width),
+        width: portrait ? Math.min(canvasWidth * 0.86, u(width) * 1.5) : u(width),
         maxWidth: "100%",
         boxSizing: "border-box",
         padding: u(padding),

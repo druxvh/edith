@@ -112,7 +112,7 @@ describe("clips", () => {
       const back = edit.setSpeed(next, target.id, 1);
       expect(Math.abs(back.durationInFrames - base.durationInFrames)).toBeLessThanOrEqual(4);
       const clips = buildClips(next);
-      const overlap = clips.reduce((sum, c) => sum + (c.transitionIn?.durationInFrames ?? 0), 0);
+      const overlap = clips.reduce((sum, c) => sum + (c.transitionIn?.effectiveFrames ?? 0), 0);
       expect(clips.reduce((sum, c) => sum + c.head + c.durationInFrames + c.tail, 0) - overlap).toBe(next.durationInFrames);
     }
   });

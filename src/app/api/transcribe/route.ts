@@ -6,7 +6,7 @@ import { TranscribeRequestSchema, type TranscribeResponse } from "@/types/timeli
 export async function POST(request: Request) {
   const body = TranscribeRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return apiError("Send { src, durationInSeconds }.", 400);
-  const { src, durationInSeconds } = body.data;
+  const { src, durationInSeconds, deepgramKey } = body.data;
   const reply = (response: TranscribeResponse) => Response.json(response);
 
   if (src === SAMPLE_CLIP.src) return reply({ transcript: SAMPLE_TRANSCRIPT, source: "sample" });
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const file = uploadPathFromSrc(src);
   if (!file || (await fileSize(file)) === null) return apiError("That upload no longer exists.", 404);
 
-  const apiKey = process.env.DEEPGRAM_API_KEY;
+  const apiKey = deepgramKey || process.env.DEEPGRAM_API_KEY;
   if (!apiKey) return reply({ transcript: mockTranscriptFor(durationInSeconds), source: "mock" });
 
   try {

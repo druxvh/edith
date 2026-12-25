@@ -1,5 +1,6 @@
-import { resolveTransitions } from "../lib/edl/transitions";
-import type { ARollSegment, TimelineProject, TransitionBlock } from "../types/timeline";
+import { sourceEnd, speedOf } from "../lib/edl/segments";
+import { resolveTransitions, type ResolvedTransition } from "../lib/edl/transitions";
+import type { ARollSegment, TimelineProject } from "../types/timeline";
 
 /** Consecutive segments that play the source without a break, so one <video> can cover them. */
 export interface Clip {
@@ -7,10 +8,12 @@ export interface Clip {
   segments: ARollSegment[];
   durationInFrames: number;
   sourceStartFrame: number;
-  /** Extra source frames played under the transitions on either side. */
+  /** Extra timeline frames played under the transitions on either side. */
   head: number;
   tail: number;
-  transitionIn: { kind: TransitionBlock["kind"]; durationInFrames: number } | null;
+  transitionIn: ResolvedTransition | null;
+  /** Source frames per timeline frame, shared by every segment in the clip. */
+  speed: number;
 }
 
 /**
@@ -34,7 +37,8 @@ export function buildClips(
     const continues =
       current &&
       !transition &&
-      current.sourceStartFrame + current.durationInFrames === segment.sourceStartFrame;
+      current.speed === speedOf(segment) &&
+      sourceEnd(current.segments.at(-1)!) === segment.sourceStartFrame;
     if (continues) {
       current.segments.push(segment);
       current.durationInFrames += segment.durationInFrames;
@@ -49,7 +53,8 @@ export function buildClips(
       sourceStartFrame: segment.sourceStartFrame,
       head: half,
       tail: 0,
-      transitionIn: transition ? { kind: transition.kind, durationInFrames: half * 2 } : null,
+      transitionIn: transition ?? null,
+      speed: speedOf(segment),
     });
   });
   return clips;

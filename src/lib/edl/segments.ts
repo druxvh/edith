@@ -33,9 +33,10 @@ const makeSegment = (
 /** Turns a word-timed transcript into the list of source ranges worth keeping. */
 export function tightenTranscript(
   transcript: TranscriptWord[],
-  options: { fps: number; durationInFrames: number; trim?: boolean },
+  options: { fps: number; durationInFrames: number; trim?: boolean; cut?: { pauses: boolean; fillers: boolean } },
 ): TightenResult {
-  const { fps, durationInFrames, trim = true } = options;
+  const { fps, durationInFrames, cut = { pauses: true, fillers: true } } = options;
+  const trim = (options.trim ?? true) && (cut.pauses || cut.fillers);
   const untouched: TightenResult = {
     segments: [makeSegment(0, 0, 0, durationInFrames)],
     stats: { fillersRemoved: 0, silencesRemoved: 0, secondsRemoved: 0 },
@@ -43,6 +44,7 @@ export function tightenTranscript(
   const limit = durationInFrames / fps;
   const words = transcript
     .filter((word) => word.start < limit)
+    .map((word) => (cut.fillers ? word : { ...word, isFiller: false }))
     .sort((a, b) => a.start - b.start);
   if (!trim || !words.some((word) => !word.isFiller)) return untouched;
 
@@ -58,7 +60,7 @@ export function tightenTranscript(
       continue;
     }
     const gap = previousKept ? word.start - previousKept.end : word.start;
-    const mustCut = !previousKept || fillerSince !== null || gap > MAX_PAUSE_SECONDS;
+    const mustCut = !previousKept || fillerSince !== null || (cut.pauses && gap > MAX_PAUSE_SECONDS);
 
     if (mustCut) {
       if (current && previousKept) {

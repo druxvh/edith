@@ -1,6 +1,7 @@
 import { AbsoluteFill, interpolate } from "remotion";
 import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useExit, useStaggeredSpring } from "../motion";
+import { Hit } from "./Hit";
 import { useCanvas, useTextStyles, useTheme } from "../theme";
 
 const normalise = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -25,8 +26,7 @@ export function KineticQuote({ quote, accentWord }: OverlayProps<"kinetic_quote"
     <AbsoluteFill style={{ opacity: 1 - exit }}>
       <AbsoluteFill style={{ background: palette.background, opacity: clamp01(springAt(0)) * (card.style === "shadow" ? 0.95 : 0.88) }} />
       <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", padding: u(portrait ? 80 : 150) }}>
-        <div
-          data-hit
+        <Hit
           style={{
             ...text.heading,
             fontSize: u(fonts.uppercaseHeadings ? size * 0.82 : size),
@@ -57,7 +57,7 @@ export function KineticQuote({ quote, accentWord }: OverlayProps<"kinetic_quote"
               </span>
             );
           })}
-        </div>
+        </Hit>
       </AbsoluteFill>
     </AbsoluteFill>
   );

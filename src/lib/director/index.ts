@@ -1,17 +1,17 @@
 import "server-only";
-import { createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
-import { generateObject, NoObjectGeneratedError } from "ai";
 import { SAMPLE_TRANSCRIPT } from "../../data/sample";
 import { SAMPLE_PLAN } from "../../data/sample-plan";
-import { AiEditPlanSchema, type AiEditPlan, type AiEditResponse, type TranscriptWord } from "../../types/timeline";
-import { DIRECTOR_SYSTEM_PROMPT, directorPrompt } from "./prompt";
+import type { AiEditPlan, AiEditResponse, TranscriptWord } from "../../types/timeline";
+import type { Brief, DirectorRequest } from "../ai/providers";
+import { askForPlan, directorFromEnv, ProviderError } from "../server/llm";
+import { directorPrompt, directorSystemPrompt } from "./prompt";
 import { directWithRules } from "./rules";
 
-const DEFAULT_MODEL = "claude-opus-5-6";
-
-interface Direction {
+export interface Direction {
   plan: AiEditPlan;
   director: AiEditResponse["director"];
+  /** The model that answered, when one did. */
+  model?: string;
   notes: string[];
 }
 
@@ -33,40 +33,23 @@ function withoutModel(transcript: TranscriptWord[], title: string | undefined, n
 }
 
 /**
- * Asks the model for semantic beats. The schema is the whole contract: there is no field
- * for code, CSS, colours or fonts, so none can come back.
+ * Asks the chosen model for semantic beats. The schema is the whole contract: there is no
+ * field for code, CSS, colours or fonts, so none can come back.
  */
 export async function directEdit(
   transcript: TranscriptWord[],
-  options: { title?: string; signal?: AbortSignal } = {},
+  options: { title?: string; request?: DirectorRequest; brief: Brief; /** Fail loudly instead of falling back to rules. */ strict?: boolean; signal?: AbortSignal },
 ): Promise<Direction> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey || transcript.length === 0) return withoutModel(transcript, options.title, []);
-
+  const request = options.request ?? directorFromEnv();
+  if (!request || transcript.length === 0) {
+    if (options.strict) throw new ProviderError("Choose a model in Settings first.");
+    return withoutModel(transcript, options.title, []);
+  }
   try {
-    const { object } = await generateObject({
-      model: createAnthropic({ apiKey })(process.env.AI_DIRECTOR_MODEL || DEFAULT_MODEL),
-      schema: AiEditPlanSchema,
-      schemaName: "edit_plan",
-      system: DIRECTOR_SYSTEM_PROMPT,
-      prompt: directorPrompt(transcript),
-      maxOutputTokens: 16_000,
-      abortSignal: options.signal,
-      providerOptions: {
-        anthropic: {
-          effort: "medium",
-          // If a safety classifier declines, the API retries on another model in the same call.
-          fallbacks: "default",
-        } satisfies AnthropicLanguageModelOptions,
-      },
-    });
-    return { plan: object, director: "model", notes: [] };
+    const { plan, dropped } = await askForPlan(request, directorSystemPrompt(options.brief), directorPrompt(transcript, options.brief.notes), options.signal);
+    return { plan, director: "model", model: request.model, notes: dropped > 0 ? [`Skipped ${dropped} ${dropped === 1 ? "idea" : "ideas"} the model wrote incorrectly.`] : [] };
   } catch (error) {
-    if (options.signal?.aborted) throw error;
-    console.error("AI Director failed, using the rule-based director instead.", error);
-    const reason = NoObjectGeneratedError.isInstance(error)
-      ? "The AI Director returned an unusable plan"
-      : "The AI Director could not be reached";
-    return withoutModel(transcript, options.title, [`${reason}, so beats were placed by rules instead.`]);
+    if (options.signal?.aborted || options.strict || !(error instanceof ProviderError)) throw error;
+    return withoutModel(transcript, options.title, [`${error.message} Built-in rules placed the graphics instead.`]);
   }
 }
