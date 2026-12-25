@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_CLIP, SAMPLE_TRANSCRIPT } from "../../data/sample";
 import type { OverlayBlock, TimelineProject, TranscriptWord } from "../../types/timeline";
+import { MAX_TRANSITION_FRAMES } from "./transitions";
 import { buildCaptions, retimeCaptionText } from "./captions";
 import { sanitizeTimeline } from "./sanitizeTimeline";
 import { segmentEnd, sourceToTimelineExact, tightenTranscript, totalDuration } from "./segments";
@@ -175,7 +176,7 @@ describe("sanitizeTimeline", () => {
         ],
       }),
     );
-    expect(result.transitions).toEqual([{ id: "ok", toSegmentId: "s2", durationInFrames: 40, kind: "fade" }]);
+    expect(result.transitions).toEqual([{ id: "ok", toSegmentId: "s2", durationInFrames: MAX_TRANSITION_FRAMES, kind: "fade" }]);
     expect(result.aRollSegments[2].startFrame).toBe(600);
     expect(result.durationInFrames).toBe(1500);
   });

@@ -8,7 +8,7 @@ import {
   type TimelineProject,
   type TransitionBlock,
 } from "../../types/timeline";
-import { packSegments, totalDuration } from "./segments";
+import { packSegments, speedOf, totalDuration } from "./segments";
 import { clamp } from "./time";
 import { MIN_TRANSITION_FRAMES, maxTransitionFrames } from "./transitions";
 
@@ -122,6 +122,9 @@ function sanitizeProps(overlay: OverlayBlock): OverlayBlock | null {
           imageSrc: overlay.props.imageSrc,
         },
       };
+    default:
+      // Only people place the other types, and the schema has already checked them.
+      return overlay;
   }
 }
 
@@ -130,7 +133,7 @@ function sanitizeSegments(segments: ARollSegment[], sourceDurationInFrames: numb
     const sourceStartFrame = Math.round(finite(segment.sourceStartFrame));
     const durationInFrames = Math.min(
       Math.round(finite(segment.durationInFrames)),
-      sourceDurationInFrames - sourceStartFrame,
+      Math.floor((sourceDurationInFrames - sourceStartFrame) / speedOf(segment)),
     );
     if (sourceStartFrame < 0 || durationInFrames < 1) return [];
     return [

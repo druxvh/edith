@@ -4,15 +4,18 @@ import type {
   ARollSegment,
   OverlayBlock,
   PresetId,
+  TimelineProject,
   TranscriptWord,
   TransitionBlock,
 } from "../../types/timeline";
+import { clipKeys, shiftKeys } from "./animate";
 import { buildCaptions } from "./captions";
 import { sanitizeTimelineWithReport, type SanitizeReport } from "./sanitizeTimeline";
 import {
   packSegments,
   sourceToTimeline,
   sourceToTimelineExact,
+  speedOf,
   totalDuration,
 } from "./segments";
 import { clamp, secondsToFrames } from "./time";
@@ -30,14 +33,16 @@ export function splitSegments(
   return segments.flatMap((segment) => {
     const offset = frame - segment.startFrame;
     if (offset < minPiece || segment.durationInFrames - offset < minPiece) return [segment];
+    const sourceStartFrame = segment.sourceStartFrame + Math.round(offset * speedOf(segment));
     return [
-      { ...segment, durationInFrames: offset },
+      { ...segment, durationInFrames: offset, ...(segment.keyframes && { keyframes: clipKeys(segment.keyframes, offset) }) },
       {
         ...segment,
-        id: `${segment.id}-${segment.sourceStartFrame + offset}`,
+        id: `${segment.id}-${sourceStartFrame}`,
         startFrame: segment.startFrame + offset,
-        sourceStartFrame: segment.sourceStartFrame + offset,
+        sourceStartFrame,
         durationInFrames: segment.durationInFrames - offset,
+        ...(segment.keyframes && { keyframes: shiftKeys(segment.keyframes, offset) }),
       },
     ];
   });
@@ -107,6 +112,29 @@ function placeTransitions(
   });
 }
 
+const beatsOf = <T extends AiBeat["type"]>(plan: AiEditPlan, type: T) =>
+  plan.beats.filter((beat): beat is Extract<AiBeat, { type: T }> => beat.type === type);
+
+function overlaysFor(plan: AiEditPlan, transcript: TranscriptWord[], segments: ARollSegment[], fps: number, idPrefix: string) {
+  return plan.beats.flatMap((beat, i): OverlayBlock[] => {
+    if (beat.type === "punch_zoom" || beat.type === "transition") return [];
+    const word = spokenWord(transcript, beat.anchorWord);
+    if (!word) return [];
+    const { anchorWord: _anchor, durationSeconds, ...block } = beat;
+    const startFrame =
+      sourceToTimelineExact(segments, secondsToFrames(word.start, fps)) ??
+      sourceToTimeline(segments, secondsToFrames(word.start, fps));
+    return [
+      {
+        ...block,
+        id: `${idPrefix}-${i + 1}`,
+        startFrame,
+        durationInFrames: Math.max(1, secondsToFrames(durationSeconds, fps)),
+      } as OverlayBlock,
+    ];
+  });
+}
+
 export interface BuildProjectInput {
   plan: AiEditPlan;
   transcript: TranscriptWord[];
@@ -122,29 +150,7 @@ export interface BuildProjectInput {
 /** Turns a director's plan into a complete, sanitized project. No model output gets past this. */
 export function buildProject(input: BuildProjectInput): SanitizeReport {
   const { plan, transcript, fps, sourceDurationInFrames } = input;
-  const beatsOf = <T extends AiBeat["type"]>(type: T) =>
-    plan.beats.filter((beat): beat is Extract<AiBeat, { type: T }> => beat.type === type);
-
-  const segments = packSegments(applyZooms(input.segments, transcript, beatsOf("punch_zoom"), fps));
-
-  const overlays = plan.beats.flatMap((beat, i): OverlayBlock[] => {
-    if (beat.type === "punch_zoom" || beat.type === "transition") return [];
-    const word = spokenWord(transcript, beat.anchorWord);
-    if (!word) return [];
-    const { anchorWord: _anchor, durationSeconds, ...block } = beat;
-    const startFrame =
-      sourceToTimelineExact(segments, secondsToFrames(word.start, fps)) ??
-      sourceToTimeline(segments, secondsToFrames(word.start, fps));
-    return [
-      {
-        ...block,
-        id: `beat-${i + 1}`,
-        startFrame,
-        durationInFrames: Math.max(1, secondsToFrames(durationSeconds, fps)),
-      } as OverlayBlock,
-    ];
-  });
-
+  const segments = packSegments(applyZooms(input.segments, transcript, beatsOf(plan, "punch_zoom"), fps));
   return sanitizeTimelineWithReport({
     id: input.id,
     title: input.title?.trim() || plan.title,
@@ -156,9 +162,35 @@ export function buildProject(input: BuildProjectInput): SanitizeReport {
     aRollSrc: input.aRollSrc,
     sourceDurationInFrames,
     aRollSegments: segments,
-    overlays,
-    transitions: placeTransitions(segments, transcript, beatsOf("transition"), fps),
+    overlays: overlaysFor(plan, transcript, segments, fps, "beat"),
+    transitions: placeTransitions(segments, transcript, beatsOf(plan, "transition"), fps),
     captions: buildCaptions(transcript, segments, fps),
   });
 }
 
+/**
+ * Directs an edit that already exists. The plan replaces the graphics on the first track and,
+ * if asked, the transitions. Cuts, captions, sound and anything on the upper tracks stay.
+ */
+export function redirectProject(
+  project: TimelineProject,
+  plan: AiEditPlan,
+  transcript: TranscriptWord[],
+  options: { transitions: boolean; idPrefix: string },
+): SanitizeReport {
+  const { aRollSegments: segments, fps } = project;
+  const proposed = sanitizeTimelineWithReport({
+    ...project,
+    overlays: overlaysFor(plan, transcript, segments, fps, options.idPrefix),
+    transitions: placeTransitions(segments, transcript, beatsOf(plan, "transition"), fps).map((t) => ({ ...t, id: `${options.idPrefix}-${t.id}` })),
+  });
+  const kept = project.overlays.filter((overlay) => (overlay.track ?? 0) > 0);
+  return {
+    notes: proposed.notes,
+    project: {
+      ...project,
+      overlays: [...proposed.project.overlays, ...kept].sort((a, b) => a.startFrame - b.startFrame),
+      transitions: options.transitions ? proposed.project.transitions : project.transitions,
+    },
+  };
+}

@@ -108,9 +108,11 @@ export function tightenTranscript(
 /* Source <-> timeline mapping                                         */
 /* ------------------------------------------------------------------ */
 
+export const speedOf = (segment: Pick<ARollSegment, "speed">) => segment.speed ?? 1;
 export const segmentEnd = (segment: ARollSegment) => segment.startFrame + segment.durationInFrames;
-export const sourceEnd = (segment: ARollSegment) =>
-  segment.sourceStartFrame + segment.durationInFrames;
+/** Source frames a segment uses up. More than its length when sped up, fewer when slowed. */
+export const sourceSpan = (segment: ARollSegment) => Math.max(1, Math.round(segment.durationInFrames * speedOf(segment)));
+export const sourceEnd = (segment: ARollSegment) => segment.sourceStartFrame + sourceSpan(segment);
 
 export const totalDuration = (segments: ARollSegment[]) =>
   segments.reduce((sum, segment) => sum + segment.durationInFrames, 0);
@@ -129,7 +131,8 @@ export function packSegments(segments: ARollSegment[]): ARollSegment[] {
 export function sourceToTimelineExact(segments: ARollSegment[], sourceFrame: number): number | null {
   for (const segment of segments) {
     if (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment)) {
-      return segment.startFrame + (sourceFrame - segment.sourceStartFrame);
+      const offset = Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment));
+      return segment.startFrame + Math.min(offset, segment.durationInFrames - 1);
     }
   }
   return null;
@@ -154,5 +157,5 @@ export function segmentAt(segments: ARollSegment[], timelineFrame: number): ARol
 export function timelineToSource(segments: ARollSegment[], timelineFrame: number): number {
   const segment = segmentAt(segments, timelineFrame) ?? segments.at(-1);
   if (!segment) return timelineFrame;
-  return segment.sourceStartFrame + (timelineFrame - segment.startFrame);
+  return segment.sourceStartFrame + Math.round((timelineFrame - segment.startFrame) * speedOf(segment));
 }

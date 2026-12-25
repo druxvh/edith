@@ -1,8 +1,8 @@
 import type { ARollSegment, TransitionBlock } from "../../types/timeline";
-import { sourceEnd } from "./segments";
+import { sourceEnd, speedOf } from "./segments";
 
 export const MIN_TRANSITION_FRAMES = 6;
-export const MAX_TRANSITION_FRAMES = 40;
+export const MAX_TRANSITION_FRAMES = 60;
 export const DEFAULT_TRANSITION_FRAMES = 16;
 
 /**
@@ -21,8 +21,8 @@ export function maxTransitionFrames(
   const incoming = segments[index];
   if (!outgoing || !incoming) return 0;
   const half = Math.min(
-    sourceDurationInFrames - sourceEnd(outgoing),
-    incoming.sourceStartFrame,
+    Math.floor((sourceDurationInFrames - sourceEnd(outgoing)) / speedOf(outgoing)),
+    Math.floor(incoming.sourceStartFrame / speedOf(incoming)),
     Math.floor(outgoing.durationInFrames / 2),
     Math.floor(incoming.durationInFrames / 2),
   );

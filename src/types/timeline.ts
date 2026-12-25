@@ -35,11 +35,39 @@ export const PresetIdSchema = z.enum([
   "editorial-dark",
   "clean-saas-light",
   "high-energy-creator",
+  "swiss-grid",
+  "broadcast",
+  "soft-studio",
 ]);
 export type PresetId = z.infer<typeof PresetIdSchema>;
 
-export const TransitionKindSchema = z.enum(["fade", "slide", "wipe", "push_cut"]);
+export const TRANSITION_KINDS = [
+  // Dissolve
+  "fade", "dip", "blur_fade", "glow", "luma",
+  // Slide
+  "slide", "push", "cover", "split", "strips",
+  // Wipe
+  "wipe", "soft_wipe", "clock", "iris", "diamond", "blinds", "checker", "zigzag",
+  // Zoom
+  "push_cut", "zoom_in", "zoom_out", "spin", "whip",
+  // Stylised
+  "glitch", "rgb_split", "shake", "flash", "light_leak", "color_panels", "shutter",
+  // 3D
+  "cube", "flip", "doors", "swing",
+] as const;
+export const TransitionKindSchema = z.enum(TRANSITION_KINDS);
 export type TransitionKind = z.infer<typeof TransitionKindSchema>;
+
+export const DirectionSchema = z.enum(["left", "right", "up", "down"]);
+export type Direction = z.infer<typeof DirectionSchema>;
+
+export const EASES = ["smooth", "linear", "ease_in", "ease_out", "snappy", "back", "bounce", "elastic"] as const;
+export const EaseSchema = z.enum(EASES);
+export type Ease = z.infer<typeof EaseSchema>;
+
+export const CAPTION_MODES = ["underline", "pill", "pop", "karaoke", "box", "plain", "glow", "word"] as const;
+export const CaptionModeSchema = z.enum(CAPTION_MODES);
+export type CaptionMode = z.infer<typeof CaptionModeSchema>;
 
 export const PresetThemeSchema = z.object({
   id: PresetIdSchema,
@@ -82,7 +110,7 @@ export const PresetThemeSchema = z.object({
     mass: z.number().positive(),
   }),
   captionStyle: z.object({
-    mode: z.enum(["underline", "pill", "pop"]),
+    mode: CaptionModeSchema,
     uppercase: z.boolean(),
     maxWords: z.number().int().positive(),
     fontSize: z.number().positive(),
@@ -112,6 +140,7 @@ export const BarChartPropsSchema = z.object({
   title: z.string(),
   /** Unit shown after every value, for example "%". */
   suffix: z.string().optional(),
+  layout: z.enum(["columns", "rows"]).optional(),
   items: z
     .array(z.object({ label: z.string(), value: z.number() }))
     .min(1)
@@ -124,9 +153,11 @@ export const DonutChartPropsSchema = z.object({
   label: z.string(),
 });
 
+export const LOWER_THIRD_DESIGNS = ["bar", "boxed", "line", "tag", "split"] as const;
 export const LowerThirdPropsSchema = z.object({
   heading: z.string(),
   subheading: z.string(),
+  design: z.enum(LOWER_THIRD_DESIGNS).optional(),
 });
 
 export const ProgressStepsPropsSchema = z.object({
@@ -147,7 +178,90 @@ export const BrollCardPropsSchema = z.object({
   imageSrc: z.string().optional(),
 });
 
-export const OVERLAY_TYPES = [
+export const TITLE_DESIGNS = ["center", "block", "outline", "stack", "minimal"] as const;
+export const TitleCardPropsSchema = z.object({
+  eyebrow: z.string().optional(),
+  title: z.string(),
+  subtitle: z.string().optional(),
+  design: z.enum(TITLE_DESIGNS).optional(),
+});
+
+export const TextPropsSchema = z.object({
+  text: z.string(),
+  /** Pixels on a 1080px short side. */
+  size: z.number().min(12).max(400),
+  align: z.enum(["left", "center", "right"]),
+  font: z.enum(["heading", "body", "numeric"]),
+  background: z.enum(["none", "solid", "blur"]),
+  shadow: z.boolean(),
+});
+
+export const LineChartPropsSchema = z.object({
+  title: z.string(),
+  suffix: z.string().optional(),
+  points: z.array(z.object({ label: z.string(), value: z.number() })).min(2).max(8),
+});
+
+export const ComparisonPropsSchema = z.object({
+  title: z.string(),
+  prefix: z.string().optional(),
+  suffix: z.string().optional(),
+  before: z.object({ label: z.string(), value: z.number() }),
+  after: z.object({ label: z.string(), value: z.number() }),
+});
+
+export const ChecklistPropsSchema = z.object({
+  title: z.string(),
+  items: z.array(z.string()).min(1).max(6),
+  mark: z.enum(["check", "cross", "dot"]).optional(),
+});
+
+export const CalloutPropsSchema = z.object({
+  text: z.string(),
+  detail: z.string().optional(),
+  arrow: z.enum(["none", "left", "right", "up", "down"]).optional(),
+});
+
+export const SocialPropsSchema = z.object({
+  platform: z.string(),
+  handle: z.string(),
+  action: z.string(),
+});
+
+export const MessagePropsSchema = z.object({
+  name: z.string(),
+  text: z.string(),
+  side: z.enum(["left", "right"]).optional(),
+});
+
+export const CountdownPropsSchema = z.object({
+  from: z.number().int().min(1).max(60),
+  label: z.string().optional(),
+});
+
+export const TypewriterPropsSchema = z.object({ text: z.string() });
+
+export const MediaPropsSchema = z.object({
+  src: z.string().optional(),
+  kind: z.enum(["image", "video"]),
+  /** `full` covers the speaker, `card` frames it in the look, `free` is a bare cut-out such as a logo. */
+  fit: z.enum(["full", "card", "free"]),
+  /** Width as a share of the frame, for card and free. */
+  width: z.number().min(0.05).max(1),
+  round: z.number().min(0).max(1).optional(),
+  volume: z.number().min(0).max(2).optional(),
+});
+
+export const ANNOTATION_SHAPES = ["circle", "box", "underline", "arrow", "cross", "bracket"] as const;
+export const AnnotationPropsSchema = z.object({
+  shape: z.enum(ANNOTATION_SHAPES),
+  width: z.number().min(20).max(1800),
+  height: z.number().min(10).max(1200),
+  thickness: z.number().min(2).max(40),
+});
+
+/** What the AI Director may place. The rest are for people, from the library. */
+export const AI_OVERLAY_TYPES = [
   "stat_counter",
   "bar_chart",
   "donut_chart",
@@ -156,17 +270,96 @@ export const OVERLAY_TYPES = [
   "kinetic_quote",
   "broll_card",
 ] as const;
+
+export const OVERLAY_TYPES = [
+  ...AI_OVERLAY_TYPES,
+  "title_card",
+  "text",
+  "line_chart",
+  "comparison",
+  "checklist",
+  "callout",
+  "social",
+  "message",
+  "countdown",
+  "typewriter",
+  "media",
+  "annotation",
+] as const;
 export const OverlayTypeSchema = z.enum(OVERLAY_TYPES);
 export type OverlayType = z.infer<typeof OverlayTypeSchema>;
 
 export const PlacementSchema = z.enum(["left", "center", "right"]);
 export type Placement = z.infer<typeof PlacementSchema>;
 
+/* ------------------------------------------------------------------ */
+/* Motion                                                              */
+/* ------------------------------------------------------------------ */
+
+export const KeyframeSchema = z.object({
+  /** Frames from the start of the block. */
+  frame,
+  value: z.number(),
+  /** How the value travels to the *next* keyframe. */
+  ease: EaseSchema,
+});
+export type Keyframe = z.infer<typeof KeyframeSchema>;
+
+export const TRANSFORM_KEYS = ["x", "y", "scale", "rotation", "opacity"] as const;
+export type TransformKey = (typeof TRANSFORM_KEYS)[number];
+export const TransformSchema = z.object({
+  /** Offset from where the look places it, in pixels on a 1080px short side. */
+  x: z.number(),
+  y: z.number(),
+  scale: z.number().min(0.05).max(8),
+  /** Degrees. */
+  rotation: z.number(),
+  opacity: z.number().min(0).max(1),
+});
+export type Transform = z.infer<typeof TransformSchema>;
+
+export const MOTION_KINDS = [
+  "none", "fade", "rise", "drop", "from_left", "from_right", "zoom", "pop", "shrink", "blur",
+  "wipe_right", "wipe_up", "center_out", "circle", "flip_x", "flip_y", "swing", "roll", "stamp", "glitch", "elastic_drop",
+] as const;
+export const MotionKindSchema = z.enum(MOTION_KINDS);
+export type MotionKind = z.infer<typeof MotionKindSchema>;
+
+export const LOOP_KINDS = ["none", "float", "pulse", "breathe", "sway", "wiggle", "shake", "tilt", "spin", "blink"] as const;
+export const LoopKindSchema = z.enum(LOOP_KINDS);
+export type LoopKind = z.infer<typeof LoopKindSchema>;
+
+const motionEdge = z.object({ kind: MotionKindSchema, durationInFrames: duration, ease: EaseSchema });
+export type MotionEdge = z.infer<typeof motionEdge>;
+/** Anything left out follows the look's own entrance and exit. */
+export const MotionSchema = z.object({
+  in: motionEdge.optional(),
+  out: motionEdge.optional(),
+  loop: z.object({ kind: LoopKindSchema, amount: z.number().min(0).max(1) }).optional(),
+});
+export type Motion = z.infer<typeof MotionSchema>;
+
+/** Per-graphic colours on top of the look. Left out, a colour keeps following the look. */
+export const StyleOverrideSchema = z.object({
+  accent: zColor().optional(),
+  surface: zColor().optional(),
+  text: zColor().optional(),
+});
+export type StyleOverride = z.infer<typeof StyleOverrideSchema>;
+
+export const OVERLAY_TRACKS = 3;
+
 const overlayBase = {
   id: z.string().min(1),
   startFrame: frame,
   durationInFrames: duration,
   placement: PlacementSchema,
+  /** Higher tracks draw on top. Generated graphics always use track 0. */
+  track: z.number().int().min(0).max(OVERLAY_TRACKS - 1).optional(),
+  transform: TransformSchema.optional(),
+  keyframes: z.partialRecord(z.enum(TRANSFORM_KEYS), z.array(KeyframeSchema)).optional(),
+  motion: MotionSchema.optional(),
+  style: StyleOverrideSchema.optional(),
 };
 
 export const OverlayBlockSchema = z.discriminatedUnion("type", [
@@ -177,6 +370,18 @@ export const OverlayBlockSchema = z.discriminatedUnion("type", [
   z.object({ ...overlayBase, type: z.literal("progress_steps"), props: ProgressStepsPropsSchema }),
   z.object({ ...overlayBase, type: z.literal("kinetic_quote"), props: KineticQuotePropsSchema }),
   z.object({ ...overlayBase, type: z.literal("broll_card"), props: BrollCardPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("title_card"), props: TitleCardPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("text"), props: TextPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("line_chart"), props: LineChartPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("comparison"), props: ComparisonPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("checklist"), props: ChecklistPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("callout"), props: CalloutPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("social"), props: SocialPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("message"), props: MessagePropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("countdown"), props: CountdownPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("typewriter"), props: TypewriterPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("media"), props: MediaPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("annotation"), props: AnnotationPropsSchema }),
 ]);
 export type OverlayBlock = z.infer<typeof OverlayBlockSchema>;
 export type OverlayOf<T extends OverlayType> = Extract<OverlayBlock, { type: T }>;
@@ -189,6 +394,41 @@ export type OverlayProps<T extends OverlayType> = OverlayOf<T>["props"];
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 2;
 
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 4;
+
+export const LOOKS = [
+  "none", "punch", "warm_film", "cool_steel", "teal_orange", "faded", "noir", "silver", "sunset", "forest", "dream", "vhs",
+] as const;
+export const LookSchema = z.enum(LOOKS);
+export type Look = z.infer<typeof LookSchema>;
+
+const amount = z.number().min(-1).max(1);
+const strength = z.number().min(0).max(1);
+/** Colour for one clip. Zero everywhere leaves the footage untouched. */
+export const GradeSchema = z.object({
+  look: LookSchema,
+  lookAmount: strength,
+  exposure: amount,
+  contrast: amount,
+  saturation: amount,
+  temperature: amount,
+  tint: amount,
+  vignette: strength,
+  grain: strength,
+  blur: strength,
+});
+export type Grade = z.infer<typeof GradeSchema>;
+
+export const CAMERA_MOVES = [
+  "none", "push_in", "pull_out", "pan_left", "pan_right", "tilt_up", "tilt_down", "drift", "handheld", "snap_zoom", "beat_pulse", "impact_shake",
+] as const;
+export const CameraMoveSchema = z.enum(CAMERA_MOVES);
+export type CameraMove = z.infer<typeof CameraMoveSchema>;
+
+export const FRAMING_KEYS = ["zoom", "focusX", "focusY", "rotation"] as const;
+export type FramingKey = (typeof FRAMING_KEYS)[number];
+
 /** A kept piece of the source video. Segments are always contiguous on the timeline. */
 export const ARollSegmentSchema = z.object({
   id: z.string().min(1),
@@ -200,6 +440,15 @@ export const ARollSegmentSchema = z.object({
   /** Point kept in view when zooming or cropping, as a fraction of the source picture. */
   focusX: z.number().min(0).max(1),
   focusY: z.number().min(0).max(1),
+  /** Source frames played per timeline frame. */
+  speed: z.number().min(MIN_SPEED).max(MAX_SPEED).optional(),
+  /** 1 is the recorded level. */
+  volume: z.number().min(0).max(2).optional(),
+  rotation: z.number().min(-180).max(180).optional(),
+  mirrored: z.boolean().optional(),
+  grade: GradeSchema.optional(),
+  move: z.object({ kind: CameraMoveSchema, amount: strength }).optional(),
+  keyframes: z.partialRecord(z.enum(FRAMING_KEYS), z.array(KeyframeSchema)).optional(),
 });
 export type ARollSegment = z.infer<typeof ARollSegmentSchema>;
 
@@ -212,6 +461,11 @@ export const TransitionBlockSchema = z.object({
   toSegmentId: z.string().min(1),
   durationInFrames: duration,
   kind: z.union([z.literal("preset"), TransitionKindSchema]),
+  direction: DirectionSchema.optional(),
+  ease: EaseSchema.optional(),
+  color: zColor().optional(),
+  /** How strong the effect is, where that means something: blur, shake, glitch, zoom. */
+  intensity: z.number().min(0).max(1).optional(),
 });
 export type TransitionBlock = z.infer<typeof TransitionBlockSchema>;
 
@@ -231,6 +485,47 @@ export const CaptionBlockSchema = z.object({
 });
 export type CaptionBlock = z.infer<typeof CaptionBlockSchema>;
 
+/** Changes to the look's caption style. Left out, a setting follows the look. */
+export const CaptionOverrideSchema = z.object({
+  mode: CaptionModeSchema,
+  uppercase: z.boolean(),
+  maxWords: z.number().int().min(1).max(10),
+  /** Multiplies the look's size. */
+  scale: z.number().min(0.4).max(2.5),
+  /** Height on the frame, 0 at the top and 1 at the bottom. */
+  position: z.number().min(0).max(1),
+  color: zColor(),
+  highlight: zColor(),
+}).partial();
+export type CaptionOverride = z.infer<typeof CaptionOverrideSchema>;
+
+export const AUDIO_TRACKS = 2;
+export const AudioBlockSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  src: z.string().min(1),
+  /** 0 is music, 1 is sound effects. */
+  track: z.number().int().min(0).max(AUDIO_TRACKS - 1),
+  startFrame: frame,
+  durationInFrames: duration,
+  sourceStartFrame: frame,
+  sourceDurationInFrames: duration,
+  volume: z.number().min(0).max(2),
+  fadeInFrames: frame,
+  fadeOutFrames: frame,
+  /** Drops under the voice while captions show someone speaking. */
+  duck: z.boolean().optional(),
+});
+export type AudioBlock = z.infer<typeof AudioBlockSchema>;
+
+export const MarkerSchema = z.object({ id: z.string().min(1), frame, label: z.string() });
+export type Marker = z.infer<typeof MarkerSchema>;
+
+/** Lanes that can be hidden, muted or locked. */
+export const LANES = ["captions", "overlay-2", "overlay-1", "overlay-0", "transitions", "video", "voice", "audio-0", "audio-1"] as const;
+export const LaneSchema = z.enum(LANES);
+export type Lane = z.infer<typeof LaneSchema>;
+
 export const TimelineProjectSchema = z.object({
   id: z.string().min(1),
   title: z.string(),
@@ -245,6 +540,12 @@ export const TimelineProjectSchema = z.object({
   overlays: z.array(OverlayBlockSchema),
   transitions: z.array(TransitionBlockSchema),
   captions: z.array(CaptionBlockSchema),
+  captionStyle: CaptionOverrideSchema.optional(),
+  audio: z.array(AudioBlockSchema).optional(),
+  markers: z.array(MarkerSchema).optional(),
+  /** Not shown or heard, in the preview and in exports. */
+  hiddenLanes: z.array(LaneSchema).optional(),
+  lockedLanes: z.array(LaneSchema).optional(),
 });
 export type TimelineProject = z.infer<typeof TimelineProjectSchema>;
 
@@ -267,9 +568,9 @@ const beatBase = {
 
 export const AiBeatSchema = z.discriminatedUnion("type", [
   z.object({ ...beatBase, type: z.literal("stat_counter"), props: StatCounterPropsSchema }),
-  z.object({ ...beatBase, type: z.literal("bar_chart"), props: BarChartPropsSchema }),
+  z.object({ ...beatBase, type: z.literal("bar_chart"), props: BarChartPropsSchema.omit({ layout: true }) }),
   z.object({ ...beatBase, type: z.literal("donut_chart"), props: DonutChartPropsSchema }),
-  z.object({ ...beatBase, type: z.literal("lower_third"), props: LowerThirdPropsSchema }),
+  z.object({ ...beatBase, type: z.literal("lower_third"), props: LowerThirdPropsSchema.omit({ design: true }) }),
   z.object({ ...beatBase, type: z.literal("progress_steps"), props: ProgressStepsPropsSchema }),
   z.object({ ...beatBase, type: z.literal("kinetic_quote"), props: KineticQuotePropsSchema }),
   z.object({ ...beatBase, type: z.literal("broll_card"), props: BrollCardPropsSchema.omit({ imageSrc: true }) }),
