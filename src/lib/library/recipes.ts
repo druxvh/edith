@@ -90,7 +90,7 @@ export const RECIPES: Recipe[] = [
       captions: { mode: "pop", uppercase: true, maxWords: 3, highlight: "#FFE600", color: "#FFFFFF" },
       colour: "punch",
       moves: { kinds: ["zoom_steps", "push_in", "snap_zoom"], amount: 0.45 },
-      transitions: { kinds: ["crash_zoom", "mirror", "stretch"], frames: 14, every: 2, intensity: 0.6 },
+      transitions: { kinds: ["crash_zoom", "whip", "stretch"], frames: 14, every: 2, intensity: 0.6 },
       extras: all(whooshes("whoosh"), throughout("progress_bar", { place: "top", thickness: 14 })),
     }),
   },
@@ -125,7 +125,7 @@ export const RECIPES: Recipe[] = [
     id: "explainer",
     name: "Explainer",
     description: "Bright, friendly and tidy, for teaching something.",
-    does: ["Clean light look", "Highlighter captions", "Key words picked out", "Shape transitions", "Chapter dots"],
+    does: ["Clean light look", "Highlighter captions", "Key words picked out", "Shape transitions"],
     apply: cook({
       look: "clean-saas-light",
       captions: { mode: "highlighter", highlight: "#FFE600", color: "#FFFFFF", maxWords: 6, emphasis: true },

@@ -142,7 +142,7 @@ function SectionView({ section }: { section: LibrarySection }) {
       return (
         <>
           <Hint>A finished style in one click. Recipes change how the video looks, never what is said, and one undo takes them back.</Hint>
-          <div className="space-y-2.5">{RECIPES.map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} />)}</div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-2.5">{RECIPES.map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} />)}</div>
         </>
       );
     case "graphics":
@@ -205,7 +205,7 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
   const result = useMemo(() => recipe.apply({ ...project, overlays: [], transitions: [], audio: [] }, (prefix) => `${prefix}-preview`), [recipe, project]);
   return (
     <article className="overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/8" onPointerEnter={(event) => event.pointerType === "mouse" && setPlaying(true)} onPointerLeave={() => setPlaying(false)}>
-      <div className="relative aspect-[16/7.5] overflow-hidden bg-black"><span className="absolute inset-x-0 -top-[38%] aspect-video"><RecipeThumb presetId={result.activePresetId} style={result.captionStyle} grade={result.aRollSegments[0]?.grade} playing={playing} /></span></div>
+      <div className="relative aspect-[16/7.5] overflow-hidden bg-black"><span className="absolute inset-x-0 top-1/2 aspect-video -translate-y-1/2"><RecipeThumb presetId={result.activePresetId} style={result.captionStyle} grade={result.aRollSegments[0]?.grade} playing={playing} /></span></div>
       <div className="p-3">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">

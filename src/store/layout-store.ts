@@ -29,8 +29,8 @@ const split = (orientation: "horizontal" | "vertical", children: Node[], options
 const model = (root: Node): Input => ({ version: 1, root });
 
 const monitor = (size?: number | string) => tabs("center", ["monitor"], { size, minWidth: "240px", minHeight: "170px" });
-const timeline = (size: number | string) => tabs("bottom", ["timeline"], { size, minHeight: "120px", collapsible: true });
-const side = (id: string, ids: PanelId[], size: number | string) => tabs(id, ids, { size, minWidth: "216px", minHeight: "120px", collapsible: true });
+const timeline = (size: number | string) => tabs("bottom", ["timeline"], { size, minHeight: "120px" });
+const side = (id: string, ids: PanelId[], size: number | string) => tabs(id, ids, { size, minWidth: "216px", minHeight: "120px" });
 
 export interface Workspace {
   id: string;
@@ -102,11 +102,15 @@ interface LayoutState {
   version: number;
 }
 
-/** A layout that lost a panel's data, or came from a newer version, falls back to the built-in one. */
+/**
+ * A layout that lost a panel's data, or came from a newer version, falls back to the built-in one.
+ * Nothing folds away: a click on the open tab would make a whole side of the editor vanish.
+ */
 function readModel(value: unknown): LayoutModel | null {
   if (!value) return null;
   try {
-    return normalizeWorkspaceModel<null, null>(value, { mapTab: (found) => (found.id in PANELS ? { ...tab(found.id as PanelId) } : null) });
+    const unfolded: unknown = JSON.parse(JSON.stringify(value, (key, v: unknown) => (key === "collapsible" || key === "collapsed" ? undefined : v)));
+    return normalizeWorkspaceModel<null, null>(unfolded, { mapTab: (found) => (found.id in PANELS ? { ...tab(found.id as PanelId) } : null) });
   } catch {
     return null;
   }
@@ -190,7 +194,11 @@ export function showPanel(id: PanelId): void {
     handle.api.selectTab(id);
     return;
   }
-  const home = tabsets(layout.root).find((set) => set.tabs.some((t) => t.id !== "monitor" && t.id !== "timeline"));
+  // Back beside the panels it normally shares a place with, or failing that, any that is not the picture.
+  const shipped = (WORKSPACES.find((w) => w.id === useLayout.getState().active) ?? WORKSPACES[0])[handle.size] as LayoutModel;
+  const company = tabsets(shipped.root).find((set) => set.tabs.some((t) => t.id === id))?.tabs.map((t) => t.id) ?? [];
+  const places = tabsets(layout.root);
+  const home = places.find((set) => set.tabs.some((t) => company.includes(t.id))) ?? places.find((set) => set.tabs.some((t) => t.id !== "monitor" && t.id !== "timeline"));
   handle.api.addTab(tab(id), home ? { tabsetId: home.id } : { target: { edge: id === "timeline" ? "bottom" : "left" }, size: "300px" });
 }
 export function togglePanel(id: PanelId): void {

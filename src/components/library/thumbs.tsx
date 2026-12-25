@@ -17,7 +17,7 @@ import { LibraryPreview, PREVIEW_FPS } from "@/remotion/LibraryPreview";
 import { getPreset } from "@/remotion/presets";
 import { NEUTRAL_GRADE } from "@/lib/edl/edit";
 import { stagePose } from "@/remotion/stage";
-import type { CameraMove, CaptionOverride, Grade, Look, LoopKind, MotionKind, PresetId, Stage } from "@/types/timeline";
+import type { CameraMove, CaptionMode, CaptionOverride, Grade, Look, LoopKind, MotionKind, PresetId, Stage } from "@/types/timeline";
 
 const STILL_A = "/sample/thumb-a.jpg";
 const STILL_B = "/sample/thumb-b.jpg";
@@ -123,15 +123,21 @@ export function GraphicThumb({ template, presetId, playing }: { template: Omit<G
 
 const CAPTION_WORDS = "Make every word count".split(" ").map((text, i) => ({ text, from: i * 12, to: i * 12 + 11 }));
 
+/** How much each style is enlarged for its tile. Wide and tall ones less, so that all of the words fit. */
+const CAPTION_SCALE: Partial<Record<CaptionMode, number>> = { karaoke: 2, gradient: 2.1, bounce: 1.5, scatter: 1.9, stack: 1.35, word: 1.7 };
+/** Styles that bring words in one by one rest near the end, when they are all there. */
+const ONE_BY_ONE = new Set<CaptionMode | undefined>(["bounce", "scatter", "stack", "typed"]);
+
 export function CaptionThumb({ template, presetId, playing }: { template: CaptionTemplate; presetId: PresetId; playing: boolean }) {
   const length = 54;
-  const progress = useLoop(playing, 1.8, 0.5);
+  const mode = template.style?.mode;
+  const progress = useLoop(playing, 1.8, ONE_BY_ONE.has(mode) ? 0.86 : 0.5);
   const inputProps = useMemo(
     () => ({ presetId, length, captionStyle: { ...template.style, position: 0.5 }, captions: [{ id: "c", startFrame: 0, durationInFrames: length, words: CAPTION_WORDS.map((w, i) => ({ ...w, strong: template.style?.emphasis && i === 1 ? true : undefined })) }] }),
     [presetId, template],
   );
   return (
-    <span className="absolute inset-0" style={{ transform: `scale(${template.style?.scale || template.style?.mode === "word" ? 1.7 : 2.7})` }}>
+    <span className="absolute inset-0" style={{ transform: `scale(${template.style?.scale ? 1.7 : (mode && CAPTION_SCALE[mode]) ?? 2.7})` }}>
       <Thumbnail component={LibraryPreview} inputProps={inputProps} compositionWidth={1920} compositionHeight={1080} durationInFrames={length} fps={PREVIEW_FPS} frameToDisplay={Math.floor(progress * (length - 1))} style={{ width: "100%", height: "100%" }} />
     </span>
   );
