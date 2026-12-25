@@ -1,0 +1,158 @@
+import type { ARollSegment, TranscriptWord } from "../../types/timeline";
+import { clamp, secondsToFrames } from "./time";
+
+export const DEFAULT_FOCUS = { focusX: 0.5, focusY: 0.4 } as const;
+
+/** Pauses longer than this are cut. Shorter ones are natural rhythm. */
+const MAX_PAUSE_SECONDS = 0.5;
+/** Air left around speech at each cut so words never sound clipped. */
+const PAD_BEFORE_SECONDS = 0.08;
+const PAD_AFTER_SECONDS = 0.18;
+/** A cut that saves less than this is not worth a visible jump. */
+const MIN_CUT_FRAMES = 4;
+
+export interface TightenResult {
+  segments: ARollSegment[];
+  stats: { fillersRemoved: number; silencesRemoved: number; secondsRemoved: number };
+}
+
+const makeSegment = (
+  index: number,
+  startFrame: number,
+  sourceStartFrame: number,
+  durationInFrames: number,
+): ARollSegment => ({
+  id: `seg-${index + 1}`,
+  startFrame,
+  durationInFrames,
+  sourceStartFrame,
+  zoom: 1,
+  ...DEFAULT_FOCUS,
+});
+
+/** Turns a word-timed transcript into the list of source ranges worth keeping. */
+export function tightenTranscript(
+  transcript: TranscriptWord[],
+  options: { fps: number; durationInFrames: number; trim?: boolean },
+): TightenResult {
+  const { fps, durationInFrames, trim = true } = options;
+  const untouched: TightenResult = {
+    segments: [makeSegment(0, 0, 0, durationInFrames)],
+    stats: { fillersRemoved: 0, silencesRemoved: 0, secondsRemoved: 0 },
+  };
+  const limit = durationInFrames / fps;
+  const words = transcript
+    .filter((word) => word.start < limit)
+    .sort((a, b) => a.start - b.start);
+  if (!trim || !words.some((word) => !word.isFiller)) return untouched;
+
+  const ranges: { from: number; to: number }[] = [];
+  let silencesRemoved = 0;
+  let current: { from: number; to: number } | null = null;
+  let previousKept: TranscriptWord | null = null;
+  let fillerSince = null as { start: number; end: number } | null;
+
+  for (const word of words) {
+    if (word.isFiller) {
+      fillerSince = { start: fillerSince?.start ?? word.start, end: word.end };
+      continue;
+    }
+    const gap = previousKept ? word.start - previousKept.end : word.start;
+    const mustCut = !previousKept || fillerSince !== null || gap > MAX_PAUSE_SECONDS;
+
+    if (mustCut) {
+      if (current && previousKept) {
+        const ceiling = fillerSince?.start ?? word.start;
+        current.to = Math.max(previousKept.end, Math.min(previousKept.end + PAD_AFTER_SECONDS, ceiling));
+        ranges.push(current);
+        if (!fillerSince) silencesRemoved += 1;
+      }
+      const floor = Math.max(fillerSince?.end ?? 0, current?.to ?? 0);
+      current = { from: Math.min(word.start, Math.max(word.start - PAD_BEFORE_SECONDS, floor)), to: word.end };
+    }
+    previousKept = word;
+    fillerSince = null;
+  }
+  if (current && previousKept) {
+    current.to = Math.min(limit, previousKept.end + PAD_AFTER_SECONDS * 2);
+    ranges.push(current);
+  }
+
+  const frames: { from: number; to: number }[] = [];
+  for (const range of ranges) {
+    const from = clamp(secondsToFrames(range.from, fps), 0, durationInFrames - 1);
+    const to = clamp(secondsToFrames(range.to, fps), from + 1, durationInFrames);
+    const last = frames.at(-1);
+    if (last && from - last.to < MIN_CUT_FRAMES) last.to = Math.max(last.to, to);
+    else frames.push({ from, to });
+  }
+
+  let cursor = 0;
+  const segments = frames.map(({ from, to }, index) => {
+    const segment = makeSegment(index, cursor, from, to - from);
+    cursor += to - from;
+    return segment;
+  });
+
+  return {
+    segments,
+    stats: {
+      fillersRemoved: words.filter((word) => word.isFiller).length,
+      silencesRemoved,
+      secondsRemoved: Math.max(0, (durationInFrames - cursor) / fps),
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Source <-> timeline mapping                                         */
+/* ------------------------------------------------------------------ */
+
+export const segmentEnd = (segment: ARollSegment) => segment.startFrame + segment.durationInFrames;
+export const sourceEnd = (segment: ARollSegment) =>
+  segment.sourceStartFrame + segment.durationInFrames;
+
+export const totalDuration = (segments: ARollSegment[]) =>
+  segments.reduce((sum, segment) => sum + segment.durationInFrames, 0);
+
+/** Recomputes `startFrame` so segments sit back to back. */
+export function packSegments(segments: ARollSegment[]): ARollSegment[] {
+  let cursor = 0;
+  return segments.map((segment) => {
+    const packed = segment.startFrame === cursor ? segment : { ...segment, startFrame: cursor };
+    cursor += segment.durationInFrames;
+    return packed;
+  });
+}
+
+/** Exact timeline frame for a source frame, or null when that frame was cut. */
+export function sourceToTimelineExact(segments: ARollSegment[], sourceFrame: number): number | null {
+  for (const segment of segments) {
+    if (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment)) {
+      return segment.startFrame + (sourceFrame - segment.sourceStartFrame);
+    }
+  }
+  return null;
+}
+
+/** Like `sourceToTimelineExact`, but a cut frame resolves to the next kept moment. */
+export function sourceToTimeline(segments: ARollSegment[], sourceFrame: number): number {
+  const exact = sourceToTimelineExact(segments, sourceFrame);
+  if (exact !== null) return exact;
+  const next = segments
+    .filter((segment) => segment.sourceStartFrame > sourceFrame)
+    .sort((a, b) => a.sourceStartFrame - b.sourceStartFrame)[0];
+  return next ? next.startFrame : Math.max(0, totalDuration(segments) - 1);
+}
+
+export function segmentAt(segments: ARollSegment[], timelineFrame: number): ARollSegment | undefined {
+  return segments.find(
+    (segment) => timelineFrame >= segment.startFrame && timelineFrame < segmentEnd(segment),
+  );
+}
+
+export function timelineToSource(segments: ARollSegment[], timelineFrame: number): number {
+  const segment = segmentAt(segments, timelineFrame) ?? segments.at(-1);
+  if (!segment) return timelineFrame;
+  return segment.sourceStartFrame + (timelineFrame - segment.startFrame);
+}

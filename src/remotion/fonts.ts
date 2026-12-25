@@ -1,0 +1,20 @@
+import { loadFont as loadAnton } from "@remotion/google-fonts/Anton";
+import { loadFont as loadArchivo } from "@remotion/google-fonts/Archivo";
+import { loadFont as loadArchivoBlack } from "@remotion/google-fonts/ArchivoBlack";
+import { loadFont as loadGeist } from "@remotion/google-fonts/Geist";
+import { loadFont as loadNewsreader } from "@remotion/google-fonts/Newsreader";
+import { loadFont as loadPlusJakartaSans } from "@remotion/google-fonts/PlusJakartaSans";
+
+/**
+ * Registers every preset font through Remotion, so the player and the MP4 renderer
+ * both wait for the same files. Import this module once per composition.
+ */
+const subsets: ["latin"] = ["latin"];
+
+loadNewsreader("normal", { weights: ["400", "500"], subsets });
+loadNewsreader("italic", { weights: ["500"], subsets });
+loadGeist("normal", { weights: ["400", "500", "600"], subsets });
+loadPlusJakartaSans("normal", { weights: ["500", "700", "800"], subsets });
+loadArchivoBlack("normal", { weights: ["400"], subsets });
+loadArchivo("normal", { weights: ["600", "700"], subsets });
+loadAnton("normal", { weights: ["400"], subsets });
