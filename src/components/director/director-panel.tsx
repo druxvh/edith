@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { requestPlan } from "@/lib/client/api";
 import { directWithRules } from "@/lib/director/rules";
 import { redirectProject } from "@/lib/edl/applyPlan";
-import { trackOf } from "@/lib/edl/edit";
+import { DIRECTOR_LAYER, layerById } from "@/lib/edl/layers";
 import { editProject, updateOrigin, useProjectStore } from "@/store/project-store";
 import { directorRequest, useSettings } from "@/store/settings-store";
 import { select, setUi } from "@/store/ui-store";
@@ -23,7 +23,8 @@ const IDEAS = ["Only charts and numbers", "Make it calmer", "Use a title for eac
 /** Asks for a new set of graphics on the edit that is open. Cuts and hand-placed work stay. */
 export function DirectorPanel() {
   const words = useProjectStore((state) => state.origin?.words) ?? [];
-  const own = useProjectStore((state) => state.project!.overlays.filter((o) => trackOf(o) > 0).length);
+  const own = useProjectStore((state) => state.project!.overlays.filter((o) => o.layer !== DIRECTOR_LAYER).length);
+  const layerName = useProjectStore((state) => layerById(state.project!, DIRECTOR_LAYER)?.name ?? "AI graphics");
   const director = useDirector();
   const [notes, setNotes] = useState("");
   const density = useSettings((s) => s.brief.density);
@@ -43,9 +44,9 @@ export function DirectorPanel() {
     editProject((p) => {
       const { project, notes: pacing } = redirectProject(p, plan, words, { transitions, idPrefix: newId("ai") });
       result = pacing;
-      placed = project.overlays.filter((o) => trackOf(o) === 0).length;
+      placed = project.overlays.filter((o) => o.layer === DIRECTOR_LAYER).length;
       return project;
-    });
+    }, { label: by.director === "model" ? "Directed again with AI" : "Directed again with the built-in rules" });
     updateOrigin({ director: by.director, model: by.model, notes: [...extra, ...result] });
     select(null);
     toast.success(`Placed ${placed} ${placed === 1 ? "graphic" : "graphics"}. Undo brings the old ones back.`);
@@ -67,7 +68,7 @@ export function DirectorPanel() {
   };
 
   return (
-    <div className="thin-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+    <div className="thin-scroll h-full min-h-0 space-y-4 overflow-y-auto p-3">
       <button type="button" onClick={() => setUi({ dialog: "settings" })} className="flex w-full items-center gap-2.5 rounded-md bg-white/5 p-2.5 text-left outline-none hover:bg-white/9 focus-visible:ring-2 focus-visible:ring-ring">
         <Cpu className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="min-w-0 flex-1">
@@ -90,7 +91,7 @@ export function DirectorPanel() {
       </Field>
       <Switch label="Place transitions too" checked={transitions} onChange={setTransitions} />
       <p className="text-xs text-pretty text-muted-foreground">
-        Replaces everything on V2, Charts & Motion{transitions ? ", and the transitions" : ""}. Your cuts, captions and sound stay{own > 0 ? `, and so do ${own} ${own === 1 ? "graphic" : "graphics"} on the higher tracks` : ""}.
+        Replaces everything on the layer “{layerName}”{transitions ? ", and the transitions" : ""}. Your cuts, captions and sound stay{own > 0 ? `, and so do the ${own} ${own === 1 ? "graphic" : "graphics"} on your other layers` : ""}.
       </p>
 
       {error ? <p role="alert" className="flex gap-2 rounded-md bg-destructive/12 p-2.5 text-pretty text-destructive"><TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />{error}</p> : null}

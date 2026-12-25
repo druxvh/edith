@@ -1,7 +1,7 @@
 "use client";
 
 import { Thumbnail } from "@remotion/player";
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { draggable, type LibraryItem } from "@/components/library/drag";
 import { useLoop } from "@/components/library/use-loop";
 import type { CaptionTemplate } from "@/lib/library/animations";
@@ -10,13 +10,14 @@ import type { TransitionTemplate } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
 import { cameraPose } from "@/remotion/fx/camera";
 import { gradeLook } from "@/remotion/fx/grade";
-import { ChannelSplit } from "@/remotion/fx/LibraryTransition";
+import { TransitionScene } from "@/remotion/fx/LibraryTransition";
 import { edgeFor, loopLook, MOTION_DEFAULTS, motionLook } from "@/remotion/fx/motion";
 import { DEFAULT_INTENSITY, defaultColor, defaultDirection, transitionLook } from "@/remotion/fx/transitions";
 import { LibraryPreview, PREVIEW_FPS } from "@/remotion/LibraryPreview";
 import { getPreset } from "@/remotion/presets";
 import { NEUTRAL_GRADE } from "@/lib/edl/edit";
-import type { CameraMove, Look, LoopKind, MotionKind, PresetId } from "@/types/timeline";
+import { stagePose } from "@/remotion/stage";
+import type { CameraMove, CaptionOverride, Grade, Look, LoopKind, MotionKind, PresetId, Stage } from "@/types/timeline";
 
 const STILL_A = "/sample/thumb-a.jpg";
 const STILL_B = "/sample/thumb-b.jpg";
@@ -24,25 +25,26 @@ const WIDTH = 160;
 const HEIGHT = 90;
 
 /** The frame around every library item: click to use it, or drag it to the timeline. */
-export function Tile({ name, item, active, onUse, children, wide }: { name: string; item?: LibraryItem; active?: boolean; onUse: () => void; children: (playing: boolean) => ReactNode; wide?: boolean }) {
+export function Tile({ name, item, active, onUse, children, wide, hint }: { name: string; item?: LibraryItem; active?: boolean; onUse: () => void; children: (playing: boolean) => ReactNode; wide?: boolean; hint?: string }) {
   const [playing, setPlaying] = useState(false);
   return (
     <button
       type="button"
       aria-pressed={active}
+      title={hint ?? (item ? `${name}. Click to use it, or drag it where you want it` : name)}
       onClick={onUse}
       onPointerEnter={(event) => event.pointerType === "mouse" && setPlaying(true)}
       onPointerLeave={() => setPlaying(false)}
       onFocus={(event) => event.target.matches(":focus-visible") && setPlaying(true)}
       onBlur={() => setPlaying(false)}
       {...(item && draggable(item))}
-      className="group/tile min-w-0 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group/tile min-w-0 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span
         className={cn(
-          "relative block w-full overflow-hidden rounded-md bg-black ring-1 ring-white/10 group-hover/tile:ring-white/45",
+          "relative block w-full overflow-hidden rounded-lg bg-black ring-1 ring-white/10 group-hover/tile:ring-white/55",
           wide ? "aspect-[16/7]" : "aspect-video",
-          active && "ring-2 ring-value group-hover/tile:ring-value",
+          active && "ring-2 ring-white group-hover/tile:ring-white",
         )}
       >
         {children(playing)}
@@ -59,12 +61,11 @@ const Still = ({ src, style }: { src: string; style?: CSSProperties }) => (
 );
 
 export function TransitionThumb({ template, presetId, playing }: { template: TransitionTemplate; presetId: PresetId; playing: boolean }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   // Transitions that hide the cut are blank half way, so those rest a little earlier.
-  const covers = ["dip", "flash", "shutter", "color_panels"].includes(template.kind);
-  const loop = useLoop(playing, 1.5, covers ? 0.27 : 0.45);
+  const covers = ["dip", "flash", "shutter", "color_panels", "tv_off", "lens", "crash_zoom", "stretch", "spotlight"].includes(template.kind);
+  const loop = useLoop(playing, 1.6, covers ? 0.3 : 0.46);
   // Holds each still for a moment on either side, so the change itself is easy to read.
-  const p = playing ? Math.min(1, Math.max(0, (loop - 0.18) / 0.6)) : loop;
+  const p = playing ? Math.min(1, Math.max(0, (loop - 0.18) / 0.62)) : loop;
   const { palette } = getPreset(presetId);
   const { kind } = template;
   const look = transitionLook(kind, p, {
@@ -76,24 +77,17 @@ export function TransitionThumb({ template, presetId, playing }: { template: Tra
     width: WIDTH,
     height: HEIGHT,
   });
-  const split = look.split && Math.abs(look.split) > 0.2 ? look.split : 0;
-  const scene = (src: string, style: CSSProperties) => (
-    <span className="absolute inset-0" style={{ ...style, filter: [style.filter, split ? `url(#${id})` : ""].filter(Boolean).join(" ") || undefined }}>
-      <Still src={src} />
-    </span>
-  );
   return (
     <span className="absolute inset-0 isolate overflow-hidden">
-      {split ? <ChannelSplit id={id} offset={split} /> : null}
-      {scene(STILL_A, look.outgoing)}
-      {scene(STILL_B, look.incoming)}
-      {look.overlays.map((overlay, i) => <span key={i} style={{ ...overlay, zIndex: 2 }} />)}
+      <TransitionScene look={look} entering={false} aspect={WIDTH / HEIGHT}><Still src={STILL_A} /></TransitionScene>
+      <TransitionScene look={look} entering aspect={WIDTH / HEIGHT}><Still src={STILL_B} /></TransitionScene>
     </span>
   );
 }
 
 /** Crops to where each family of graphics sits, because a whole frame would be unreadable this small. */
-function cropFor({ block, category }: GraphicTemplate): CSSProperties {
+function cropFor({ block, category }: Pick<GraphicTemplate, "block"> & { category: string }): CSSProperties {
+  if (block.type === "motion") return {};
   const side = "placement" in block && block.placement === "left" ? "2%" : "98%";
   if (category === "Lower thirds") return { transform: "scale(2)", transformOrigin: `${block.placement === "center" ? "50%" : "3%"} 84%` };
   if (category === "Data" || category === "Lists" || block.type === "message") return { transform: "scale(2)", transformOrigin: `${side} 38%` };
@@ -107,10 +101,10 @@ function cropFor({ block, category }: GraphicTemplate): CSSProperties {
   return {};
 }
 
-export function GraphicThumb({ template, presetId, playing }: { template: GraphicTemplate; presetId: PresetId; playing: boolean }) {
+export function GraphicThumb({ template, presetId, playing }: { template: Omit<GraphicTemplate, "category"> & { category: string }; presetId: PresetId; playing: boolean }) {
   const length = Math.round(template.seconds * PREVIEW_FPS);
-  const progress = useLoop(playing, template.seconds, 0.62);
-  const inputProps = useMemo(() => ({ presetId, block: template.block, length }), [presetId, template, length]);
+  const progress = useLoop(playing, template.seconds, template.block.type === "motion" && template.block.props.kind === "burst" ? 0.2 : 0.62);
+  const inputProps = useMemo(() => ({ presetId, block: template.block, length, still: STILL_A }), [presetId, template, length]);
   return (
     <span className="absolute inset-0" style={cropFor(template)}>
       <Thumbnail
@@ -133,7 +127,7 @@ export function CaptionThumb({ template, presetId, playing }: { template: Captio
   const length = 54;
   const progress = useLoop(playing, 1.8, 0.5);
   const inputProps = useMemo(
-    () => ({ presetId, length, captionStyle: { ...template.style, position: 0.5 }, captions: [{ id: "c", startFrame: 0, durationInFrames: length, words: CAPTION_WORDS }] }),
+    () => ({ presetId, length, captionStyle: { ...template.style, position: 0.5 }, captions: [{ id: "c", startFrame: 0, durationInFrames: length, words: CAPTION_WORDS.map((w, i) => ({ ...w, strong: template.style?.emphasis && i === 1 ? true : undefined })) }] }),
     [presetId, template],
   );
   return (
@@ -186,4 +180,28 @@ export function MoveThumb({ kind, playing }: { kind: CameraMove; playing: boolea
   const loop = useLoop(playing, 2, 0.5);
   const pose = cameraPose(kind, 0.7, loop * length, length, 30);
   return <Still src={STILL_A} style={{ transform: `translate(${pose.x * 100}%, ${pose.y * 100}%) scale(${pose.scale}) rotate(${pose.rotation}deg)` }} />;
+}
+
+/** The speaker in each layout, on the look's own ground. */
+export function StageThumb({ stage, presetId }: { stage: Stage; presetId: PresetId }) {
+  const pose = stagePose(stage, 1920, 1080);
+  const { palette } = getPreset(presetId);
+  return (
+    <span className="absolute inset-0" style={{ background: `radial-gradient(ellipse at 50% 20%, color-mix(in srgb, ${palette.accent} 26%, ${palette.background}), ${palette.background} 75%)` }}>
+      <span className="absolute overflow-hidden" style={{ left: `${pose.x * 100}%`, top: `${pose.y * 100}%`, width: `${pose.w * 100}%`, height: `${pose.h * 100}%`, borderRadius: pose.radius > 1000 ? "50%" : pose.radius / 9 }}>
+        <Still src={STILL_A} style={{ transform: `scale(${pose.zoom})`, filter: pose.blur ? "blur(2.5px)" : undefined }} />
+        {pose.dim ? <span className="absolute inset-0 bg-black" style={{ opacity: pose.dim }} /> : null}
+      </span>
+    </span>
+  );
+}
+
+const RECIPE_WORDS = "This changes everything".split(" ").map((text, i) => ({ text, from: i * 14, to: i * 14 + 13 }));
+
+/** A recipe's own captions and colour over the sample frame. */
+export function RecipeThumb({ presetId, style, grade, playing }: { presetId: PresetId; style?: CaptionOverride; grade?: Grade; playing: boolean }) {
+  const length = 54;
+  const progress = useLoop(playing, 1.9, 0.6);
+  const inputProps = useMemo(() => ({ presetId, length, still: STILL_B, grade, captionStyle: { ...style, position: 0.72, scale: (style?.scale ?? 1) * 1.6 }, captions: [{ id: "r", startFrame: 0, durationInFrames: length, words: RECIPE_WORDS }] }), [presetId, style, grade]);
+  return <Thumbnail component={LibraryPreview} inputProps={inputProps} compositionWidth={1920} compositionHeight={1080} durationInFrames={length} fps={PREVIEW_FPS} frameToDisplay={Math.floor(progress * (length - 1))} style={{ width: "100%", height: "100%" }} />;
 }

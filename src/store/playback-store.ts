@@ -13,12 +13,23 @@ interface PlaybackState {
 export const usePlaybackStore = create<PlaybackState>()(() => ({ currentFrame: 0, playing: false }));
 
 let player: PlayerRef | null = null;
+/** A stretch being shown on its own, and where the playhead comes to rest afterwards. */
+let range: { to: number; rest: number } | null = null;
 
 /** Mirrors the Remotion player into the store. Returns a cleanup function. */
 export function attachPlayer(ref: PlayerRef): () => void {
   player = ref;
   const { setState } = usePlaybackStore;
-  const onFrame = (event: { detail: { frame: number } }) => setState({ currentFrame: event.detail.frame });
+  const onFrame = (event: { detail: { frame: number } }) => {
+    const { frame } = event.detail;
+    setState({ currentFrame: frame });
+    if (!range || frame < range.to) return;
+    const { rest } = range;
+    range = null;
+    ref.pause();
+    setState({ currentFrame: rest });
+    ref.seekTo(rest);
+  };
   const onPlay = () => setState({ playing: true });
   const onPause = () => setState({ playing: false });
   ref.addEventListener("frameupdate", onFrame);
@@ -41,6 +52,7 @@ export function attachPlayer(ref: PlayerRef): () => void {
 }
 
 export function seekTo(frame: number): void {
+  range = null;
   const target = Math.max(0, Math.round(frame));
   usePlaybackStore.setState({ currentFrame: target });
   player?.seekTo(target);
@@ -49,9 +61,22 @@ export function seekTo(frame: number): void {
 export const stepBy = (frames: number) => seekTo(usePlaybackStore.getState().currentFrame + frames);
 
 /** Pass the click or key event: browsers only allow sound that starts from a user gesture. */
-export const togglePlayback = (event?: React.SyntheticEvent | Event) =>
+export const togglePlayback = (event?: React.SyntheticEvent | Event) => {
+  range = null;
   player?.toggle(event as Parameters<PlayerRef["toggle"]>[0]);
+};
 
-export const pausePlayback = () => player?.pause();
+export const pausePlayback = () => {
+  range = null;
+  player?.pause();
+};
+
+/** Plays a stretch once, with sound, then rests on a frame that shows the result. Anything the person does in between wins. */
+export function playRange(from: number, to: number, rest: number): void {
+  if (!player) return;
+  seekTo(from);
+  range = { to: Math.round(to), rest: Math.round(rest) };
+  player.play();
+}
 
 export const currentFrame = () => usePlaybackStore.getState().currentFrame;

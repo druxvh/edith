@@ -1,5 +1,5 @@
 import type { DragEvent } from "react";
-import type { CameraMove, Look, LoopKind, MotionKind } from "@/types/timeline";
+import type { CameraMove, Look, LoopKind, MotionKind, Stage } from "@/types/timeline";
 
 /** What is being dragged out of the library. Browsers hide drag data until the drop, so it is kept here. */
 export type LibraryItem =
@@ -8,6 +8,7 @@ export type LibraryItem =
   | { kind: "sound"; id: string }
   | { kind: "look"; look: Look }
   | { kind: "move"; move: CameraMove }
+  | { kind: "stage"; stage: Stage }
   | { kind: "motion"; edge: "in" | "out"; motion: MotionKind }
   | { kind: "loop"; loop: LoopKind };
 

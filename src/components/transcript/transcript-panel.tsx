@@ -1,11 +1,14 @@
 "use client";
 
-import { Eraser, Scissors, Search, Undo2 } from "lucide-react";
+import { Eraser, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Empty } from "@/components/bench/panel";
 import { Button } from "@/components/ui/button";
 import { usePlayhead } from "@/hooks/use-playhead";
-import { cutSource, restoreSource } from "@/lib/edl/edit";
+import { IconButton } from "@/components/bench/icon-button";
+import { newId } from "@/components/studio/actions";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { addSpeaker, cutSource, removeSpeaker, restoreSource, setSpeaker, updateSpeaker } from "@/lib/edl/edit";
 import { sourceToTimelineExact, timelineToSource } from "@/lib/edl/segments";
 import { formatClock, secondsToFrames } from "@/lib/edl/time";
 import { cn } from "@/lib/utils";
@@ -136,17 +139,33 @@ export function TranscriptPanel() {
     spans.current[index]?.scrollIntoView({ block: "center" });
   }, [found, words]);
 
+  /** Words said twice in a row, the way people restart a sentence. */
+  const repeats = useMemo(() => words.flatMap((word, i) => {
+    const bare = (w: TranscriptWord | undefined) => w?.word.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "") ?? "";
+    const next = words.findIndex((w, k) => k > i && !w.isFiller);
+    return bare(word).length > 0 && !word.isFiller && next !== -1 && bare(word) === bare(words[next]) && words[next].start - word.end < 0.8 && at[i] !== null ? [i] : [];
+  }), [words, at]);
+  const cutRepeats = () => editProject((p) => repeats.reduce((q, i) => cutSource(q, secondsToFrames(words[i].start, fps), secondsToFrames(words[i + 1]?.start ?? words[i].end, fps)), p), { label: `Cut ${repeats.length} repeated ${repeats.length === 1 ? "word" : "words"}` });
+
+  const assign = (speaker: string | undefined) => {
+    const frames = at.slice(low, high + 1).filter((frame): frame is number => frame !== null);
+    if (frames.length === 0) return;
+    editProject((p) => setSpeaker(p, Math.min(...frames), Math.max(...frames) + 1, speaker));
+  };
+
   if (words.length === 0) return <Empty title="No transcript for this edit">Edits made from now on keep their transcript, so you can cut the video by cutting words.</Empty>;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1.5 p-2">
-        <div className="relative min-w-0 flex-1">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 p-2">
+        <div className="relative min-w-28 flex-1">
           <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a word" aria-label="Find a word" className="h-7 w-full rounded-md border border-input bg-field pl-7 outline-none placeholder:text-[#747474] focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a word" aria-label="Find a word" className="h-7 w-full rounded-md border border-input bg-field pl-7 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring" />
         </div>
         <Button variant="ghost" size="sm" disabled={fillers.length === 0} onClick={cutFillers}><Eraser aria-hidden="true" />{fillers.length > 0 ? `Cut ${fillers.length} fillers` : "No fillers left"}</Button>
+        {repeats.length > 0 ? <Button variant="ghost" size="sm" title="Words said twice in a row" onClick={cutRepeats}><Eraser aria-hidden="true" />Cut {repeats.length} repeats</Button> : null}
       </div>
+      <Speakers />
       {mock ? <p className="px-3 pb-2 text-xs text-[#ffb84d]">Demo words. They do not match your clip.</p> : null}
       <div
         ref={body}
@@ -175,9 +194,9 @@ export function TranscriptPanel() {
                   data-word={i}
                   className={cn(
                     "rounded-[3px] px-[0.13em] py-0.5 data-now:bg-value/30 data-now:text-white",
-                    at[i] === null && "text-[#777] line-through decoration-[#777]",
+                    at[i] === null && "text-[#70707a] line-through decoration-[#70707a]",
                     word.isFiller && at[i] !== null && "text-[#ffb84d]",
-                    i >= low && i <= high && "bg-blue text-white decoration-white/70",
+                    i >= low && i <= high && "bg-value/45 text-white decoration-white/70",
                     found && word.word.toLowerCase().includes(found) && "ring-1 ring-[#ffb84d]",
                   )}
                 >
@@ -190,9 +209,48 @@ export function TranscriptPanel() {
       </div>
       <div className="flex shrink-0 items-center gap-1.5 border-t p-2">
         <p className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">{chosen.length > 0 ? `${chosen.length} ${chosen.length === 1 ? "word" : "words"}, ${(chosen.at(-1)!.end - chosen[0].start).toFixed(1)} s` : "Drag across words to select them"}</p>
+        <WhoSpeaks disabled={chosen.length === 0} onPick={assign} />
         <Button variant="secondary" size="sm" disabled={!anyCut} onClick={restore}><Undo2 aria-hidden="true" />Bring back</Button>
         <Button variant="secondary" size="sm" disabled={!anyKept} onClick={cut}><Scissors aria-hidden="true" />Cut</Button>
       </div>
     </div>
+  );
+}
+
+/** Names and colours for the people talking. Captions can then take each person's colour. */
+function Speakers() {
+  const speakers = useProjectStore((state) => state.project!.speakers);
+  if (!speakers || speakers.length === 0) return null;
+  return (
+    <div className="flex shrink-0 flex-wrap gap-1.5 px-2 pb-2">
+      {speakers.map((speaker) => (
+        <span key={speaker.id} className="group/speaker flex h-7 items-center gap-1.5 rounded-full bg-white/7 pr-1 pl-1.5">
+          <span className="relative size-4 overflow-hidden rounded-full" style={{ background: speaker.color }}>
+            <input type="color" value={speaker.color} aria-label={`Colour for ${speaker.name}`} onChange={(event) => { const { value } = event.target; editProject((p) => updateSpeaker(p, speaker.id, { color: value }), { mergeKey: `${speaker.id}:color` }); }} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+          </span>
+          <input value={speaker.name} aria-label="Speaker name" maxLength={40} onChange={(event) => { const { value } = event.target; editProject((p) => updateSpeaker(p, speaker.id, { name: value }), { mergeKey: `${speaker.id}:name` }); }} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} className="min-w-12 bg-transparent text-xs text-white outline-none [field-sizing:content]" />
+          <IconButton label={`Remove ${speaker.name}`} size="icon-xs" onClick={() => editProject((p) => removeSpeaker(p, speaker.id))}><X /></IconButton>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function WhoSpeaks({ disabled, onPick }: { disabled: boolean; onPick: (speaker: string | undefined) => void }) {
+  const speakers = useProjectStore((state) => state.project!.speakers) ?? [];
+  const add = () => {
+    const id = newId("speaker");
+    editProject((p) => addSpeaker(p, id), { mergeKey: `speaker:${id}` });
+    onPick(id);
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="secondary" size="sm" disabled={disabled} title="Say who is talking in the selected words"><UserRound aria-hidden="true" />Speaker</Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {speakers.map((speaker) => <DropdownMenuItem key={speaker.id} onSelect={() => onPick(speaker.id)}><span className="size-3 rounded-full" style={{ background: speaker.color }} />{speaker.name}</DropdownMenuItem>)}
+        <DropdownMenuItem onSelect={add}><Plus />New speaker</DropdownMenuItem>
+        {speakers.length > 0 ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onPick(undefined)}>Nobody in particular</DropdownMenuItem></> : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

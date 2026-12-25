@@ -1,0 +1,91 @@
+"use client";
+
+import { RotateCcw } from "lucide-react";
+import { useId, useState } from "react";
+import { Row, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
+import { IconButton } from "@/components/bench/icon-button";
+import { FilePicker, TextList, ValueList } from "@/components/properties/content-form";
+import { setParam } from "@/lib/edl/edit";
+import { cn } from "@/lib/utils";
+import { graphicDef } from "@/remotion/graphics";
+import { resolveParam, type Field } from "@/remotion/graphics/define";
+import { ICONS } from "@/remotion/graphics/icons";
+import { TONES, tone, type Tone } from "@/remotion/graphics/kit";
+import { getPreset } from "@/remotion/presets";
+import { editProject, useProjectStore } from "@/store/project-store";
+import type { OverlayOf, Param } from "@/types/timeline";
+
+/** The form for any motion graphic, built from the controls it says it has. */
+export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
+  const def = graphicDef(overlay.props.kind);
+  if (!def) return <p className="text-xs text-pretty text-muted-foreground">This graphic comes from a newer version of Edith, so its settings cannot be shown here.</p>;
+  const set = (key: string) => (value: Param) => editProject((p) => setParam(p, overlay.id, key, value), { mergeKey: `${overlay.id}:${key}` });
+  return Object.entries(def.fields).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
+}
+
+function Control({ spec, value, onChange }: { spec: Field; value: Param; onChange: (value: Param) => void }) {
+  switch (spec.type) {
+    case "text":
+      return <TextField label={spec.label} multiline={spec.long || String(value).length > 34} maxLength={spec.max ?? 200} value={String(value)} onChange={onChange} />;
+    case "number": {
+      const step = spec.step ?? 1;
+      return <SliderRow label={spec.label} value={Number(value)} min={spec.min} max={spec.max} step={step} neutral={spec.value} scale={1} precision={step < 0.1 ? 2 : step < 1 ? 1 : 0} suffix={spec.unit ? ` ${spec.unit}` : ""} onChange={onChange} />;
+    }
+    case "toggle":
+      return <Switch label={spec.label} checked={Boolean(value)} onChange={onChange} />;
+    case "choice":
+      return spec.options.length <= 4 && spec.options.every(([, name]) => name.length < 10) ? (
+        <Row label={spec.label}><Segmented label={spec.label} className="flex-1" value={String(value)} onChange={onChange} options={spec.options.map(([option, name]) => ({ value: option, label: name }))} /></Row>
+      ) : (
+        <SelectRow label={spec.label} value={String(value)} onChange={onChange} options={spec.options.map(([option, name]) => ({ value: option, label: name }))} />
+      );
+    case "color":
+      return <ToneRow label={spec.label} value={String(value)} initial={spec.value} onChange={onChange} />;
+    case "list":
+      return <TextList legend={spec.label} rows={value as string[]} max={spec.max} onChange={(_, rows) => onChange(rows)} />;
+    case "table":
+      return <ValueList legend={spec.label} rows={value as { label: string; value: number }[]} min={1} max={spec.max} onChange={(_, rows) => onChange(rows)} />;
+    case "image":
+      return <FilePicker accept="image/png,image/jpeg,image/webp" label={spec.label} hasFile={Boolean(value)} onPicked={(src) => onChange(src)} onRemove={() => onChange("")} />;
+    case "icon":
+      return <IconRow label={spec.label} value={String(value)} onChange={onChange} />;
+  }
+}
+
+/** The look's own colours as swatches, which keep following the look, and any other colour besides. */
+function ToneRow({ label, value, initial, onChange }: { label: string; value: string; initial: string; onChange: (value: string) => void }) {
+  const id = useId();
+  const palette = useProjectStore((state) => getPreset(state.project!.activePresetId).palette);
+  const own = value.startsWith("#");
+  return (
+    <Row label={label} htmlFor={id}>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {(Object.keys(TONES) as Tone[]).filter((t) => t !== "surface").map((t) => (
+          <button key={t} type="button" aria-label={`${label}: ${TONES[t]}`} title={t === "accent" || t === "text" || t === "background" ? `${TONES[t]}, from the look` : TONES[t]} aria-pressed={value === t} onClick={() => onChange(t)} className={cn("size-5 shrink-0 rounded-full ring-1 ring-white/25 outline-none focus-visible:ring-2 focus-visible:ring-ring", value === t && "ring-2 ring-white ring-offset-2 ring-offset-panel")} style={{ background: tone(palette, t) }} />
+        ))}
+        <span className={cn("relative size-5 shrink-0 overflow-hidden rounded-full ring-1 ring-white/25", own && "ring-2 ring-white ring-offset-2 ring-offset-panel")} title="Any colour" style={{ background: own ? value : "conic-gradient(#ff5f57, #febc2e, #28c840, #3da9fc, #b26bff, #ff5f57)" }}>
+          <input id={id} type="color" value={own ? value : "#ffffff"} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+        </span>
+        <span className="flex-1" />
+        {value !== initial ? <IconButton label={`Reset ${label.toLowerCase()}`} size="icon-xs" onClick={() => onChange(initial)}><RotateCcw /></IconButton> : null}
+      </div>
+    </Row>
+  );
+}
+
+function IconRow({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const Current = ICONS[value as keyof typeof ICONS] ?? ICONS.star;
+  return (
+    <div>
+      <Row label={label}><button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-7 items-center gap-2 rounded-md bg-secondary px-2 outline-none hover:bg-[#303036] focus-visible:ring-2 focus-visible:ring-ring"><Current className="size-4" aria-hidden="true" />{open ? "Close" : "Change"}</button></Row>
+      {open ? (
+        <div role="group" aria-label="Icons" className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(1.9rem,1fr))] gap-0.5">
+          {Object.entries(ICONS).map(([name, Icon]) => (
+            <button key={name} type="button" aria-label={name.replace(/([A-Z])/g, " $1").toLowerCase()} aria-pressed={name === value} onClick={() => onChange(name)} className={cn("flex aspect-square items-center justify-center rounded-md outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-ring", name === value && "bg-white text-black hover:bg-white")}><Icon className="size-4" aria-hidden="true" /></button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

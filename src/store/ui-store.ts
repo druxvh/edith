@@ -26,8 +26,6 @@ interface UiState {
   snapping: boolean;
   /** Dragging the picture moves the clip inside its frame. Off, so a stray drag changes nothing. */
   reframing: boolean;
-  /** Shows the look on its own while someone holds the compare button. */
-  comparing: boolean;
   section: LibrarySection;
   clipboard: Clipboard | null;
   /** Horizontal timeline scale. Null means "fit the whole video". */
@@ -50,7 +48,6 @@ const initial: UiState = {
   tool: "select",
   snapping: true,
   reframing: false,
-  comparing: false,
   section: "graphics",
   clipboard: null,
   pxPerSecond: null,

@@ -1,21 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { ArrowDownToLine, ArrowUpToLine, CopyPlus, Lock, Palette, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { IconButton } from "@/components/bench/icon-button";
+import { boxOf, dragOnCanvas, type Guides } from "@/components/monitor/canvas-drag";
+import { bringForward, deleteSelection, duplicateSelection, openLibrary, openPanel } from "@/components/studio/actions";
 import { usePlayhead } from "@/hooks/use-playhead";
-import { IDENTITY, isLocked, setTransform, trackOf, transformAt } from "@/lib/edl/edit";
-import { clamp } from "@/lib/edl/time";
-import { currentFrame } from "@/store/playback-store";
+import { isBlockLocked, updateOverlay } from "@/lib/edl/edit";
+import { mainText } from "@/lib/library/main-text";
+import { currentFrame, usePlaybackStore } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
-import type { Lane, OverlayBlock } from "@/types/timeline";
-
-interface Box {
-  /** Centre and size on screen, relative to the canvas. */
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  rotation: number;
-}
+import type { OverlayBlock } from "@/types/timeline";
 
 const CORNERS = [
   { id: "nw", x: 0, y: 0, cursor: "nwse-resize" },
@@ -23,134 +18,157 @@ const CORNERS = [
   { id: "se", x: 1, y: 1, cursor: "nwse-resize" },
   { id: "sw", x: 0, y: 1, cursor: "nesw-resize" },
 ] as const;
-const SNAP = 7;
 
-/**
- * Handles around the selected graphic. Drag to move, corners to scale, the knob to rotate.
- * The box is measured from the drawn graphic, so it fits whatever the look makes of it.
- */
-export function TransformBox({ overlay, canvas, scale }: { overlay: OverlayBlock; canvas: RefObject<HTMLDivElement | null>; scale: number }) {
-  const width = useProjectStore((state) => state.project!.width);
-  const height = useProjectStore((state) => state.project!.height);
-  const locked = useProjectStore((state) => isLocked(state.project!, `overlay-${trackOf(overlay)}` as Lane));
-  const box = useRef<HTMLDivElement>(null);
-  const [guides, setGuides] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
-  const unit = (Math.min(width, height) / 1080) * scale;
-  const { id, startFrame } = overlay;
-  const localFrame = () => clamp(currentFrame() - startFrame, 0, overlay.durationInFrames - 1);
-
-  const measure = (): Box | null => {
-    const root = canvas.current;
-    const element = root?.querySelector<HTMLElement>(`[data-overlay-id="${CSS.escape(id)}"] [data-hit]`);
-    if (!root || !element) return null;
-    const outer = root.getBoundingClientRect();
-    const rect = element.getBoundingClientRect();
-    if (rect.width === 0 || element.offsetWidth === 0) return null;
-    const { rotation, scale: size } = transformAt(overlay, currentFrame() - startFrame);
-    // The centre survives rotation; the bounding rectangle's size does not, so that comes from layout.
-    return { x: rect.left - outer.left + rect.width / 2, y: rect.top - outer.top + rect.height / 2, width: element.offsetWidth * size * scale, height: element.offsetHeight * size * scale, rotation };
+/** Keeps an element over a drawn graphic, frame by frame, without React in between. */
+function useBox(root: RefObject<HTMLElement | null>, id: string, scale: number, place: (box: NonNullable<ReturnType<typeof boxOf>> | null) => void) {
+  const update = () => {
+    const overlay = useProjectStore.getState().project?.overlays.find((o) => o.id === id);
+    const local = currentFrame() - (overlay?.startFrame ?? 0);
+    place(overlay && local >= 0 && local < overlay.durationInFrames ? boxOf(root.current, id, scale) : null);
   };
-
-  const place = () => {
-    const element = box.current;
-    if (!element) return;
-    const next = measure();
-    const local = currentFrame() - startFrame;
-    const shown = next !== null && local >= 0 && local < overlay.durationInFrames;
-    element.style.visibility = shown ? "visible" : "hidden";
-    if (!shown) return;
-    element.style.width = `${next.width}px`;
-    element.style.height = `${next.height}px`;
-    element.style.transform = `translate(${next.x - next.width / 2}px, ${next.y - next.height / 2}px) rotate(${next.rotation}deg)`;
-  };
-
   // The player paints after React does, so the box waits for the next frame to measure.
-  const later = () => requestAnimationFrame(() => requestAnimationFrame(place));
-  usePlayhead(later);
+  const later = () => requestAnimationFrame(() => requestAnimationFrame(update));
+  usePlayhead(later, [id, scale]);
   // Every render means the graphic or the preview size changed. Fonts and springs can shift it once more.
   useEffect(() => {
     later();
-    const settle = setTimeout(place, 250);
+    const settle = setTimeout(update, 260);
     return () => clearTimeout(settle);
   });
+}
 
-  const begin = (event: PointerEvent<HTMLElement>, gesture: "move" | "scale" | "rotate") => {
-    if (event.button !== 0 || locked) return;
+/** A thin outline over what the pointer is on, wherever it is pointed at. */
+export function HoverBox({ id, name, canvas, scale }: { id: string; name: string; canvas: RefObject<HTMLDivElement | null>; scale: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useBox(canvas, id, scale, (next) => {
+    const element = box.current;
+    if (!element) return;
+    element.style.visibility = next ? "visible" : "hidden";
+    if (!next) return;
+    element.style.width = `${next.width}px`;
+    element.style.height = `${next.height}px`;
+    element.style.transform = `translate(${next.x - next.width / 2}px, ${next.y - next.height / 2}px) rotate(${next.rotation}deg)`;
+  });
+  return (
+    <div ref={box} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 rounded-[2px] outline-[1.5px] outline-value/90 outline-dashed" style={{ visibility: "hidden" }}>
+      <span className="absolute -top-5 left-0 max-w-52 truncate rounded-[4px] bg-value px-1.5 py-0.5 text-[10.5px] leading-tight font-medium whitespace-nowrap text-black">{name}</span>
+    </div>
+  );
+}
+
+/**
+ * Handles around the selected graphic. Drag to move, corners to scale, the knob to rotate.
+ * What people reach for most sits in a bar beside it.
+ */
+export function TransformBox({ overlay, canvas, scale, onGuides, editing, onEditing }: { overlay: OverlayBlock; canvas: RefObject<HTMLDivElement | null>; scale: number; onGuides: (guides: Guides) => void; editing: boolean; onEditing: (editing: boolean) => void }) {
+  const locked = useProjectStore((state) => isBlockLocked(state.project!, { track: "overlay", id: overlay.id }));
+  const playing = usePlaybackStore((state) => state.playing);
+  const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const { id } = overlay;
+
+  useBox(canvas, id, scale, (next) => {
+    const element = box.current;
+    if (!element) return;
+    element.style.visibility = next ? "visible" : "hidden";
+    if (bar.current) bar.current.style.visibility = next ? "visible" : "hidden";
+    if (!next) return;
+    element.style.width = `${next.width}px`;
+    element.style.height = `${next.height}px`;
+    element.style.transform = `translate(${next.x - next.width / 2}px, ${next.y - next.height / 2}px) rotate(${next.rotation}deg)`;
+    const root = canvas.current;
+    if (!bar.current || !root) return;
+    // Above the graphic when there is room, below it otherwise, and always inside the picture.
+    const [w, h] = [bar.current.offsetWidth, bar.current.offsetHeight];
+    const reach = (Math.abs(Math.cos((next.rotation * Math.PI) / 180)) * next.height + Math.abs(Math.sin((next.rotation * Math.PI) / 180)) * next.width) / 2;
+    const above = next.y - reach - h - 26;
+    const below = next.y + reach + 12;
+    const top = above >= 4 ? above : below + h <= root.clientHeight - 4 ? below : Math.max(4, root.clientHeight - h - 6);
+    bar.current.style.transform = `translate(${Math.min(root.clientWidth - w - 4, Math.max(4, next.x - w / 2))}px, ${top}px)`;
+  });
+
+  const begin = (gesture: "move" | "scale" | "rotate") => (event: React.PointerEvent<HTMLElement>) => {
     event.stopPropagation();
-    const target = event.currentTarget;
-    const from = measure();
-    const root = canvas.current?.getBoundingClientRect();
-    if (!from || !root) return;
-    const start = transformAt(overlay, localFrame());
-    const at = { x: event.clientX, y: event.clientY };
-    const centre = { x: root.left + from.x, y: root.top + from.y };
-    const reach = Math.hypot(at.x - centre.x, at.y - centre.y) || 1;
-    const angle = Math.atan2(at.y - centre.y, at.x - centre.x);
-    const frame = localFrame();
-    target.setPointerCapture(event.pointerId);
-
-    const move = (e: globalThis.PointerEvent) => {
-      const dx = e.clientX - at.x;
-      const dy = e.clientY - at.y;
-      if (gesture === "scale") {
-        const ratio = Math.hypot(e.clientX - centre.x, e.clientY - centre.y) / reach;
-        commit({ scale: clamp(Number((start.scale * ratio).toFixed(3)), 0.05, 8) });
-        return;
-      }
-      if (gesture === "rotate") {
-        let turned = start.rotation + ((Math.atan2(e.clientY - centre.y, e.clientX - centre.x) - angle) * 180) / Math.PI;
-        turned = ((turned + 540) % 360) - 180;
-        const nearest = Math.round(turned / 45) * 45;
-        commit({ rotation: Number((e.shiftKey ? Math.round(turned / 15) * 15 : Math.abs(turned - nearest) < 3 ? nearest : turned).toFixed(1)) });
-        return;
-      }
-      // Snap the middle of the graphic to the middle of the frame.
-      const offX = from.x + dx - root.width / 2;
-      const offY = from.y + dy - root.height / 2;
-      const snapX = !e.altKey && Math.abs(offX) < SNAP;
-      const snapY = !e.altKey && Math.abs(offY) < SNAP;
-      setGuides((g) => (g.x === snapX && g.y === snapY ? g : { x: snapX, y: snapY }));
-      const alongX = e.shiftKey && Math.abs(dx) < Math.abs(dy) ? 0 : dx - (snapX ? offX : 0);
-      const alongY = e.shiftKey && Math.abs(dy) <= Math.abs(dx) ? 0 : dy - (snapY ? offY : 0);
-      commit({ x: Math.round(start.x + alongX / unit), y: Math.round(start.y + alongY / unit) });
-    };
-    const commit = (patch: Parameters<typeof setTransform>[2]) => editProject((p) => setTransform(p, id, patch, frame), { mergeKey: `${id}:canvas-${gesture}` });
-    const stop = () => {
-      setGuides({ x: false, y: false });
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", stop);
-      target.removeEventListener("pointercancel", stop);
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", stop);
-    target.addEventListener("pointercancel", stop);
+    if (canvas.current) dragOnCanvas(event, { id, gesture, root: canvas.current, scale, onGuides });
   };
 
   return (
     <>
-      {guides.x ? <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#ff4fd8]" /> : null}
-      {guides.y ? <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#ff4fd8]" /> : null}
       <div
         ref={box}
         data-testid="transform-box"
-        className="absolute top-0 left-0 cursor-move touch-none border border-value"
+        className={`absolute top-0 left-0 touch-none outline-[1.5px] outline-white ${locked ? "outline-dashed" : "cursor-move"}`}
         style={{ visibility: "hidden" }}
-        onPointerDown={(event) => begin(event, "move")}
+        onPointerDown={begin("move")}
         onClick={(event) => event.stopPropagation()}
-        onDoubleClick={() => editProject((p) => setTransform(p, id, IDENTITY, localFrame()))}
+        onDoubleClick={() => (mainText(overlay) ? onEditing(true) : openPanel("properties"))}
       >
-        {CORNERS.map((corner) => (
-          <span
-            key={corner.id}
-            data-corner={corner.id}
-            onPointerDown={(event) => begin(event, "scale")}
-            className="absolute size-2.5 -translate-1/2 touch-none rounded-full border border-value bg-white after:absolute after:-inset-2"
-            style={{ left: `${corner.x * 100}%`, top: `${corner.y * 100}%`, cursor: corner.cursor }}
-          />
-        ))}
-        <span className="pointer-events-none absolute -top-5 left-1/2 h-5 w-px bg-value" />
-        <span data-corner="rotate" onPointerDown={(event) => begin(event, "rotate")} className="absolute -top-5 left-1/2 size-2.5 -translate-1/2 cursor-grab touch-none rounded-full border border-value bg-value after:absolute after:-inset-2" />
+        {locked ? (
+          <span className="absolute -top-6 left-0 flex items-center gap-1 rounded-[4px] bg-black/80 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-white"><Lock className="size-3" aria-hidden="true" />Locked layer</span>
+        ) : (
+          <>
+            {CORNERS.map((corner) => (
+              <span
+                key={corner.id}
+                data-corner={corner.id}
+                onPointerDown={begin("scale")}
+                className="absolute size-3 -translate-1/2 touch-none rounded-full border-2 border-black bg-white after:absolute after:-inset-2.5"
+                style={{ left: `${corner.x * 100}%`, top: `${corner.y * 100}%`, cursor: corner.cursor }}
+              />
+            ))}
+            <span className="pointer-events-none absolute -top-5 left-1/2 h-5 w-px bg-white" />
+            <span data-corner="rotate" title="Drag to turn" onPointerDown={begin("rotate")} className="absolute -top-5 left-1/2 size-3 -translate-1/2 cursor-grab touch-none rounded-full border-2 border-black bg-white after:absolute after:-inset-2.5" />
+          </>
+        )}
       </div>
+      {locked || playing ? null : <QuickBar key={editing ? "text" : "bar"} ref={bar} overlay={overlay} editing={editing} onEditing={onEditing} />}
     </>
+  );
+}
+
+function QuickBar({ ref, overlay, editing, onEditing }: { ref: RefObject<HTMLDivElement | null>; overlay: OverlayBlock; editing: boolean; onEditing: (editing: boolean) => void }) {
+  const text = mainText(overlay);
+  const { id } = overlay;
+  const [draft, setDraft] = useState(text?.value ?? "");
+  const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  return (
+    <div ref={ref} role="toolbar" aria-label="Quick changes" onPointerDown={stop} onClick={stop} onDoubleClick={stop} className="absolute top-0 left-0 z-20 rounded-[10px] bg-popover/95 p-0.5 shadow-2xl ring-1 ring-white/16 backdrop-blur" style={{ visibility: "hidden" }}>
+      {editing && text ? (
+        <div className="w-64 max-w-[70vw] p-1.5">
+          <label className="mb-1 block text-xs text-muted-foreground" htmlFor={`quick-${id}`}>{text.label}</label>
+          <textarea
+            id={`quick-${id}`}
+            autoFocus
+            rows={text.lines ? 4 : 2}
+            value={draft}
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => {
+              const { value } = event.target;
+              setDraft(value);
+              editProject((p) => updateOverlay(p, id, (o) => mainText(o)?.set(value) ?? o), { mergeKey: `${id}:quick` });
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey && !text.lines)) {
+                event.preventDefault();
+                onEditing(false);
+              }
+            }}
+            onBlur={() => onEditing(false)}
+            className="block w-full resize-none rounded-md bg-field px-2 py-1.5 text-sm text-white ring-1 ring-ring outline-none"
+          />
+        </div>
+      ) : (
+        <div className="flex items-center">
+          {text ? <IconButton label="Change the words" onClick={() => onEditing(true)}><TextCursorInput /></IconButton> : null}
+          <IconButton label="Choose an animation" onClick={() => openLibrary("animations")}><Sparkles /></IconButton>
+          <IconButton label="Colours and settings" onClick={() => openPanel("properties")}><Palette /></IconButton>
+          <IconButton label="Bring to the front" onClick={() => bringForward(id, "front")}><ArrowUpToLine /></IconButton>
+          <IconButton label="Send back" onClick={() => bringForward(id, "back")}><ArrowDownToLine /></IconButton>
+          <IconButton label="Duplicate" shortcut="⌘D" onClick={duplicateSelection}><CopyPlus /></IconButton>
+          <IconButton label="Delete" shortcut="⌫" onClick={deleteSelection}><Trash2 /></IconButton>
+        </div>
+      )}
+    </div>
   );
 }

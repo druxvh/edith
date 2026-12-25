@@ -1,27 +1,32 @@
 "use client";
 
-import { Redo2, Undo2 } from "lucide-react";
+import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Maximize2, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { Group, Panel as Pane, Separator, useDefaultLayout } from "react-resizable-panels";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { Separator, TabCloseButton, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
 import { IconButton } from "@/components/bench/icon-button";
-import { Panel, PanelTabs } from "@/components/bench/panel";
 import { DirectorPanel } from "@/components/director/director-panel";
 import { ExportView } from "@/components/export/export-view";
+import { LayersPanel } from "@/components/layers/layers-panel";
 import { LibraryPanel } from "@/components/library/library-panel";
 import { ProgramMonitor } from "@/components/monitor/program-monitor";
 import { PropertiesPanel } from "@/components/properties/properties-panel";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
-import { AppHeader } from "@/components/shell/app-header";
+import { TopBar } from "@/components/shell/top-bar";
+import { CommandPalette } from "@/components/studio/command-palette";
+import { HistoryPanel } from "@/components/studio/history-panel";
+import { LayoutMenu } from "@/components/studio/layout-menu";
+import { StatusBar } from "@/components/studio/status-bar";
 import { useShortcuts } from "@/components/studio/use-shortcuts";
 import { Timeline } from "@/components/timeline/timeline";
 import { TranscriptPanel } from "@/components/transcript/transcript-panel";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
+import { attachWorkspace, isPanelShown, keepModel, neighbourOf, PANELS, showPanel, startingModel, useLayout, useSheet, type PanelId, type Size } from "@/store/layout-store";
 import { pausePlayback, seekTo } from "@/store/playback-store";
 import { editProject, listProjects, openProject, readProject, redo, startAutosave, undo, useHistory, useProjectStore } from "@/store/project-store";
-import { resetUi, setUi, useUiStore, type LeftTab } from "@/store/ui-store";
+import { resetUi, setUi, useUiStore } from "@/store/ui-store";
 
 /** Opens the project named after the # in the address, or the latest one. Runs before the first render. */
 export function restoreSession(): void {
@@ -45,10 +50,15 @@ export function Studio() {
   return projectId ? <Bench key={projectId} projectId={projectId} /> : <Nothing />;
 }
 
+export const PANEL_ICONS: Record<PanelId, LucideIcon> = { monitor: SquarePlay, timeline: GalleryHorizontalEnd, library: Clapperboard, transcript: ScrollText, director: Sparkles, properties: SlidersHorizontal, layers: Layers2, history: History };
+const CONTENT: Record<PanelId, () => ReactNode> = { monitor: ProgramMonitor, timeline: Timeline, library: LibraryPanel, transcript: TranscriptPanel, director: DirectorPanel, properties: PropertiesPanel, layers: LayersPanel, history: HistoryPanel };
+
 function Bench({ projectId }: { projectId: string }) {
   const mode = useUiStore((state) => state.mode);
-  const compact = useMediaQuery("(max-width: 1023px)");
-  const router = useRouter();
+  const phone = useMediaQuery("(max-width: 639px)");
+  const wide = useMediaQuery("(min-width: 1120px)");
+  const size: Size = wide ? "wide" : "compact";
+  const version = useLayout((state) => state.version);
   useShortcuts();
   useEffect(() => {
     if (window.location.hash.slice(1) !== projectId) window.history.replaceState(window.history.state, "", `#${projectId}`);
@@ -62,24 +72,189 @@ function Bench({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-app">
-      <AppHeader
-        workspace={mode}
-        title={<TitleField />}
-        onWorkspace={(next) => {
-          if (next === "import") router.push("/");
-          else {
-            pausePlayback();
-            setUi({ mode: next });
-          }
-        }}
-      >
-        {mode === "edit" ? <HistoryButtons /> : null}
-      </AppHeader>
-      <main className="flex min-h-0 flex-1 flex-col">{mode === "export" ? <ExportView /> : compact ? <CompactBench /> : <WideBench />}</main>
+      <TopBar
+        left={<TitleField />}
+        right={
+          <>
+            {mode === "edit" ? (
+              <>
+                <HistoryButtons />
+                {phone ? null : <LayoutMenu size={size} />}
+                <IconButton label="Find a command" shortcut="/" onClick={() => setUi({ dialog: "commands" })}><Command /></IconButton>
+              </>
+            ) : null}
+            <IconButton label="Settings" onClick={() => setUi({ dialog: "settings" })}><Settings /></IconButton>
+            <Button
+              size="sm"
+              className="ml-1.5"
+              variant={mode === "export" ? "outline" : "default"}
+              onClick={() => {
+                pausePlayback();
+                setUi({ mode: mode === "export" ? "edit" : "export" });
+              }}
+            >
+              {mode === "export" ? "Back to editing" : <><Film aria-hidden="true" />Export</>}
+            </Button>
+          </>
+        }
+      />
+      <main className="flex min-h-0 flex-1 flex-col">
+        {mode === "export" ? <ExportView /> : phone ? <PhoneBench /> : <Dock key={`${size}-${version}`} size={size} />}
+      </main>
+      {mode === "edit" && !phone ? <StatusBar /> : null}
       <SettingsDialog />
+      <CommandPalette />
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Dockable panels                                                     */
+/* ------------------------------------------------------------------ */
+
+const renderContent = (tab: TabNode<null>) => {
+  const Content = CONTENT[tab.id as PanelId];
+  return <section aria-label={PANELS[tab.id as PanelId]} className="h-full min-h-0 overflow-hidden"><Content /></section>;
+};
+
+const renderTab = (tab: TabNode<null>, { className, ...props }: TabRenderProps) => {
+  const Icon = PANEL_ICONS[tab.id as PanelId];
+  const selected = props["aria-selected"] === true || props["aria-selected"] === "true";
+  return (
+    <div
+      {...props}
+      title={`${PANELS[tab.id as PanelId]}. Drag to move it`}
+      className={cn("group/tab relative flex h-full cursor-grab items-center gap-1.5 px-2 text-[13px] whitespace-nowrap outline-none select-none focus-visible:text-value", selected ? "text-white" : "text-muted-foreground hover:text-foreground", className)}
+    >
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      {PANELS[tab.id as PanelId]}
+      <TabCloseButton aria-label={`Close ${PANELS[tab.id as PanelId]}`} title="Close. Bring it back from the Layout menu" className="-mr-1 flex size-4 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 outline-none group-hover/tab:opacity-100 hover:bg-white/15 hover:text-white focus-visible:opacity-100"><X className="size-3" aria-hidden="true" /></TabCloseButton>
+      {selected ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-white" aria-hidden="true" /> : null}
+    </div>
+  );
+};
+
+const renderToolbar = () => (
+  <TabsetMaximizeButton title={({ isMaximized }) => (isMaximized ? "Back to its place" : "Fill the window")} className="mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring">
+    {({ isMaximized }) => (isMaximized ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />)}
+  </TabsetMaximizeButton>
+);
+
+const CLASS_NAMES = {
+  tabset: "flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-panel",
+  header: "flex h-8 shrink-0 items-stretch border-b border-line",
+  tabList: "flex min-w-0 flex-1 items-stretch overflow-x-auto px-1 [scrollbar-width:none]",
+  tabPanels: "min-h-0 flex-1 bg-panel",
+  tabContent: "absolute inset-0 overflow-hidden",
+  dropIndicator: "rounded-xl bg-value/25 ring-2 ring-value ring-inset",
+  dragPreview: "rounded-md bg-white px-2.5 py-1 text-xs font-medium text-black shadow-xl",
+  floatingTabset: "rounded-xl shadow-[0_24px_80px_rgb(0_0_0/0.7)] ring-1 ring-white/15",
+};
+
+const renderSeparator = (orientation: "horizontal" | "vertical") => (
+  <Separator className={cn("group/sep flex items-center justify-center outline-none", orientation === "horizontal" ? "h-full w-1.5 cursor-col-resize" : "h-1.5 w-full cursor-row-resize")}>
+    <span className={cn("rounded-full bg-transparent transition-colors group-hover/sep:bg-value/80 group-focus-visible/sep:bg-value group-data-[separator=active]/sep:bg-value", orientation === "horizontal" ? "h-10 w-1" : "h-1 w-10")} />
+  </Separator>
+);
+
+function Dock({ size }: { size: Size }) {
+  const api = useWorkspaceRef<null, null>();
+  // Only the first render needs it: afterwards the workspace keeps its own arrangement.
+  const start = useRef(startingModel(size));
+  useEffect(() => {
+    attachWorkspace(api.current, size);
+    return () => attachWorkspace(null, size);
+  }, [api, size]);
+  useFollowSelection(size);
+  const keep = useCallback((model: Parameters<typeof keepModel>[1]) => keepModel(size, model), [size]);
+  return (
+    <Workspace<null, null>
+      id="edith-bench"
+      workspaceRef={api}
+      defaultModel={start.current}
+      onModelChanged={keep}
+      renderTab={renderTab}
+      renderTabContent={renderContent}
+      renderTabsetToolbar={renderToolbar}
+      renderSeparator={renderSeparator}
+      renderDragPreview={(tab) => PANELS[tab.id as PanelId]}
+      classNames={CLASS_NAMES}
+      hiddenTabBehavior="unmount"
+      lazyTabContent
+      tabsetMinWidth="120px"
+      tabsetMinHeight="90px"
+      className="min-h-0 flex-1 px-1.5"
+    />
+  );
+}
+
+/**
+ * On smaller windows Properties shares a place with the library. Picking something shows its
+ * settings, and letting go of it brings back what was there before. Adding from the library
+ * does not switch, because the next thing people do is add another.
+ */
+function useFollowSelection(size: Size) {
+  const before = useRef<PanelId | null>(null);
+  useEffect(
+    () =>
+      useUiStore.subscribe((state, previous) => {
+        if (state.selection === previous.selection || size === "wide") return;
+        if (state.selection && !previous.selection) {
+          if (isPanelShown("library") && document.activeElement?.closest("[data-library]")) return;
+          const neighbour = neighbourOf("properties");
+          if (!neighbour || neighbour === "layers" || neighbour === "history" || neighbour === "transcript") return;
+          before.current = neighbour;
+          showPanel("properties");
+        } else if (!state.selection && before.current && isPanelShown("properties")) {
+          showPanel(before.current);
+          before.current = null;
+        }
+      }),
+    [size],
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Phones                                                              */
+/* ------------------------------------------------------------------ */
+
+const SHEET_PANELS: PanelId[] = ["library", "properties", "transcript", "director", "layers"];
+
+/** The picture and timeline stay put. Everything else opens over the timeline, one panel at a time. */
+function PhoneBench() {
+  const panel = useSheet((state) => state.panel);
+  const open = panel && SHEET_PANELS.includes(panel) ? panel : null;
+  const Content = open ? CONTENT[open] : null;
+  return (
+    <>
+      <div className="h-[calc(56.25vw+4.6rem)] max-h-[46dvh] min-h-52 shrink-0 bg-panel"><ProgramMonitor /></div>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="h-full bg-panel"><Timeline /></div>
+        {Content && open ? (
+          <section aria-label={PANELS[open]} className="absolute inset-0 z-[70] flex animate-in flex-col bg-panel duration-200 slide-in-from-bottom-10">
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-sm text-white"><GripVertical className="size-3.5 text-muted-foreground" aria-hidden="true" />{PANELS[open]}<span className="flex-1" /><IconButton label={`Close ${PANELS[open]}`} onClick={() => useSheet.setState({ panel: null })}><X /></IconButton></div>
+            <div className="min-h-0 flex-1"><Content /></div>
+          </section>
+        ) : null}
+      </div>
+      <nav aria-label="Panels" className="flex shrink-0 border-t bg-panel pb-[env(safe-area-inset-bottom)]">
+        {SHEET_PANELS.map((id) => {
+          const Icon = PANEL_ICONS[id];
+          return (
+            <button key={id} type="button" aria-pressed={open === id} onClick={() => useSheet.setState({ panel: open === id ? null : id })} className={cn("flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10.5px] outline-none focus-visible:text-value", open === id ? "text-white" : "text-muted-foreground")}>
+              <Icon className="size-4.5" aria-hidden="true" />
+              {id === "director" ? "Director" : PANELS[id]}
+            </button>
+          );
+        })}
+      </nav>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Header                                                              */
+/* ------------------------------------------------------------------ */
 
 function HistoryButtons() {
   const canUndo = useHistory((history) => history.pastStates.length > 0);
@@ -88,94 +263,26 @@ function HistoryButtons() {
     <>
       <IconButton label="Undo" shortcut="⌘Z" onClick={undo} disabled={!canUndo}><Undo2 /></IconButton>
       <IconButton label="Redo" shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}><Redo2 /></IconButton>
-      <span className="mx-1 h-4 w-px bg-line" />
     </>
   );
 }
 
 function TitleField() {
   const title = useProjectStore((state) => state.project!.title);
-  const saved = useProjectStore((state) => state.savedAt !== null);
   return (
-    <span className="flex items-center gap-1.5">
-      <input
-        value={title}
-        aria-label="Project title"
-        maxLength={80}
-        spellCheck={false}
-        onChange={(event) => {
-          const next = event.target.value;
-          editProject((project) => ({ ...project, title: next }), { mergeKey: "title" });
-        }}
-        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-        className="h-7 max-w-[38vw] min-w-16 rounded-md bg-transparent px-1.5 text-center outline-none [field-sizing:content] hover:bg-white/7 focus:bg-field focus-visible:ring-1 focus-visible:ring-ring"
-      />
-      <span role="status" className="w-10 text-left text-xs text-muted-foreground max-sm:hidden">{saved ? "Saved" : "Edited"}</span>
-    </span>
-  );
-}
-
-const TABS: { id: LeftTab; label: string }[] = [
-  { id: "library", label: "Library" },
-  { id: "transcript", label: "Transcript" },
-  { id: "director", label: "AI Director" },
-];
-
-function LeftPanel() {
-  const tab = useUiStore((state) => state.leftTab);
-  return (
-    <Panel label="Library, transcript and director">
-      <PanelTabs label="Left panel" tabs={TABS} value={tab} onChange={(leftTab) => setUi({ leftTab })} />
-      {tab === "library" ? <LibraryPanel /> : tab === "transcript" ? <TranscriptPanel /> : <DirectorPanel />}
-    </Panel>
-  );
-}
-
-const Divider = ({ vertical }: { vertical?: boolean }) => (
-  <Separator className={`rounded-full outline-none transition-colors hover:bg-value/70 focus-visible:bg-value data-[separator=active]:bg-value ${vertical ? "h-1 w-full" : "h-full w-1"}`} />
-);
-
-function WideBench() {
-  const rows = useDefaultLayout({ id: "edith-rows", storage: localStorage, onlySaveAfterUserInteractions: true });
-  const columns = useDefaultLayout({ id: "edith-columns", storage: localStorage, onlySaveAfterUserInteractions: true });
-  return (
-    <Group orientation="vertical" id="edith-rows" defaultLayout={rows.defaultLayout} onLayoutChanged={rows.onLayoutChanged} className="min-h-0 flex-1 px-1 pb-1">
-      <Pane id="top" minSize="240px">
-        <Group orientation="horizontal" id="edith-columns" defaultLayout={columns.defaultLayout} onLayoutChanged={columns.onLayoutChanged}>
-          <Pane id="left" defaultSize="350px" minSize="260px" maxSize="560px"><LeftPanel /></Pane>
-          <Divider />
-          <Pane id="monitor" minSize="340px"><ProgramMonitor /></Pane>
-          <Divider />
-          <Pane id="properties" defaultSize="310px" minSize="270px" maxSize="460px"><PropertiesPanel /></Pane>
-        </Group>
-      </Pane>
-      <Divider vertical />
-      <Pane id="timeline" defaultSize="384px" minSize="150px"><Timeline /></Pane>
-    </Group>
-  );
-}
-
-/** Phones and small windows: the picture and timeline stay put, and the panels take turns below. */
-function CompactBench() {
-  const tab = useUiStore((state) => state.leftTab);
-  const selection = useUiStore((state) => state.selection);
-  const properties = useUiStore((state) => state.compactProperties);
-  return (
-    <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pb-1">
-      <div className="h-[calc(56vw+9.5rem)] max-h-[60vh] min-h-72 shrink-0"><ProgramMonitor /></div>
-      <div className="h-72 shrink-0"><Timeline /></div>
-      <div className="min-h-[26rem] flex-1">
-        <Panel label="Tools">
-          <PanelTabs
-            label="Tools"
-            tabs={[...TABS, { id: "properties" as const, label: selection ? "Properties" : "Sequence" }]}
-            value={properties ? "properties" : tab}
-            onChange={(id) => (id === "properties" ? setUi({ compactProperties: true }) : setUi({ leftTab: id, compactProperties: false }))}
-          />
-          {properties ? <PropertiesPanel /> : tab === "library" ? <LibraryPanel /> : tab === "transcript" ? <TranscriptPanel /> : <DirectorPanel />}
-        </Panel>
-      </div>
-    </div>
+    <input
+      value={title}
+      aria-label="Project title"
+      title="Rename the project"
+      maxLength={80}
+      spellCheck={false}
+      onChange={(event) => {
+        const next = event.target.value;
+        editProject((project) => ({ ...project, title: next }), { mergeKey: "title" });
+      }}
+      onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      className="h-7 max-w-[34vw] min-w-12 truncate rounded-md bg-transparent px-1.5 text-[13px] text-foreground outline-none [field-sizing:content] hover:bg-white/7 focus:bg-field focus-visible:ring-1 focus-visible:ring-ring"
+    />
   );
 }
 
@@ -186,7 +293,7 @@ function Nothing() {
         <h1 className="text-xl font-semibold">Nothing is open</h1>
         <p className="mt-1.5 text-muted-foreground">Start a new edit, or open one of your recent ones.</p>
       </div>
-      <Button size="lg" asChild><Link href="/">Go to Home</Link></Button>
+      <Button size="lg" asChild><Link href="/home">Go to Home</Link></Button>
     </main>
   );
 }

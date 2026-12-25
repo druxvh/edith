@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, NumberRow, ScrubNumber, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
+import { MotionForm } from "@/components/properties/motion-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { uploadFile } from "@/lib/client/api";
@@ -75,6 +76,8 @@ export function ContentForm({ overlay }: { overlay: OverlayBlock }) {
       return <MediaForm props={overlay.props} patch={patchFor<"media">(overlay)} />;
     case "annotation":
       return <AnnotationForm props={overlay.props} patch={patchFor<"annotation">(overlay)} />;
+    case "motion":
+      return <MotionForm overlay={overlay} />;
   }
 }
 
@@ -86,7 +89,7 @@ const AddRow = ({ label, disabled, onClick }: { label: string; disabled: boolean
   <Button variant="ghost" size="xs" className="mt-1 -ml-1" disabled={disabled} onClick={onClick}><Plus aria-hidden="true" />{label}</Button>
 );
 
-function ValueList({ legend, rows, max, min, onChange }: { legend: string; rows: { label: string; value: number }[]; max: number; min: number; onChange: (field: string, rows: { label: string; value: number }[]) => void }) {
+export function ValueList({ legend, rows, max, min, onChange }: { legend: string; rows: { label: string; value: number }[]; max: number; min: number; onChange: (field: string, rows: { label: string; value: number }[]) => void }) {
   const set = (index: number, change: Partial<(typeof rows)[number]>, field: string) => onChange(`${index}.${field}`, rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
   return (
     <fieldset>
@@ -105,7 +108,7 @@ function ValueList({ legend, rows, max, min, onChange }: { legend: string; rows:
   );
 }
 
-function TextList({ legend, rows, max, active, onActive, onChange }: { legend: string; rows: string[]; max: number; active?: number; onActive?: (index: number) => void; onChange: (field: string, rows: string[], removed?: number) => void }) {
+export function TextList({ legend, rows, max, active, onActive, onChange }: { legend: string; rows: string[]; max: number; active?: number; onActive?: (index: number) => void; onChange: (field: string, rows: string[], removed?: number) => void }) {
   return (
     <fieldset>
       <legend className="mb-1 text-muted-foreground">{legend}</legend>
@@ -327,7 +330,7 @@ function AnnotationForm({ props, patch }: FormProps<"annotation">) {
   );
 }
 
-function FilePicker({ accept, label, hasFile, onPicked, onRemove }: { accept: string; label: string; hasFile: boolean; onPicked: (src: string, file: File) => void; onRemove: () => void }) {
+export function FilePicker({ accept, label, hasFile, onPicked, onRemove }: { accept: string; label: string; hasFile: boolean; onPicked: (src: string, file: File) => void; onRemove: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const upload = async (file: File) => {

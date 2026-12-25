@@ -1,61 +1,122 @@
 import { toast } from "sonner";
 import { readAudioSeconds, uploadFile } from "@/lib/client/api";
 import * as edit from "@/lib/edl/edit";
+import { addLayer, canDeleteLayer, deleteLayer, depthOf, duplicateLayer, isLocked, layerById, moveLayer, updateLayer, videoLayer } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
-import { resolveTransitions } from "@/lib/edl/transitions";
+import { bestFrame, spanOf, visibilityOf, type VisibilityFix } from "@/lib/edl/visibility";
 import type { CaptionTemplate, SoundTemplate } from "@/lib/library/animations";
 import type { GraphicTemplate } from "@/lib/library/graphics";
+import { shorten } from "@/lib/library/names";
+import { RECIPES } from "@/lib/library/recipes";
 import type { TransitionTemplate } from "@/lib/library/transitions";
 import { edgeFor } from "@/remotion/fx/motion";
-import { currentFrame, seekTo, usePlaybackStore } from "@/store/playback-store";
+import { showPanel, useLayout, type PanelId } from "@/store/layout-store";
+import { currentFrame, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
 import { editProject, updateOrigin, useProjectStore } from "@/store/project-store";
-import { select, setUi, useUiStore, type Selection } from "@/store/ui-store";
-import type { CameraMove, Look, LoopKind, MotionKind, OverlayBlock, PresetId, TimelineProject } from "@/types/timeline";
+import { select, selectedRefs, setUi, useUiStore, type LibrarySection } from "@/store/ui-store";
+import type { CameraMove, Look, LoopKind, MotionKind, OverlayBlock, PresetId, Stage, TimelineProject } from "@/types/timeline";
 
-/** Commands shared by the library, the timeline, the properties panel and the keyboard. */
+/** Commands shared by the library, the timeline, the canvas, the properties panel and the keyboard. */
 
 export const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 const project = () => useProjectStore.getState().project;
 const selection = () => useUiStore.getState().selection;
+const autoPreview = () => useLayout.getState().autoPreview;
+
+export function openLibrary(section: LibrarySection): void {
+  setUi({ section });
+  showPanel("library");
+}
+export const openPanel = (panel: PanelId) => showPanel(panel);
 
 /* ------------------------------------------------------------------ */
 /* Selection                                                           */
 /* ------------------------------------------------------------------ */
 
-/** Frames an entrance needs to settle, so a freshly selected graphic is shown complete. */
-const SETTLE_FRAMES = 45;
-
 /** Selects a block and, when it is off screen, parks the playhead where its content is visible. */
-export function reveal(target: NonNullable<Selection>): void {
+export function reveal(target: edit.BlockRef): void {
   select(target);
   const current = project();
   if (!current || usePlaybackStore.getState().playing || target.track === "audio") return;
+  const span = spanOf(current, target);
+  const best = bestFrame(current, target);
+  if (!span || best === null) return;
   const now = currentFrame();
-  if (target.track === "transition") {
-    const transition = resolveTransitions(current.aRollSegments, current.transitions, current.sourceDurationInFrames).find((t) => t.id === target.id);
-    if (transition && Math.abs(now - transition.cutFrame) > transition.effectiveFrames / 2) seekTo(transition.cutFrame);
-    return;
-  }
-  const blocks = { aroll: current.aRollSegments, overlay: current.overlays, caption: current.captions }[target.track];
-  const block = blocks.find((b) => b.id === target.id);
-  if (!block) return;
-  const last = block.startFrame + block.durationInFrames - 1;
-  const settle = target.track === "overlay" ? Math.min(SETTLE_FRAMES, Math.floor(block.durationInFrames / 2)) : 0;
   // Half way through settling is far enough in for every part to be on screen.
-  if (now >= block.startFrame + Math.floor(settle / 2) && now <= last) return;
-  seekTo(block.startFrame + settle);
+  const settled = target.track === "overlay" ? span[0] + Math.floor((best - span[0]) / 2) : span[0];
+  if (now < settled || now >= span[1]) seekTo(best);
 }
 
 export function deleteSelection(): void {
   const current = selection();
   const p = project();
   if (!current || !p) return;
-  if (current.track === "aroll" && p.aRollSegments.length < 2) {
-    toast("This is the only clip left, so it can’t be deleted.");
+  if (current.track === "layer") {
+    removeLayer(current.id);
     return;
   }
-  editProject((q) => edit.removeBlock(q, current.track, current.id));
+  const refs = selectedRefs().filter((ref) => !edit.isBlockLocked(p, ref));
+  if (refs.length === 0) {
+    toast("That layer is locked. Unlock it first.");
+    return;
+  }
+  if (refs.filter((ref) => ref.track === "aroll").length >= p.aRollSegments.length) {
+    toast(p.aRollSegments.length === 1 ? "This is the only clip left, so it can’t be deleted." : "At least one clip has to stay.");
+    return;
+  }
+  editProject((q) => edit.removeBlocks(q, refs));
   select(null);
+}
+
+export function selectAll(): void {
+  const p = project();
+  if (!p) return;
+  const refs: edit.BlockRef[] = [...p.overlays.map((o) => ({ track: "overlay" as const, id: o.id })), ...(p.audio ?? []).map((a) => ({ track: "audio" as const, id: a.id }))].filter((ref) => !edit.isBlockLocked(p, ref));
+  if (refs.length > 0) select(refs[0], refs.slice(1));
+}
+
+/** Does the one thing that brings something back into view. */
+export function applyFix(fix: VisibilityFix): void {
+  switch (fix.kind) {
+    case "seek":
+      return seekTo(fix.frame);
+    case "showLayer":
+      return editProject((p) => updateLayer(p, fix.layer, { hidden: undefined }));
+    case "unsolo":
+      return editProject((p) => ({ ...p, layers: p.layers.map((l) => (l.solo ? { ...l, solo: undefined } : l)) }), { label: "Turned off solo" });
+    case "layerOpacity":
+      return editProject((p) => updateLayer(p, fix.layer, { opacity: undefined }));
+    case "opacity":
+      return editProject((p) => edit.updateOverlay(p, fix.id, (o) => ({ ...o, transform: { ...(o.transform ?? edit.IDENTITY), opacity: 1 }, keyframes: o.keyframes ? { ...o.keyframes, opacity: undefined } : undefined })));
+    case "recenter":
+      return editProject((p) => edit.resetTransform(p, fix.id));
+    case "front":
+      return bringForward(fix.id, "front");
+  }
+}
+
+/** Puts a graphic in front of everything that shares the screen with it. */
+export function bringForward(id: string, how: "front" | "back"): void {
+  editProject((p) => {
+    const overlay = p.overlays.find((o) => o.id === id);
+    if (!overlay) return p;
+    const graphics = p.layers.filter((l) => l.kind === "graphics" && !l.locked);
+    const from = overlay.startFrame;
+    const to = from + overlay.durationInFrames;
+    const free = (layer: string) => !p.overlays.some((o) => o.id !== id && o.layer === layer && o.startFrame < to && o.startFrame + o.durationInFrames > from);
+    const here = depthOf(p, overlay.layer);
+    if (how === "front") {
+      // The furthest layer that beats every other graphic on screen, so it moves no further than it must.
+      const busy = Math.min(...p.overlays.filter((o) => o.id !== id && o.startFrame < to && o.startFrame + o.durationInFrames > from).map((o) => depthOf(p, o.layer)), depthOf(p, videoLayer(p).id));
+      const target = graphics.filter((l) => depthOf(p, l.id) < Math.max(busy, 0) && free(l.id)).at(-1);
+      if (target && depthOf(p, target.id) < here) return edit.moveOverlay(p, id, from, target.id);
+      const layer = newId("layer");
+      const captions = p.layers.findIndex((l) => l.kind === "captions");
+      return edit.moveOverlay(addLayer(p, "graphics", layer, { index: Math.min(captions + 1, Math.max(0, busy)) }), id, from, layer);
+    }
+    const target = graphics.find((l) => depthOf(p, l.id) > here && free(l.id));
+    return target ? edit.moveOverlay(p, id, from, target.id) : p;
+  });
 }
 
 const selectedOverlay = (p: TimelineProject | null = project()): OverlayBlock | undefined => {
@@ -77,13 +138,15 @@ export function targetSegment(p: TimelineProject | null = project()) {
 export function splitAtPlayhead(): void {
   const current = selection();
   const frame = currentFrame();
-  if (current?.track === "caption") {
-    editProject((p) => edit.splitCaption(p, current.id, frame, newId("cap")));
-    return;
-  }
   const before = project();
-  editProject((p) => edit.splitAt(p, frame));
-  if (project() === before) toast("Too close to a cut. Move the playhead and try again.");
+  const id = newId(current?.track ?? "clip");
+  editProject((p) => {
+    if (current?.track === "caption") return edit.splitCaption(p, current.id, frame, id);
+    if (current?.track === "overlay") return edit.splitOverlay(p, current.id, frame, id);
+    if (current?.track === "audio") return edit.splitAudio(p, current.id, frame, id);
+    return edit.splitAt(p, frame);
+  });
+  if (project() === before) toast("Nothing to split here. Put the playhead inside the clip, away from its ends.");
 }
 
 export function rippleTrim(side: "previous" | "next"): void {
@@ -95,19 +158,23 @@ export function rippleTrim(side: "previous" | "next"): void {
 }
 
 export function nudgeSelection(frames: number): void {
-  const current = selection();
-  if (!current) return;
-  editProject(
-    (p) => {
-      const { id } = current;
-      const lists = { overlay: p.overlays, caption: p.captions, audio: p.audio ?? [] };
-      const mover = { overlay: edit.moveOverlay, caption: edit.moveCaption, audio: edit.moveAudio };
-      if (current.track !== "overlay" && current.track !== "caption" && current.track !== "audio") return p;
-      const block = lists[current.track].find((b) => b.id === id);
-      return block ? mover[current.track](p, id, Math.max(0, block.startFrame + frames)) : p;
-    },
-    { mergeKey: `nudge:${current.id}` },
-  );
+  const refs = selectedRefs();
+  if (refs.length > 0) editProject((p) => edit.moveBlocks(p, refs, frames), { mergeKey: `nudge:${refs.map((r) => r.id).join()}` });
+}
+
+/** Moves the selected graphics on the picture. */
+export function nudgeOnCanvas(dx: number, dy: number): boolean {
+  const refs = selectedRefs().filter((ref) => ref.track === "overlay");
+  const p = project();
+  if (!p || refs.length === 0) return false;
+  editProject((q) => refs.reduce((next, { id }) => {
+    const overlay = next.overlays.find((o) => o.id === id);
+    if (!overlay || edit.isBlockLocked(next, { track: "overlay", id })) return next;
+    const frame = Math.min(overlay.durationInFrames - 1, Math.max(0, currentFrame() - overlay.startFrame));
+    const { x, y } = edit.transformAt(overlay, frame);
+    return edit.setTransform(next, id, { x: x + dx, y: y + dy }, frame);
+  }, q), { mergeKey: `canvas-nudge:${refs.map((r) => r.id).join()}` });
+  return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -115,63 +182,133 @@ export function nudgeSelection(frames: number): void {
 /* ------------------------------------------------------------------ */
 
 export function copySelection(): boolean {
-  const current = selection();
   const p = project();
-  if (!current || !p) return false;
-  if (current.track === "overlay") {
-    const block = p.overlays.find((o) => o.id === current.id);
-    if (block) setUi({ clipboard: { track: "overlay", block } });
-    return Boolean(block);
-  }
-  if (current.track === "audio") {
-    const block = p.audio?.find((a) => a.id === current.id);
-    if (block) setUi({ clipboard: { track: "audio", block } });
-    return Boolean(block);
-  }
-  return false;
+  if (!p) return false;
+  const ids = new Set(selectedRefs().map((ref) => ref.id));
+  const clipboard = { overlays: p.overlays.filter((o) => ids.has(o.id)), audio: (p.audio ?? []).filter((a) => ids.has(a.id)) };
+  if (clipboard.overlays.length + clipboard.audio.length === 0) return false;
+  setUi({ clipboard });
+  return true;
 }
 
 export function paste(atFrame = currentFrame()): void {
   const { clipboard } = useUiStore.getState();
-  const p = project();
-  if (!clipboard || !p) return;
-  const id = newId(clipboard.track);
-  const next =
-    clipboard.track === "overlay"
-      ? edit.duplicateOverlay(p, clipboard.block, atFrame, id)
-      : edit.addAudio(p, clipboard.block, atFrame, id);
-  if (!next) {
-    toast("There is no room to paste here.");
-    return;
-  }
-  editProject(() => next);
-  select({ track: clipboard.track, id });
+  if (!clipboard) return;
+  const first = Math.min(...[...clipboard.overlays, ...clipboard.audio].map((b) => b.startFrame));
+  const placed: edit.BlockRef[] = [];
+  editProject((p) => {
+    let next = p;
+    for (const block of clipboard.overlays) {
+      const id = newId("overlay");
+      const added = edit.duplicateOverlay(next, block, atFrame + block.startFrame - first, id);
+      if (added) placed.push({ track: "overlay", id });
+      next = added ?? next;
+    }
+    for (const block of clipboard.audio) {
+      const id = newId("audio");
+      const added = edit.duplicateAudio(next, block, atFrame + block.startFrame - first, id);
+      if (added) placed.push({ track: "audio", id });
+      next = added ?? next;
+    }
+    return next;
+  }, { label: clipboard.overlays.length + clipboard.audio.length === 1 ? "Pasted an item" : `Pasted ${clipboard.overlays.length + clipboard.audio.length} items` });
+  if (placed.length === 0) toast("There is no room to paste here.");
+  else select(placed[0], placed.slice(1));
 }
 
 export function duplicateSelection(): void {
   const current = selection();
   const p = project();
-  if (!current || !p || !copySelection()) return;
-  const list = current.track === "audio" ? (p.audio ?? []) : p.overlays;
-  const block = list.find((b) => b.id === current.id);
-  if (block) paste(block.startFrame + block.durationInFrames);
+  if (!current || !p) return;
+  if (current.track === "layer") {
+    editProject((q) => duplicateLayer(q, current.id, newId("layer"), () => newId("copy")));
+    return;
+  }
+  const kept = useUiStore.getState().clipboard;
+  if (!copySelection()) return;
+  const { overlays, audio } = useUiStore.getState().clipboard!;
+  const end = Math.max(...[...overlays, ...audio].map((b) => b.startFrame + b.durationInFrames));
+  paste(Math.min(end, p.durationInFrames - 1));
+  setUi({ clipboard: kept });
 }
+
+/* ------------------------------------------------------------------ */
+/* Layers                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Adds a layer and opens its name for typing. It lands in front of the selected layer, when there is one. */
+export function newLayer(kind: "graphics" | "sound", index?: number): void {
+  const p = project();
+  if (!p) return;
+  const id = newId("layer");
+  const current = selection();
+  const chosen = current?.track === "layer" ? layerById(p, current.id) : undefined;
+  editProject((q) => addLayer(q, kind, id, { index: index ?? (chosen && (chosen.kind === "sound") === (kind === "sound") ? depthOf(q, chosen.id) : undefined) }));
+  select({ track: "layer", id });
+  setUi({ renaming: id });
+}
+
+export function removeLayer(id: string): void {
+  const p = project();
+  const layer = p && layerById(p, id);
+  if (!layer) return;
+  if (!canDeleteLayer(layer)) {
+    toast(`The ${layer.kind === "video" ? "video" : "captions"} layer always stays. You can hide it instead.`);
+    return;
+  }
+  editProject((q) => deleteLayer(q, id));
+  select(null);
+}
+
+export const shiftLayer = (id: string, by: 1 | -1) => editProject((p) => moveLayer(p, id, depthOf(p, id) + by));
 
 /* ------------------------------------------------------------------ */
 /* Library                                                             */
 /* ------------------------------------------------------------------ */
 
-export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">, atFrame = currentFrame(), track?: number): void {
+export interface Placing {
+  atFrame?: number;
+  /** Layer it was dropped on. Without one, the selected layer is used, then the first one that is free in front. */
+  layer?: string;
+  /** Offset from the middle of the picture, when it was dropped onto the picture. */
+  position?: { x: number; y: number };
+}
+
+/** Shows what was just added: its entrance once, then a frame where it has settled. */
+function present(ref: edit.BlockRef): void {
+  const p = project();
+  const span = p && spanOf(p, ref);
+  const rest = p && bestFrame(p, ref);
+  if (!p || !span || rest === null) return;
+  if (!autoPreview()) return reveal(ref);
+  select(ref);
+  if (ref.track === "transition") return playRange(Math.max(0, span[0] - Math.round(p.fps * 0.8)), Math.min(p.durationInFrames - 1, span[1] + Math.round(p.fps * 0.6)), rest);
+  playRange(span[0], Math.min(span[1] - 1, span[0] + Math.round(p.fps * 1.6)), rest);
+}
+
+export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">, { atFrame = currentFrame(), layer, position }: Placing = {}): void {
   const p = project();
   if (!p) return;
   const id = newId("overlay");
-  const next = edit.addOverlay(p, template.block, atFrame, id, { durationInFrames: Math.round(template.seconds * p.fps), track });
+  const current = selection();
+  const chosen = current?.track === "layer" ? layerById(p, current.id) : undefined;
+  const target = layer ?? (chosen?.kind === "graphics" && !chosen.locked && !chosen.hidden ? chosen.id : undefined);
+  const block = position ? ({ ...template.block, placement: "center", transform: { ...(template.block.transform ?? edit.IDENTITY), ...position } } as edit.NewOverlay) : template.block;
+  const options = { durationInFrames: Math.round(template.seconds * p.fps), newLayer: newId("layer") };
+  const next = (target && edit.addOverlay(p, block, atFrame, id, { ...options, layer: target })) || edit.addOverlay(p, block, atFrame, id, options);
   if (!next) {
-    toast("Every graphics track is full. Shorten or delete something first.");
+    toast("There is no room for another graphic. Shorten or delete something first.");
     return;
   }
   editProject(() => next);
-  reveal({ track: "overlay", id });
+  present({ track: "overlay", id });
+}
+
+/** Swaps the selected graphic for another from the library, keeping its place and time. */
+export function swapGraphic(template: Pick<GraphicTemplate, "block">, id = selectedOverlay()?.id): void {
+  if (!id) return;
+  editProject((p) => edit.replaceOverlay(p, id, template.block));
+  present({ track: "overlay", id });
 }
 
 /** Puts a transition on a cut: the one given, the selected one, or the nearest to the playhead. */
@@ -182,13 +319,47 @@ export function applyTransition(template: TransitionTemplate, toSegmentId?: stri
   const chosen = current?.track === "transition" ? p.transitions.find((t) => t.id === current.id)?.toSegmentId : current?.track === "aroll" && edit.canTransitionInto(p, current.id) ? current.id : undefined;
   const target = toSegmentId ?? chosen ?? edit.nearestCut(p, currentFrame())?.id;
   if (!target || !edit.canTransitionInto(p, target)) {
-    toast(p.aRollSegments.length < 2 ? "Transitions go on a cut. Split the clip first." : "That cut has no spare footage on both sides for a transition. Trim the clips a little.");
+    toast(p.aRollSegments.length < 2 ? "Transitions go on a cut. Split the clip first with ⌘K." : "That cut has no spare footage on both sides for a transition. Trim the clips a little.");
     return;
   }
   const { kind, direction, ease, intensity, color, frames } = template;
   editProject((q) => edit.setTransition(q, target, newId("transition"), { kind, direction, ease, intensity, color, durationInFrames: frames }));
   const placed = project()?.transitions.find((t) => t.toSegmentId === target);
-  if (placed) reveal({ track: "transition", id: placed.id });
+  if (placed) present({ track: "transition", id: placed.id });
+}
+
+export function applyTransitionEverywhere({ kind, direction, ease, intensity, color, frames }: Omit<TransitionTemplate, "id" | "name" | "category">): void {
+  editProject((p) => edit.transitionEverywhere(p, { kind, direction, ease, intensity, color, durationInFrames: frames }, () => newId("transition")));
+}
+
+/** Plays a transition again, from a moment before it. */
+export const replay = present;
+
+export function applyRecipe(id: string): void {
+  const recipe = RECIPES.find((r) => r.id === id);
+  if (!recipe) return;
+  editProject((p) => recipe.apply(p, newId), { label: `Applied the recipe “${recipe.name}”` });
+  if (autoPreview()) playRange(0, Math.min(project()!.durationInFrames - 1, 150), 45);
+}
+
+/** Lays the speaker out differently: for the selected graphic while it shows, or for a clip. */
+export function applyStage(stage: Stage, clipId?: string): void {
+  const overlay = clipId ? undefined : selectedOverlay();
+  if (overlay) {
+    editProject((p) => edit.updateOverlay(p, overlay.id, (o) => ({ ...o, stage: o.stage === stage || stage === "full" ? undefined : stage })));
+    present({ track: "overlay", id: overlay.id });
+    return;
+  }
+  const ids = clipId ? [clipId] : clipTargets();
+  editProject((p) => ids.reduce((next, id) => edit.updateSegment(next, id, { stage: stage === "full" ? undefined : stage }), p));
+  if (ids[0]) reveal({ track: "aroll", id: ids[0] });
+}
+
+/** Every selected clip, or the one under the playhead. */
+function clipTargets(): string[] {
+  const chosen = selectedRefs().filter((ref) => ref.track === "aroll").map((ref) => ref.id);
+  const under = targetSegment()?.id;
+  return chosen.length > 0 ? chosen : under ? [under] : [];
 }
 
 export function applyMotion(edge: "in" | "out", kind: MotionKind, overlayId = selectedOverlay()?.id): void {
@@ -211,40 +382,33 @@ export function applyLoop(kind: LoopKind, overlayId = selectedOverlay()?.id): vo
   select({ track: "overlay", id: overlayId });
 }
 
-let previewing = 0;
-/** Runs the playhead through an entrance or exit once, without sound, so a choice can be judged at once. */
+/** Plays an entrance or exit once, so a choice can be judged at once. */
 export function previewEdge(overlayId: string, edge: "in" | "out"): void {
-  cancelAnimationFrame(previewing);
   const p = project();
   const overlay = p?.overlays.find((o) => o.id === overlayId);
   if (!p || !overlay || usePlaybackStore.getState().playing) return;
-  const length = overlay.motion?.[edge]?.durationInFrames ?? 12;
+  const length = (overlay.motion?.[edge]?.durationInFrames ?? 12) + 8;
   const end = overlay.startFrame + overlay.durationInFrames - 1;
-  const [from, to, rest] = edge === "in" ? [overlay.startFrame, Math.min(end, overlay.startFrame + length + 6), Math.min(end, overlay.startFrame + length + 6)] : [Math.max(overlay.startFrame, end - length - 6), end, Math.max(overlay.startFrame, end - length - 6)];
-  const started = performance.now();
-  let last = from;
-  seekTo(from);
-  const step = (now: number) => {
-    // Anything the person does with the playhead wins over the preview.
-    if (usePlaybackStore.getState().playing || currentFrame() !== last) return;
-    const frame = Math.min(to, from + Math.floor(((now - started) / 1000) * p.fps));
-    if (frame !== last) seekTo((last = frame));
-    if (frame < to) previewing = requestAnimationFrame(step);
-    else setTimeout(() => currentFrame() === to && seekTo(rest), 350);
-  };
-  previewing = requestAnimationFrame(step);
+  if (edge === "in") playRange(overlay.startFrame, Math.min(end, overlay.startFrame + length), Math.min(end, overlay.startFrame + length));
+  else playRange(Math.max(overlay.startFrame, end - length - 6), end, Math.max(overlay.startFrame, end - length - 6));
 }
 
-export function applyLook(look: Look, segmentId = targetSegment()?.id): void {
-  if (!segmentId) return;
-  editProject((p) => edit.setGrade(p, segmentId, { look, lookAmount: 1 }));
-  reveal({ track: "aroll", id: segmentId });
+export function applyLook(look: Look, segmentId?: string): void {
+  const ids = segmentId ? [segmentId] : clipTargets();
+  if (ids.length === 0) return;
+  editProject((p) => ids.reduce((next, id) => edit.setGrade(next, id, { look, lookAmount: 1 }), p));
+  if (ids.length === 1) reveal({ track: "aroll", id: ids[0] });
 }
 
-export function applyMove(kind: CameraMove, segmentId = targetSegment()?.id): void {
-  if (!segmentId) return;
-  editProject((p) => edit.updateSegment(p, segmentId, { move: kind === "none" ? undefined : { kind, amount: p.aRollSegments.find((s) => s.id === segmentId)?.move?.amount ?? 0.4 } }));
-  reveal({ track: "aroll", id: segmentId });
+export function applyMove(kind: CameraMove, segmentId?: string): void {
+  const ids = segmentId ? [segmentId] : clipTargets();
+  if (ids.length === 0) return;
+  editProject((p) => ids.reduce((next, id) => edit.updateSegment(next, id, { move: kind === "none" ? undefined : { kind, amount: next.aRollSegments.find((s) => s.id === id)?.move?.amount ?? 0.4 } }), p));
+  const clip = project()?.aRollSegments.find((s) => s.id === ids[0]);
+  if (ids.length > 1 || !clip) return;
+  if (!autoPreview() || kind === "none") return reveal({ track: "aroll", id: clip.id });
+  select({ track: "aroll", id: clip.id });
+  playRange(clip.startFrame, clip.startFrame + Math.min(clip.durationInFrames - 1, 75), clip.startFrame + Math.floor(Math.min(clip.durationInFrames, 75) / 2));
 }
 
 export const applyCaptionStyle = (template: CaptionTemplate) =>
@@ -252,34 +416,33 @@ export const applyCaptionStyle = (template: CaptionTemplate) =>
 
 export const applyPreset = (activePresetId: PresetId) => editProject((p) => ({ ...p, activePresetId }));
 
-export function addSound(sound: SoundTemplate, atFrame = currentFrame()): void {
-  place({ name: sound.name, src: sound.src, track: 1, sourceDurationInFrames: sound.frames, volume: sound.volume }, atFrame);
+export function addSound(sound: SoundTemplate, atFrame = currentFrame(), layer?: string): void {
+  place({ name: sound.name, src: sound.src, sourceDurationInFrames: sound.frames, volume: sound.volume }, atFrame, layer);
 }
 
-type NewSound = Parameters<typeof edit.addAudio>[1];
-function place(sound: NewSound, atFrame: number): void {
+function place(sound: edit.NewSound, atFrame: number, layer?: string): void {
   const p = project();
   if (!p) return;
   const id = newId("audio");
-  const next = edit.addAudio(p, sound, atFrame, id);
+  const usable = layer !== undefined && layerById(p, layer)?.kind === "sound" && !isLocked(p, layer);
+  const next = (usable && edit.addAudio(p, sound, atFrame, id, { layer })) || edit.addAudio(p, sound, atFrame, id, { newLayer: newId("layer") });
   if (!next) {
-    toast("That sound track is full. Trim or delete something on it first.");
+    toast("There is no room for another sound. Trim or delete one first.");
     return;
   }
   editProject(() => next);
   select({ track: "audio", id });
 }
 
-export async function addAudioFile(file: File, track: 0 | 1, atFrame = track === 0 ? 0 : currentFrame()): Promise<void> {
+export async function addAudioFile(file: File, music: boolean, atFrame = music ? 0 : currentFrame(), layer?: string): Promise<void> {
   const url = URL.createObjectURL(file);
   const name = file.name.replace(/\.[^.]+$/, "");
-  const waiting = toast.loading(`Adding ${name}`);
+  const waiting = toast.loading(`Adding ${shorten(name)}`);
   try {
     const seconds = await readAudioSeconds(url);
     const src = await uploadFile(file);
     const fps = project()?.fps ?? 30;
-    const music = track === 0;
-    place({ name, src, track, sourceDurationInFrames: Math.max(1, Math.floor(seconds * fps)), volume: music ? 0.35 : 0.8, fadeInFrames: music ? fps : 0, fadeOutFrames: music ? fps * 2 : 0, duck: music }, atFrame);
+    place({ name, src, sourceDurationInFrames: Math.max(1, Math.floor(seconds * fps)), volume: music ? 0.35 : 0.8, fadeInFrames: music ? fps : 0, fadeOutFrames: music ? fps * 2 : 0, ...(music && { duck: true }) }, atFrame, layer);
     toast.dismiss(waiting);
   } catch (error) {
     toast.error(error instanceof Error ? error.message : "The sound could not be added.", { id: waiting });
@@ -288,22 +451,22 @@ export async function addAudioFile(file: File, track: 0 | 1, atFrame = track ===
   }
 }
 
-export async function addMediaFile(file: File, atFrame = currentFrame(), track?: number): Promise<void> {
-  const waiting = toast.loading(`Adding ${file.name}`);
+export async function addMediaFile(file: File, placing: Placing = {}): Promise<void> {
+  const waiting = toast.loading(`Adding ${shorten(file.name)}`);
   try {
     const src = await uploadFile(file);
     const video = file.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(file.name);
-    addGraphic({ seconds: 4, block: { type: "media", placement: "right", props: { kind: video ? "video" : "image", fit: "card", width: 0.38, src } } }, atFrame, track);
+    addGraphic({ seconds: 4, block: { type: "media", placement: "right", props: { kind: video ? "video" : "image", fit: placing.position ? "free" : "card", width: placing.position ? 0.3 : 0.38, src } } }, placing);
     toast.dismiss(waiting);
   } catch (error) {
     toast.error(error instanceof Error ? error.message : "The file could not be added.", { id: waiting });
   }
 }
 
-/** Files dropped anywhere on the timeline or added from the library. */
-export function addFile(file: File, atFrame?: number, track?: number): void {
-  if (file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg)$/i.test(file.name)) void addAudioFile(file, 0, atFrame);
-  else if (file.type.startsWith("image/") || file.type.startsWith("video/") || /\.(mov|mp4|webm)$/i.test(file.name)) void addMediaFile(file, atFrame, track);
+/** Files dropped anywhere on the timeline or the picture, or added from the library. */
+export function addFile(file: File, placing: Placing = {}): void {
+  if (file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg)$/i.test(file.name)) void addAudioFile(file, true, placing.atFrame, placing.layer);
+  else if (file.type.startsWith("image/") || file.type.startsWith("video/") || /\.(mov|mp4|webm)$/i.test(file.name)) void addMediaFile(file, placing);
   else toast.error("Use a picture, a video or a sound file.");
 }
 
@@ -322,4 +485,4 @@ export function jumpToEdit(direction: 1 | -1): void {
   if (next !== undefined) seekTo(next);
 }
 
-export { updateOrigin };
+export { updateOrigin, visibilityOf };

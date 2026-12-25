@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { addGraphic, addMarker, copySelection, deleteSelection, duplicateSelection, jumpToEdit, nudgeSelection, paste, rippleTrim, splitAtPlayhead } from "@/components/studio/actions";
+import { addGraphic, addMarker, copySelection, deleteSelection, duplicateSelection, jumpToEdit, nudgeSelection, paste, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { GRAPHICS } from "@/lib/library/graphics";
 import { seekTo, stepBy, togglePlayback, usePlaybackStore } from "@/store/playback-store";
@@ -38,6 +38,7 @@ export function useShortcuts(): void {
         else if (lower === "y") redo();
         else if (lower === "k") splitAtPlayhead();
         else if (lower === "d") duplicateSelection();
+        else if (lower === "a") selectAll();
         else if (lower === "c") {
           // Leave the browser's own copy alone when nothing of ours is selected.
           if (window.getSelection()?.toString() || !copySelection()) return;
@@ -63,10 +64,18 @@ export function useShortcuts(): void {
         End: () => seekTo(last),
         Delete: deleteSelection,
         Backspace: deleteSelection,
-        Escape: () => (useUiStore.getState().tool === "select" ? select(null) : setUi({ tool: "select" })),
+        Escape: () => {
+          const { tool, reframing } = useUiStore.getState();
+          if (reframing) setUi({ reframing: false });
+          else if (tool === "razor") setUi({ tool: "select" });
+          else select(null);
+        },
+        F2: () => {
+          const { selection } = useUiStore.getState();
+          if (selection?.track === "layer") setUi({ renaming: selection.id });
+        },
         v: () => setUi({ tool: "select" }),
         c: () => setUi({ tool: "razor" }),
-        h: () => setUi({ tool: "hand" }),
         t: () => addGraphic(TEXT),
         s: () => setUi({ snapping: !useUiStore.getState().snapping }),
         m: addMarker,
@@ -77,6 +86,7 @@ export function useShortcuts(): void {
         "-": () => zoomTimeline("out"),
         "\\": () => zoomTimeline("fit"),
         "?": () => setUi({ dialog: "shortcuts" }),
+        "/": () => setUi({ dialog: "commands" }),
       };
       const action = actions[key] ?? (altKey ? undefined : actions[lower]);
       if (!action) return;

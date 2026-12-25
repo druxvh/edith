@@ -4,8 +4,8 @@ import { ContextMenu as Primitive } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-const surface = "z-50 min-w-48 rounded-md bg-popover p-1 text-sm text-popover-foreground shadow-xl ring-1 ring-white/12 outline-none";
-const row = "flex h-7 items-center gap-2 rounded-sm px-2 outline-none data-disabled:opacity-40 data-highlighted:bg-blue data-highlighted:text-white";
+const surface = "z-50 min-w-52 rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-2xl ring-1 ring-white/12 outline-none";
+const row = "flex h-7.5 items-center gap-2 rounded-md px-2 outline-none data-disabled:opacity-40 data-highlighted:bg-white/12 data-highlighted:text-white [&_svg]:size-3.5 [&_svg]:text-muted-foreground";
 
 export const ContextMenu = Primitive.Root;
 export const ContextMenuTrigger = Primitive.Trigger;
@@ -14,7 +14,7 @@ export const ContextMenuContent = ({ className, ...props }: ComponentProps<typeo
 );
 export const ContextMenuItem = ({ children, shortcut, ...props }: Omit<ComponentProps<typeof Primitive.Item>, "className"> & { shortcut?: string }) => (
   <Primitive.Item className={row} {...props}>
-    <span className="flex-1">{children}</span>
+    <span className="flex flex-1 items-center gap-2">{children}</span>
     {shortcut ? <kbd className="font-sans text-xs opacity-55">{shortcut}</kbd> : null}
   </Primitive.Item>
 );

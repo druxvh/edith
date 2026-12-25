@@ -3,26 +3,28 @@
 import { useRef } from "react";
 import { peaksFor, PEAKS_PER_SECOND } from "@/components/timeline/use-waveform";
 import { usePlayhead } from "@/hooks/use-playhead";
+import { isLayerOn, isVoiceOn, layerById, videoLayer } from "@/lib/edl/layers";
 import { segmentAt, speedOf } from "@/lib/edl/segments";
 import { usePlaybackStore } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
 
 const FLOOR_DB = -48;
-const MARKS = [0, -6, -12, -18, -24, -36, -48];
+const MARKS = [0, -12, -24, -48];
 const share = (level: number) => Math.min(1, Math.max(0, 1 - (20 * Math.log10(Math.max(level, 1e-5))) / FLOOR_DB));
 
 /** Level at the playhead, worked out from the same loudness data the waveforms use. */
 function levelAt(frame: number): number {
   const { project } = useProjectStore.getState();
   if (!project) return 0;
-  const { fps, hiddenLanes } = project;
+  const { fps } = project;
   const read = (src: string, sourceFrame: number) => peaksFor(src)?.[Math.floor((sourceFrame / fps) * PEAKS_PER_SECOND)] ?? 0;
   let level = 0;
   const segment = segmentAt(project.aRollSegments, frame);
-  if (segment && !hiddenLanes?.includes("voice")) level += read(project.aRollSrc, segment.sourceStartFrame + (frame - segment.startFrame) * speedOf(segment)) * (segment.volume ?? 1);
+  if (segment && isVoiceOn(project)) level += read(project.aRollSrc, segment.sourceStartFrame + (frame - segment.startFrame) * speedOf(segment)) * (segment.volume ?? 1) * (videoLayer(project).volume ?? 1);
   for (const block of project.audio ?? []) {
-    if (hiddenLanes?.includes(block.track === 0 ? "audio-0" : "audio-1")) continue;
-    if (frame >= block.startFrame && frame < block.startFrame + block.durationInFrames) level += read(block.src, block.sourceStartFrame + frame - block.startFrame) * block.volume;
+    const layer = layerById(project, block.layer);
+    if (!layer || !isLayerOn(project, layer)) continue;
+    if (frame >= block.startFrame && frame < block.startFrame + block.durationInFrames) level += read(block.src, block.sourceStartFrame + frame - block.startFrame) * block.volume * (layer.volume ?? 1);
   }
   return level;
 }
@@ -50,8 +52,8 @@ export function LevelMeter() {
   );
 
   return (
-    <div role="img" aria-label="Sound level" className="flex w-11 shrink-0 gap-1 border-l px-1.5 py-2 max-lg:hidden">
-      <div className="relative w-2.5 overflow-hidden rounded-[2px] bg-black">
+    <div role="img" aria-label="Sound level" className="flex w-9 shrink-0 gap-1 border-l px-1.5 py-2">
+      <div className="relative w-2 overflow-hidden rounded-[2px] bg-black">
         <span ref={bar} className="absolute inset-0 bg-[linear-gradient(to_top,#2fae6b_0_62%,#d9c33a_82%,#ef4b3f_96%)]" style={{ clipPath: "inset(100% 0 0 0)" }} />
         <span ref={hold} className="absolute inset-x-0 h-0.5 bg-white opacity-0" />
       </div>

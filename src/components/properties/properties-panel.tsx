@@ -1,81 +1,188 @@
 "use client";
 
-import { AudioLines, Captions, Film, FlipHorizontal2, Shuffle, Trash2, type LucideIcon } from "lucide-react";
+import { AudioLines, Captions, Eye, EyeOff, Film, FlipHorizontal2, Play, Shuffle, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { ColorRow, NumberRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
+import { ColorRow, Field, NumberRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { KeyframeRow, type KeyedProperty } from "@/components/bench/keyframe-row";
-import { Panel, PanelTitle } from "@/components/bench/panel";
 import { ContentForm } from "@/components/properties/content-form";
 import { SequencePanel } from "@/components/properties/sequence-panel";
-import { applyLoop, applyMotion, applyMove, deleteSelection, previewEdge } from "@/components/studio/actions";
-import { OVERLAY_META, overlayLabel } from "@/components/studio/overlay-meta";
+import { applyFix, applyLoop, applyMotion, applyMove, applyStage, applyTransitionEverywhere, bringForward, deleteSelection, duplicateSelection, openLibrary, previewEdge, removeLayer, replay } from "@/components/studio/actions";
+import { overlayIcon } from "@/components/studio/overlay-meta";
+import { LABEL_NAMES, LAYER_ICONS } from "@/components/timeline/layer-header";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { usePlayhead } from "@/hooks/use-playhead";
 import * as edit from "@/lib/edl/edit";
+import { canDeleteLayer, labelOf, layerItems, layersOf, renameLayer, updateLayer } from "@/lib/edl/layers";
 import { retimeCaptionText } from "@/lib/edl/captions";
 import { sourceEnd, speedOf } from "@/lib/edl/segments";
+import { STAGE_NAMES } from "@/lib/edl/stage";
 import { clamp, formatTimecode } from "@/lib/edl/time";
 import { maxTransitionFrames, MIN_TRANSITION_FRAMES } from "@/lib/edl/transitions";
+import { visibilityOf, type Visibility } from "@/lib/edl/visibility";
 import { EASE_NAMES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES } from "@/lib/library/animations";
+import { blockLabel, overlayKindName } from "@/lib/library/names";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
+import { cn } from "@/lib/utils";
 import { DEFAULT_INTENSITY, defaultColor, defaultDirection, TRANSITION_USES } from "@/remotion/fx/transitions";
 import { getPreset } from "@/remotion/presets";
 import { currentFrame } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
-import { openLibrary, select, useUiStore } from "@/store/ui-store";
-import { CAMERA_MOVES, EASES, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, OVERLAY_TRACKS, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type CaptionBlock, type Ease, type FramingKey, type Grade, type OverlayBlock, type Placement, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
+import { select, setUi, useUiStore } from "@/store/ui-store";
+import { BLENDS, CAMERA_MOVES, EASES, LABELS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Layer, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
 
 const EASE_OPTIONS = EASES.map((value) => ({ value, label: EASE_NAMES[value] }));
+const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", screen: "Screen", lighten: "Lighten", multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light", difference: "Difference" };
 
 /** Follows the selection, never the playhead: nothing here re-renders during playback. */
 export function PropertiesPanel() {
   const selection = useUiStore((state) => state.selection);
+  const count = useUiStore((state) => state.extra.length + 1);
   const project = useProjectStore((state) => state.project)!;
   const find = <T extends { id: string }>(blocks: T[] | undefined) => blocks?.find((block) => block.id === selection?.id);
   let body: ReactNode = null;
-  switch (selection?.track) {
-    case "overlay": {
-      const overlay = find(project.overlays);
-      if (overlay) body = <OverlayProperties key={overlay.id} overlay={overlay} project={project} />;
-      break;
+  if (count > 1) body = <SeveralProperties count={count} />;
+  else
+    switch (selection?.track) {
+      case "overlay": {
+        const overlay = find(project.overlays);
+        if (overlay) body = <OverlayProperties key={overlay.id} overlay={overlay} project={project} />;
+        break;
+      }
+      case "aroll": {
+        const segment = find(project.aRollSegments);
+        if (segment) body = <ClipProperties key={segment.id} segment={segment} project={project} />;
+        break;
+      }
+      case "caption": {
+        const caption = find(project.captions);
+        if (caption) body = <CaptionProperties key={caption.id} caption={caption} project={project} />;
+        break;
+      }
+      case "transition": {
+        const transition = find(project.transitions);
+        if (transition) body = <TransitionProperties key={transition.id} transition={transition} project={project} />;
+        break;
+      }
+      case "audio": {
+        const block = find(project.audio);
+        if (block) body = <AudioProperties key={block.id} block={block} project={project} />;
+        break;
+      }
+      case "layer": {
+        const layer = find(project.layers);
+        if (layer) body = <LayerProperties key={layer.id} layer={layer} project={project} />;
+      }
     }
-    case "aroll": {
-      const segment = find(project.aRollSegments);
-      if (segment) body = <ClipProperties key={segment.id} segment={segment} project={project} />;
-      break;
-    }
-    case "caption": {
-      const caption = find(project.captions);
-      if (caption) body = <CaptionProperties key={caption.id} caption={caption} fps={project.fps} />;
-      break;
-    }
-    case "transition": {
-      const transition = find(project.transitions);
-      if (transition) body = <TransitionProperties key={transition.id} transition={transition} project={project} />;
-      break;
-    }
-    case "audio": {
-      const block = find(project.audio);
-      if (block) body = <AudioProperties key={block.id} block={block} fps={project.fps} />;
-    }
-  }
+  return <div className="thin-scroll h-full min-h-0 overflow-y-auto">{body ?? <SequencePanel />}</div>;
+}
+
+/** Whether the selected thing can be seen at the playhead, and if not, why. */
+function Seen({ project, target }: { project: TimelineProject; target: edit.BlockRef }) {
+  const [answer, setAnswer] = useState<Visibility>({ seen: true });
+  usePlayhead((frame) => {
+    const next = visibilityOf(project, target, frame);
+    setAnswer((old) => (old.seen === next.seen && (old.seen || (!next.seen && old.reason === next.reason)) ? old : next));
+  }, [project, target.id]);
+  const sound = target.track === "audio";
+  if (answer.seen) return <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Eye className="size-3.5 text-value" aria-hidden="true" />{sound ? "Heard" : "On screen"} at the playhead</p>;
+  const { fix } = answer;
   return (
-    <Panel label="Properties">
-      <PanelTitle>Properties</PanelTitle>
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">{body ?? <SequencePanel />}</div>
-    </Panel>
+    <div className="flex items-center gap-2 text-xs">
+      <EyeOff className="size-3.5 shrink-0 text-[#ffc56b]" aria-hidden="true" />
+      <span className="min-w-0 flex-1 text-pretty text-foreground/85">{answer.reason}</span>
+      {fix && answer.action ? <Button variant="secondary" size="xs" className="shrink-0" onClick={() => applyFix(fix)}>{answer.action}</Button> : null}
+    </div>
   );
 }
 
-function Heading({ icon: Icon, title, kind }: { icon: LucideIcon; title: string; kind: string }) {
+/** What is selected: its name, which can be typed over, what sort of thing it is, and whether it shows. */
+function Heading({ icon: Icon, project, target, kind, onPlay }: { icon: LucideIcon; project: TimelineProject; target: edit.BlockRef; kind: string; onPlay?: () => void }) {
+  const label = blockLabel(project, target);
+  const named = target.track === "overlay" || target.track === "aroll" || target.track === "audio";
+  const block = edit.blockById(project, target) as { name?: string } | undefined;
   return (
-    <div className="flex h-10 items-center gap-2 border-b pr-2 pl-3">
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate font-semibold" title={title}>{title}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>
-      <IconButton label={`Delete ${kind.toLowerCase()}`} shortcut="⌫" onClick={deleteSelection}><Trash2 /></IconButton>
+    <div className="border-b px-3 pt-2 pb-2.5">
+      <div className="flex items-center gap-1.5">
+        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {named ? (
+          <input
+            key={target.id}
+            value={block?.name ?? ""}
+            placeholder={label}
+            aria-label={`Name of this ${kind.toLowerCase()}`}
+            title="Type a name of your own"
+            maxLength={60}
+            onChange={(event) => {
+              const { value } = event.target;
+              editProject((p) => (value === "" || value.trim() !== "" ? edit.renameBlock(p, target, value) : p), { mergeKey: `${target.id}:name` });
+            }}
+            onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+            className="h-7 min-w-0 flex-1 truncate rounded-md bg-transparent px-1 font-semibold text-white outline-none placeholder:text-white hover:bg-white/7 focus:bg-field focus:ring-1 focus:ring-ring focus:placeholder:text-muted-foreground"
+          />
+        ) : <span className="min-w-0 flex-1 truncate px-1 font-semibold text-white" title={label}>{label}</span>}
+        {onPlay ? <IconButton label="Play it" onClick={onPlay}><Play /></IconButton> : null}
+        <IconButton label={`Delete ${kind.toLowerCase()}`} shortcut="⌫" onClick={deleteSelection}><Trash2 /></IconButton>
+      </div>
+      <div className="mt-1.5 pl-6"><Seen project={project} target={target} /></div>
     </div>
+  );
+}
+
+function SeveralProperties({ count }: { count: number }) {
+  return (
+    <div className="space-y-3 p-3">
+      <h3 className="font-semibold text-white">{count} items selected</h3>
+      <p className="text-xs text-pretty text-muted-foreground">Drag one of them on the timeline to move them together. Click an item on its own to change its settings.</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onClick={duplicateSelection}>Duplicate</Button>
+        <Button variant="secondary" size="sm" onClick={deleteSelection}><Trash2 aria-hidden="true" />Delete</Button>
+        <Button variant="ghost" size="sm" onClick={() => select(null)}>Deselect</Button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Layers                                                              */
+/* ------------------------------------------------------------------ */
+
+const LAYER_KIND_NAMES: Record<Layer["kind"], string> = { graphics: "Graphics layer", captions: "Captions layer", video: "Video layer", sound: "Sound layer" };
+
+function LayerProperties({ layer, project }: { layer: Layer; project: TimelineProject }) {
+  const { id, kind } = layer;
+  const Icon = LAYER_ICONS[kind];
+  const set = (patch: Partial<Layer>, field: string) => editProject((p) => updateLayer(p, id, patch), { mergeKey: `${id}:${field}` });
+  const items = layerItems(project, layer).length;
+  const sound = kind === "sound";
+  return (
+    <>
+      <div className="border-b px-3 pt-2 pb-2.5">
+        <div className="flex items-center gap-1.5">
+          <span data-label={labelOf(layer)} className="flex size-6 shrink-0 items-center justify-center rounded-md bg-label text-label-ink"><Icon className="size-3.5" aria-hidden="true" /></span>
+          <input value={layer.name} aria-label="Layer name" maxLength={60} onChange={(event) => { const { value } = event.target; editProject((p) => renameLayer(p, id, value), { mergeKey: `${id}:name` }); }} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 font-semibold text-white outline-none hover:bg-white/7 focus:bg-field focus:ring-1 focus:ring-ring" />
+          {canDeleteLayer(layer) ? <IconButton label="Delete layer" onClick={() => removeLayer(id)}><Trash2 /></IconButton> : null}
+        </div>
+        <p className="mt-1 pl-7.5 text-xs text-muted-foreground">{LAYER_KIND_NAMES[kind]}, {items === 1 ? "1 item" : `${items} items`}</p>
+      </div>
+      <Section title="Layer">
+        <Row label="Colour">
+          <div className="flex flex-wrap gap-1.5">
+            {LABELS.map((label) => <button key={label} type="button" data-label={label} aria-label={LABEL_NAMES[label]} title={LABEL_NAMES[label]} aria-pressed={labelOf(layer) === label} onClick={() => set({ label }, "label")} className={cn("size-5 rounded-full bg-label ring-1 ring-white/20 outline-none focus-visible:ring-2 focus-visible:ring-ring", labelOf(layer) === label && "ring-2 ring-white ring-offset-2 ring-offset-panel")} />)}
+          </div>
+        </Row>
+        {sound || kind === "video" ? <SliderRow label={sound ? "Volume" : "Voice volume"} value={layer.volume ?? 1} min={0} max={2} neutral={1} suffix="%" onChange={(volume) => set({ volume }, "volume")} /> : null}
+        {sound ? null : <SliderRow label="Opacity" value={layer.opacity ?? 1} min={0} max={1} neutral={1} suffix="%" onChange={(opacity) => set({ opacity: opacity >= 1 ? undefined : opacity }, "opacity")} />}
+        {sound || kind === "video" ? null : <SelectRow label="Blending" value={layer.blend ?? "normal"} options={BLENDS.map((value) => ({ value, label: BLEND_NAMES[value] }))} onChange={(blend) => set({ blend: blend === "normal" ? undefined : blend }, "blend")} />}
+      </Section>
+      <Section title="Switches">
+        <Switch label={sound ? "Heard" : "Shown"} hint={sound ? "In the preview and in the exported video" : "In the preview and in the exported video"} checked={!layer.hidden} onChange={(on) => set({ hidden: on ? undefined : true }, "hidden")} />
+        {kind === "video" ? <Switch label="Voice" hint="The sound that was recorded with the picture" checked={!layer.muted} onChange={(on) => set({ muted: on ? undefined : true }, "muted")} /> : <Switch label={sound ? "Hear only this" : "Show only this"} hint={sound ? "Other sounds and the voice go quiet" : "Other graphics and captions step aside while you work"} checked={layer.solo ?? false} onChange={(solo) => set({ solo: solo || undefined }, "solo")} />}
+        <Switch label="Locked" hint="Nothing on it can be moved or changed" checked={layer.locked ?? false} onChange={(locked) => set({ locked: locked || undefined }, "locked")} />
+      </Section>
+      {kind === "graphics" ? <p className="px-3 py-3 text-xs text-pretty text-muted-foreground">While this layer is selected, whatever you add from the library goes here.</p> : null}
+    </>
   );
 }
 
@@ -84,7 +191,6 @@ function Heading({ icon: Icon, title, kind }: { icon: LucideIcon; title: string;
 /* ------------------------------------------------------------------ */
 
 function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; project: TimelineProject }) {
-  const { name, icon } = OVERLAY_META[overlay.type];
   const { fps } = project;
   const { palette } = getPreset(project.activePresetId);
   const { id, startFrame, durationInFrames } = overlay;
@@ -110,8 +216,12 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
 
   return (
     <>
-      <Heading icon={icon} title={overlayLabel(overlay)} kind={name} />
+      <Heading icon={overlayIcon(overlay)} project={project} target={{ track: "overlay", id }} kind={overlayKindName(overlay)} onPlay={() => replay({ track: "overlay", id })} />
       <Section title="Content"><ContentForm overlay={overlay} /></Section>
+      <Section title="Speaker" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("layouts")}>Browse</Button>} onReset={overlay.stage ? () => applyStage("full") : undefined}>
+        <StagePicker value={overlay.stage ?? "full"} onChange={(stage) => applyStage(stage)} />
+        <p className="text-xs text-pretty text-muted-foreground">What the speaker’s picture does while this is on screen.</p>
+      </Section>
       <Section title="Transform" onReset={overlay.transform || overlay.keyframes ? () => editProject((p) => edit.resetTransform(p, id)) : undefined}>
         <KeyframeRow label="Position" start={startFrame} length={durationInFrames} properties={[keyed("x"), keyed("y")]} onToggle={toggle("x", "y")}>
           <ScrubNumber label="Position X" value={base.x} read={read("x")} onChange={(x) => set("x", x)} /><span className="text-xs text-muted-foreground">X</span>
@@ -140,11 +250,38 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveOverlay(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimOverlay(p, id, "end", startFrame + frames), { mergeKey: `${id}:length` })} />
-        <Row label="Track">
-          <Segmented label="Track" className="flex-1" value={String(edit.trackOf(overlay))} onChange={(track) => editProject((p) => edit.moveOverlay(p, id, startFrame, Number(track)))} options={Array.from({ length: OVERLAY_TRACKS }, (_, i) => ({ value: String(i), label: `V${i + 2}` }))} />
-        </Row>
+        <SelectRow label="Layer" value={overlay.layer} options={layersOf(project, "graphics").map((l) => ({ value: l.id, label: l.name }))} onChange={(layer) => editProject((p) => edit.moveOverlay(p, id, startFrame, layer))} />
+        <div className="flex gap-1.5"><Button variant="secondary" size="xs" onClick={() => bringForward(id, "front")}>Bring to the front</Button><Button variant="secondary" size="xs" onClick={() => bringForward(id, "back")}>Send back</Button></div>
       </Section>
     </>
+  );
+}
+
+/** Small pictures of each layout: the frame, and where the speaker goes in it. */
+function StagePicker({ value, onChange }: { value: Stage; onChange: (stage: Stage) => void }) {
+  return (
+    <div role="group" aria-label="Speaker layout" className="grid grid-cols-[repeat(auto-fill,minmax(3.4rem,1fr))] gap-1.5">
+      {STAGES.map((stage) => (
+        <button key={stage} type="button" aria-pressed={stage === value} title={STAGE_NAMES[stage]} aria-label={STAGE_NAMES[stage]} onClick={() => onChange(stage)} className={cn("rounded-md p-1 outline-none hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-ring", stage === value && "bg-white/14")}>
+          <StageIcon stage={stage} on={stage === value} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function StageIcon({ stage, on }: { stage: Stage; on?: boolean }) {
+  const boxes: Record<Stage, [x: number, y: number, w: number, h: number, r: number]> = { full: [0, 0, 32, 18, 0], dim: [0, 0, 32, 18, 0], blur: [0, 0, 32, 18, 0], push: [-3, -2, 38, 22, 0], left: [1.5, 1.5, 14.5, 15, 1.5], right: [16, 1.5, 14.5, 15, 1.5], frame: [4, 2, 24, 13.5, 1.5], corner: [21.5, 11, 9, 5.5, 1], circle: [1.5, 9.5, 7, 7, 3.5] };
+  const [x, y, w, h, r] = boxes[stage];
+  const ink = on ? "#ffffff" : "#b9b9c2";
+  return (
+    <svg viewBox="0 0 32 18" className="block w-full rounded-[3px] bg-[#2a2a2f]" aria-hidden="true">
+      <g clipPath="inset(0)" opacity={stage === "dim" ? 0.35 : stage === "blur" ? 0.6 : 1} style={stage === "blur" ? { filter: "blur(0.9px)" } : undefined}>
+        <rect x={x} y={y} width={w} height={h} rx={r} fill={ink} opacity={0.28} />
+        <circle cx={x + w / 2} cy={y + h * 0.4} r={Math.min(w, h) * 0.19} fill={ink} />
+        <path d={`M${x + w / 2 - Math.min(w, h * 1.4) * 0.36} ${y + h}a${Math.min(w, h * 1.4) * 0.36} ${h * 0.36} 0 0 1 ${Math.min(w, h * 1.4) * 0.72} 0Z`} fill={ink} />
+      </g>
+    </svg>
   );
 }
 
@@ -251,7 +388,10 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
 
   return (
     <>
-      <Heading icon={Film} title={`Clip ${index + 1} of ${aRollSegments.length}`} kind="Clip" />
+      <Heading icon={Film} project={project} target={{ track: "aroll", id }} kind="Clip" />
+      <Section title="Layout" actions={segment.stage ? <Button variant="ghost" size="xs" onClick={() => editProject((p) => edit.applyToAllSegments(p, id, "stage"))}>Apply to all</Button> : undefined} onReset={segment.stage ? () => applyStage("full", id) : undefined}>
+        <StagePicker value={segment.stage ?? "full"} onChange={(stage) => applyStage(stage, id)} />
+      </Section>
       <Section title="Transform" onReset={reframed ? () => editProject((p) => edit.updateSegment({ ...p, aRollSegments: p.aRollSegments.map((s) => (s.id === id ? { ...s, keyframes: undefined } : s)) }, id, { zoom: 1, focusX: 0.5, focusY: 0.4, rotation: undefined, mirrored: undefined })) : undefined}>
         <KeyframeRow label="Scale" start={startFrame} length={durationInFrames} properties={[keyed("zoom")]} onToggle={toggle("zoom")}>
           <ScrubNumber label="Scale" value={base.zoom * 100} read={read("zoom", 100)} min={100} max={MAX_ZOOM * 100} step={0.5} suffix=" %" onChange={(zoom) => set("zoom", zoom / 100)} />
@@ -264,6 +404,7 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
           <ScrubNumber label="Rotation" value={base.rotation} read={read("rotation")} min={-180} max={180} precision={1} step={0.25} suffix="°" onChange={(rotation) => set("rotation", rotation)} />
         </KeyframeRow>
         {segment.keyframes ? <KeyframeEase block={segment} track="aroll" /> : null}
+        <Button variant="secondary" size="sm" className="mr-1.5" onClick={() => setUi({ reframing: true })}>Reframe on the picture</Button>
         <Button variant="secondary" size="sm" aria-pressed={segment.mirrored ?? false} onClick={() => editProject((p) => edit.updateSegment(p, id, { mirrored: segment.mirrored ? undefined : true }))}><FlipHorizontal2 aria-hidden="true" />{segment.mirrored ? "Unflip" : "Flip"}</Button>
       </Section>
       <Section title="Speed">
@@ -290,7 +431,8 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
       </Section>
       <Section title="Source">
         <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5">
-          <dt className="text-muted-foreground">On screen</dt><dd className="tabular">{(durationInFrames / fps).toFixed(2)} s</dd>
+          <dt className="text-muted-foreground">Position</dt><dd className="tabular">{index + 1} of {aRollSegments.length}</dd>
+          <dt className="text-muted-foreground">Lasts</dt><dd className="tabular">{(durationInFrames / fps).toFixed(2)} s</dd>
           <dt className="text-muted-foreground">In the original</dt><dd className="tabular">{formatTimecode(segment.sourceStartFrame, fps)} to {formatTimecode(sourceEnd(segment), fps)}</dd>
         </dl>
         {transition ? (
@@ -318,7 +460,7 @@ function TransitionProperties({ transition, project }: { transition: TransitionB
   const set = (patch: Partial<Omit<TransitionBlock, "id">>, mergeKey?: string) => editProject((p) => edit.updateTransition(p, id, patch), { mergeKey });
   return (
     <>
-      <Heading icon={Shuffle} title={TRANSITION_NAMES[kind]} kind="Transition" />
+      <Heading icon={Shuffle} project={project} target={{ track: "transition", id }} kind="Transition" onPlay={() => replay({ track: "transition", id })} />
       <Section title="Effect" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("transitions")}>Browse</Button>}>
         <SelectRow
           label="Type"
@@ -334,29 +476,21 @@ function TransitionProperties({ transition, project }: { transition: TransitionB
       <Section title="Timing">
         <SecondsRow label="Lasts" frames={Math.min(transition.durationInFrames, max)} fps={fps} min={MIN_TRANSITION_FRAMES} onChange={(frames) => set({ durationInFrames: clamp(2 * Math.round(frames / 2), MIN_TRANSITION_FRAMES, max) }, `${id}:length`)} />
         <p className="text-xs text-pretty text-muted-foreground">Up to {(max / fps).toFixed(2)} s here. It needs spare footage on both sides of the cut at {formatTimecode(aRollSegments[index]?.startFrame ?? 0, fps)}.</p>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            const { kind: k, direction, ease, intensity, color, durationInFrames } = transition;
-            editProject((p) => edit.setAllTransitions(p, { kind: k, direction, ease, intensity, color, durationInFrames }));
-          }}
-        >
-          Use on every transition
-        </Button>
+<Button variant="secondary" size="sm" onClick={() => applyTransitionEverywhere({ kind, direction: transition.direction, ease: transition.ease, intensity: transition.intensity, color: transition.color, frames: transition.durationInFrames })}>Use it on every cut</Button>
       </Section>
     </>
   );
 }
 
-function CaptionProperties({ caption, fps }: { caption: CaptionBlock; fps: number }) {
+function CaptionProperties({ caption, project }: { caption: CaptionBlock; project: TimelineProject }) {
   const { id } = caption;
+  const { fps, speakers = [] } = project;
   // The draft keeps spaces and empty states while typing; the video only ever gets whole words.
   const [draft, setDraft] = useState<string | null>(null);
   const text = caption.words.map((word) => word.text).join(" ");
   return (
     <>
-      <Heading icon={Captions} title={text} kind="Caption" />
+      <Heading icon={Captions} project={project} target={{ track: "caption", id }} kind="Caption" />
       <Section title="Words">
         <div onBlur={() => setDraft(null)}>
           <TextField
@@ -371,6 +505,12 @@ function CaptionProperties({ caption, fps }: { caption: CaptionBlock; fps: numbe
             }}
           />
         </div>
+        <Field label="Make a word stand out">
+          <div className="flex flex-wrap gap-1">
+            {caption.words.map((word, i) => <button key={i} type="button" aria-pressed={word.strong ?? false} onClick={() => editProject((p) => edit.toggleStrong(p, id, i))} className={cn("h-6 rounded-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", word.strong ? "bg-white font-semibold text-black" : "bg-white/8 hover:bg-white/14")}>{word.text}</button>)}
+          </div>
+        </Field>
+        {speakers.length > 0 ? <SelectRow label="Speaker" value={caption.speaker ?? "none"} options={[{ value: "none", label: "Not set" }, ...speakers.map((s) => ({ value: s.id, label: s.name }))]} onChange={(speaker) => editProject((p) => edit.updateCaption(p, id, (c) => ({ ...c, speaker: speaker === "none" ? undefined : speaker })))} /> : null}
         <div className="flex flex-wrap gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => editProject((p) => edit.mergeCaption(p, id))}>Join with next</Button>
           <Button variant="secondary" size="sm" onClick={() => select(null)}>Style all captions</Button>
@@ -384,12 +524,13 @@ function CaptionProperties({ caption, fps }: { caption: CaptionBlock; fps: numbe
   );
 }
 
-function AudioProperties({ block, fps }: { block: AudioBlock; fps: number }) {
+function AudioProperties({ block, project }: { block: AudioBlock; project: TimelineProject }) {
   const { id } = block;
+  const { fps } = project;
   const set = (patch: Parameters<typeof edit.updateAudio>[2], field: string) => editProject((p) => edit.updateAudio(p, id, patch), { mergeKey: `${id}:${field}` });
   return (
     <>
-      <Heading icon={AudioLines} title={block.name} kind={block.track === 0 ? "Music" : "Sound"} />
+      <Heading icon={AudioLines} project={project} target={{ track: "audio", id }} kind="Sound" />
       <Section title="Level">
         <SliderRow label="Volume" value={block.volume} min={0} max={2} neutral={1} suffix="%" onChange={(volume) => set({ volume }, "volume")} />
         <SecondsRow label="Fade in" frames={block.fadeInFrames} fps={fps} onChange={(frames) => set({ fadeInFrames: clamp(frames, 0, block.durationInFrames) }, "fadeIn")} />
@@ -399,6 +540,7 @@ function AudioProperties({ block, fps }: { block: AudioBlock; fps: number }) {
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={block.startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveAudio(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={block.durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimAudio(p, id, "end", block.startFrame + frames), { mergeKey: `${id}:length` })} />
+        <SelectRow label="Layer" value={block.layer} options={layersOf(project, "sound").map((l) => ({ value: l.id, label: l.name }))} onChange={(layer) => editProject((p) => edit.moveAudio(p, id, block.startFrame, layer))} />
       </Section>
     </>
   );

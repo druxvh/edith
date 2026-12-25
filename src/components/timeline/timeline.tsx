@@ -1,126 +1,138 @@
 "use client";
 
-import { Eye, EyeOff, Hand, Lock, LockOpen, Magnet, MapPin, MousePointer2, Scissors, Type, Volume2, VolumeX } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type DragEvent, type PointerEvent, type RefObject } from "react";
+import { Copy, Layers2, Magnet, MapPin, Maximize2, Minus, MousePointer2, Music, Plus, Scissors, Shapes, Slice, Trash2, Type } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
 import { IconButton } from "@/components/bench/icon-button";
-import { Panel } from "@/components/bench/panel";
 import { heldItem } from "@/components/library/drag";
-import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyTransition } from "@/components/studio/actions";
-import { audioLane, CaptionLane, overlayLane, SurfaceContext, TransitionLane, VideoLane, VoiceLane } from "@/components/timeline/blocks";
+import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyStage, applyTransition, deleteSelection, duplicateSelection, newId, newLayer, splitAtPlayhead } from "@/components/studio/actions";
 import { BlockMenu } from "@/components/timeline/block-menu";
-import { COMPACT_QUERY, headerWidth, overlayTrackAt, snap, snapPoints, type DragSurface } from "@/components/timeline/drag";
+import { clock, rowAt, snap, SNAP_PX, snapPoints, type DragSurface, type RowTarget } from "@/components/timeline/drag";
+import { LayerHeader } from "@/components/timeline/layer-header";
 import { LevelMeter } from "@/components/timeline/level-meter";
+import { CaptionsRow, GraphicsRow, SoundRow, SurfaceContext, VideoRow } from "@/components/timeline/rows";
+import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useElementSize } from "@/hooks/use-element-size";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePlayhead } from "@/hooks/use-playhead";
-import { nearestCut, toggleHidden, toggleLocked, trackOf } from "@/lib/edl/edit";
+import { nearestCut, type BlockRef } from "@/lib/edl/edit";
+import { addLayer, isLayerOn, labelOf } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
 import { clamp, formatClock, formatTimecode } from "@/lib/edl/time";
 import { SOUNDS } from "@/lib/library/animations";
 import { GRAPHICS } from "@/lib/library/graphics";
+import { MOTION_TEMPLATES } from "@/lib/library/motion";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
+import { setPreference, useLayout } from "@/store/layout-store";
 import { currentFrame, pausePlayback, seekTo, togglePlayback, usePlaybackStore } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
-import { MAX_PX_PER_SECOND, select, setTimelineScale, setUi, useUiStore, type Tool, type TrackId } from "@/store/ui-store";
-import type { Lane } from "@/types/timeline";
+import { MAX_PX_PER_SECOND, select, selectedRefs, setTimelineScale, setUi, useUiStore, type TrackId } from "@/store/ui-store";
+import type { Layer, LayerKind } from "@/types/timeline";
 
-interface LaneSpec {
-  lane: Lane;
-  code: string;
-  name: string;
-  height: number;
-  Blocks: ComponentType<{ ppf: number }>;
-  sound?: boolean;
-}
-const LANES: LaneSpec[] = [
-  { lane: "captions", code: "C1", name: "Captions", height: 28, Blocks: CaptionLane },
-  { lane: "overlay-2", code: "V4", name: "Graphics 3", height: 30, Blocks: overlayLane(2) },
-  { lane: "overlay-1", code: "V3", name: "Graphics 2", height: 30, Blocks: overlayLane(1) },
-  { lane: "overlay-0", code: "V2", name: "Charts & Motion", height: 32, Blocks: overlayLane(0) },
-  { lane: "transitions", code: "T1", name: "Transitions", height: 22, Blocks: TransitionLane },
-  { lane: "video", code: "V1", name: "A-Roll", height: 54, Blocks: VideoLane },
-  { lane: "voice", code: "A1", name: "Voice", height: 34, Blocks: VoiceLane, sound: true },
-  { lane: "audio-0", code: "A2", name: "Music", height: 32, Blocks: audioLane(0), sound: true },
-  { lane: "audio-1", code: "A3", name: "Effects", height: 32, Blocks: audioLane(1), sound: true },
-];
+const ROW_HEIGHT: Record<LayerKind, number> = { captions: 28, graphics: 32, video: 82, sound: 34 };
+export const rowHeight = (layer: Layer) => layer.height ?? ROW_HEIGHT[layer.kind];
 
 /** Room before 0:00 for the playhead's handle, and after the end for dragging. */
-const PAD_START = 10;
-const PAD_END = 40;
+const PAD_START = 12;
+const PAD_END = 48;
+const RULER = 26;
+const NARROW_HEADERS = 44;
 
-const TOOLS: { id: Tool; label: string; shortcut: string; icon: typeof Hand }[] = [
-  { id: "select", label: "Selection tool", shortcut: "V", icon: MousePointer2 },
-  { id: "razor", label: "Razor tool", shortcut: "C", icon: Scissors },
-  { id: "hand", label: "Hand tool", shortcut: "H", icon: Hand },
-];
 const PLAIN_TEXT = GRAPHICS.find((g) => g.name === "Plain text")!;
+export const templateById = (id: string) => GRAPHICS.find((g) => g.id === id) ?? MOTION_TEMPLATES.find((g) => g.id === id);
 
 export function Timeline() {
   return (
-    <div className="flex h-full min-h-0 gap-1">
-      <ToolStrip />
-      <Panel label="Timeline" className="flex-1">
-        <TimelineBar />
-        <div className="flex min-h-0 flex-1">
-          <Lanes />
-          <LevelMeter />
-        </div>
-      </Panel>
+    <div className="flex h-full min-h-0 flex-col">
+      <TimelineBar />
+      <div className="flex min-h-0 flex-1">
+        <Lanes />
+        <LevelMeter />
+      </div>
     </div>
   );
 }
 
-function ToolStrip() {
-  const tool = useUiStore((state) => state.tool);
-  return (
-    <div role="toolbar" aria-label="Tools" aria-orientation="vertical" className="flex w-10 shrink-0 flex-col items-center gap-1 rounded-lg bg-panel py-1.5">
-      {TOOLS.map(({ id, label, shortcut, icon: Icon }) => (
-        <IconButton key={id} label={label} shortcut={shortcut} side="right" onClick={() => setUi({ tool: id })} aria-pressed={tool === id} className={tool === id ? "bg-blue text-white hover:bg-blue" : undefined}><Icon /></IconButton>
-      ))}
-      <span className="my-1 h-px w-5 bg-line" />
-      <IconButton label="Add text at the playhead" shortcut="T" side="right" onClick={() => addGraphic(PLAIN_TEXT)}><Type /></IconButton>
-    </div>
-  );
-}
+/* ------------------------------------------------------------------ */
+/* Toolbar                                                             */
+/* ------------------------------------------------------------------ */
+
+const Rule = () => <span className="mx-1 h-4 w-px shrink-0 bg-line" />;
 
 function TimelineBar() {
   const fps = useProjectStore((state) => state.project!.fps);
   const snapping = useUiStore((state) => state.snapping);
+  const tool = useUiStore((state) => state.tool);
+  const selected = useUiStore((state) => state.selection !== null);
   const timecode = useRef<HTMLSpanElement>(null);
+  const [measure, size] = useElementSize<HTMLDivElement>();
+  const roomy = (size?.width ?? 0) > 760;
   usePlayhead((frame) => {
     if (timecode.current) timecode.current.textContent = formatTimecode(frame, fps);
   }, [fps]);
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b px-3">
-      <span ref={timecode} className="w-[72px] text-[0.9375rem] font-semibold text-value tabular" />
-      <span className="mx-1.5 h-4 w-px bg-line" />
-      <IconButton label="Snap to edges" shortcut="S" active={snapping} onClick={() => setUi({ snapping: !snapping })}><Magnet /></IconButton>
+    <div ref={measure} role="toolbar" aria-label="Timeline tools" className="flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
+      <span ref={timecode} className="mr-1 w-[74px] shrink-0 font-mono text-[13px] font-medium text-value tabular" />
+      <Rule />
+      <IconButton label="Select and move" shortcut="V" active={tool === "select"} onClick={() => setUi({ tool: "select" })}><MousePointer2 /></IconButton>
+      <IconButton label="Razor: click a clip to cut it" shortcut="C" active={tool === "razor"} className={tool === "razor" ? "bg-value text-black hover:bg-value hover:text-black" : undefined} onClick={() => setUi({ tool: tool === "razor" ? "select" : "razor" })}><Slice /></IconButton>
+      <Rule />
+      {roomy ? (
+        <Button variant="ghost" size="xs" onClick={splitAtPlayhead} title="Split at the playhead (⌘K)"><Scissors aria-hidden="true" />Split</Button>
+      ) : (
+        <IconButton label="Split at the playhead" shortcut="⌘K" onClick={splitAtPlayhead}><Scissors /></IconButton>
+      )}
+      <IconButton label="Duplicate" shortcut="⌘D" disabled={!selected} onClick={duplicateSelection}><Copy /></IconButton>
+      <IconButton label="Delete" shortcut="⌫" disabled={!selected} onClick={deleteSelection}><Trash2 /></IconButton>
+      <Rule />
+      {roomy ? (
+        <Button variant="ghost" size="xs" onClick={() => addGraphic(PLAIN_TEXT)} title="Add text at the playhead (T)"><Type aria-hidden="true" />Text</Button>
+      ) : (
+        <IconButton label="Add text at the playhead" shortcut="T" onClick={() => addGraphic(PLAIN_TEXT)}><Type /></IconButton>
+      )}
+      <AddLayer>
+        {roomy ? <Button variant="ghost" size="xs"><Layers2 aria-hidden="true" />Add layer</Button> : <Button variant="ghost" size="icon-sm" aria-label="Add a layer" title="Add a layer"><Layers2 aria-hidden="true" /></Button>}
+      </AddLayer>
       <IconButton label="Add or remove a marker" shortcut="M" onClick={addMarker}><MapPin /></IconButton>
-      <span className="ml-auto truncate text-xs text-muted-foreground max-lg:hidden">Drag anything from the library onto a track</span>
+      <span className="min-w-2 flex-1" />
+      <IconButton label={snapping ? "Snapping is on" : "Snapping is off"} shortcut="S" active={snapping} onClick={() => setUi({ snapping: !snapping })}><Magnet /></IconButton>
+      <Rule />
+      <IconButton label="Zoom out" shortcut="−" onClick={() => zoomTimeline("out")}><Minus /></IconButton>
+      <IconButton label="Zoom in" shortcut="+" onClick={() => zoomTimeline("in")}><Plus /></IconButton>
+      <IconButton label="Show the whole video" shortcut="\" onClick={() => zoomTimeline("fit")}><Maximize2 /></IconButton>
     </div>
   );
 }
 
-function LaneHeader({ spec, width }: { spec: LaneSpec; width: number }) {
-  const hidden = useProjectStore((state) => state.project!.hiddenLanes?.includes(spec.lane) ?? false);
-  const locked = useProjectStore((state) => state.project!.lockedLanes?.includes(spec.lane) ?? false);
-  const [On, Off] = spec.sound ? [Volume2, VolumeX] : [Eye, EyeOff];
-  const verb = spec.sound ? (hidden ? "Unmute" : "Mute") : hidden ? "Show" : "Hide";
-  const small = "size-5 max-lg:hidden [&_svg:not([class*='size-'])]:size-3.5";
+function AddLayer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky left-0 z-40 flex shrink-0 items-center gap-1 border-r border-b border-b-black/40 bg-panel pr-1 pl-1.5" style={{ width }}>
-      <span className={cn("flex h-5 w-6 shrink-0 items-center justify-center rounded-[3px] text-[11px] font-semibold", hidden ? "bg-[#333] text-muted-foreground" : "bg-blue/85 text-white")}>{spec.code}</span>
-      <span className={cn("min-w-0 flex-1 truncate text-xs max-lg:hidden", hidden && "text-muted-foreground line-through")} title={spec.name}>{spec.name}</span>
-      {spec.lane === "voice" ? null : (
-        <IconButton label={`${locked ? "Unlock" : "Lock"} ${spec.name}`} className={cn(small, locked ? "text-[#ffb84d]" : "text-[#7d7d7d]")} onClick={() => editProject((p) => toggleLocked(p, spec.lane))}>
-          {locked ? <Lock /> : <LockOpen />}
-        </IconButton>
-      )}
-      <IconButton label={`${verb} ${spec.name}`} className={cn(small, hidden ? "text-destructive" : "text-[#b5b5b5]")} onClick={() => editProject((p) => toggleHidden(p, spec.lane))}>
-        {hidden ? <Off /> : <On />}
-      </IconButton>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
+        <DropdownMenuItem onSelect={() => newLayer("graphics")}><Shapes />Graphics layer</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => newLayer("sound")}><Music />Sound layer</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Rows                                                                */
+/* ------------------------------------------------------------------ */
+
+function Row({ layer, ppf, total, headers, dropping, container, onLine }: { layer: Layer; ppf: number; total: number; headers: number; dropping: boolean; container: () => HTMLElement | null; onLine: (y: number | null) => void }) {
+  const height = rowHeight(layer);
+  const on = useProjectStore((state) => isLayerOn(state.project!, layer));
+  const selected = useUiStore((state) => state.selection?.track === "layer" && state.selection.id === layer.id);
+  return (
+    <div className="flex shrink-0" data-layer={layer.id} data-kind={layer.kind} data-label={labelOf(layer)} style={{ height }}>
+      <LayerHeader layer={layer} width={headers} height={height} container={container} onLine={onLine} />
+      <div role="group" aria-label={layer.name} className={cn("relative flex-1 border-b border-black/50", dropping ? "bg-value/20" : selected ? "bg-[#17171b]" : "bg-lane")}>
+        <div className={cn("absolute inset-y-0 transition-opacity", !on && "opacity-35", layer.locked && "[background-image:repeating-linear-gradient(135deg,rgb(255_255_255/0.05)_0_4px,transparent_4px_9px)]")} style={{ left: PAD_START, width: total * ppf, transform: "translateX(var(--ripple))" }}>
+          {layer.kind === "video" ? <VideoRow layer={layer} ppf={ppf} height={height - 1} /> : layer.kind === "captions" ? <CaptionsRow ppf={ppf} /> : layer.kind === "sound" ? <SoundRow layer={layer} ppf={ppf} height={height - 1} /> : <GraphicsRow layer={layer} ppf={ppf} />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -128,16 +140,20 @@ function LaneHeader({ spec, width }: { spec: LaneSpec; width: number }) {
 function Lanes() {
   const total = useProjectStore((state) => state.project!.durationInFrames);
   const fps = useProjectStore((state) => state.project!.fps);
-  const usedTracks = useProjectStore((state) => state.project!.overlays.reduce((top, o) => Math.max(top, trackOf(o)), 0));
+  const layers = useProjectStore((state) => state.project!.layers);
   const pxPerSecond = useUiStore((state) => state.pxPerSecond);
   const dragPxPerSecond = useUiStore((state) => state.dragPxPerSecond);
   const tool = useUiStore((state) => state.tool);
-  const HEADER = headerWidth(useMediaQuery(COMPACT_QUERY));
+  const wanted = useLayout((state) => state.headers);
 
   const scroller = useRef<HTMLDivElement>(null);
   const bench = useRef<HTMLDivElement>(null);
   const origin = useRef<HTMLDivElement>(null);
   const guide = useRef<HTMLDivElement>(null);
+  const insert = useRef<HTMLDivElement>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const razor = useRef<HTMLDivElement>(null);
+  const marquee = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const scrubbing = useRef(false);
   const [measure, size] = useElementSize<HTMLDivElement>();
@@ -149,14 +165,14 @@ function Lanes() {
     [measure],
   );
 
-  const viewport = Math.max(0, (size?.width ?? 0) - HEADER);
+  // On a narrow timeline the names give way to icons, so there is room left for the clips.
+  const headers = (size?.width ?? 1000) < 460 ? NARROW_HEADERS : Math.min(wanted, (size?.width ?? 1000) * 0.4);
+  const viewport = Math.max(0, (size?.width ?? 0) - headers);
   const seconds = total / fps;
   const fit = Math.max(1, (viewport - PAD_START - PAD_END) / seconds);
   const max = Math.max(MAX_PX_PER_SECOND, fit * 4);
   const scale = dragPxPerSecond ?? clamp(pxPerSecond ?? fit, fit, max);
   const ppf = scale / fps;
-  // One empty graphics track is always on offer above the highest one in use.
-  const lanes = LANES.filter(({ lane }) => lane !== "overlay-2" || usedTracks >= 1);
 
   /* Zooming keeps one moment still on screen: the playhead, or whatever is under the pointer. */
   const anchor = useRef<{ frame: number; x: number } | null>(null);
@@ -180,7 +196,7 @@ function Lanes() {
     if (!event.ctrlKey && !event.metaKey && !event.altKey) return;
     event.preventDefault();
     const element = scroller.current!;
-    const x = event.clientX - element.getBoundingClientRect().left - HEADER;
+    const x = event.clientX - element.getBoundingClientRect().left - headers;
     zoomTo(scale * Math.exp(-event.deltaY * 0.006), { frame: (x + element.scrollLeft - PAD_START) / ppf, x });
   });
   const onZoomKey = useEffectEvent((event: Event) => {
@@ -208,41 +224,23 @@ function Lanes() {
       const x = frame * ppf;
       playhead.current.style.transform = `translateX(${x}px)`;
       const left = element.scrollLeft;
-      const outside = x < left - PAD_START || x > left + element.clientWidth - HEADER - PAD_END;
-      if (outside && !scrubbing.current && useUiStore.getState().dragPxPerSecond === null) element.scrollLeft = Math.max(0, x - 40);
+      const outside = x < left - PAD_START || x > left + element.clientWidth - headers - PAD_END;
+      if (outside && !scrubbing.current && useUiStore.getState().dragPxPerSecond === null) element.scrollLeft = Math.max(0, x - 60);
     },
-    [ppf],
+    [ppf, headers],
   );
 
   const frameAt = (clientX: number) => (clientX - origin.current!.getBoundingClientRect().left) / ppf;
+  const line = (y: number | null) => {
+    if (!insert.current || !bench.current) return;
+    insert.current.style.opacity = y === null ? "0" : "1";
+    if (y !== null) insert.current.style.transform = `translateY(${y - bench.current.getBoundingClientRect().top}px)`;
+  };
 
-  /** A press on empty timeline moves the playhead, or pans with the hand tool. */
-  const press = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+  /** Runs a pointer gesture on the scroller until it is let go. */
+  const follow = (event: PointerEvent<HTMLElement>, move: (e: globalThis.PointerEvent) => void, end: (e: globalThis.PointerEvent) => void = () => {}) => {
     const element = scroller.current!;
-    const box = element.getBoundingClientRect();
-    // Track headers and scrollbars are not timeline.
-    if (event.clientX < box.left + HEADER || event.clientY > box.top + element.clientHeight || event.clientX > box.left + element.clientWidth) return;
     element.setPointerCapture(event.pointerId);
-    let move: (e: globalThis.PointerEvent) => void;
-    let end = (_e: globalThis.PointerEvent) => {};
-    if (tool === "hand") {
-      const from = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop };
-      move = (e) => {
-        element.scrollLeft = from.left - (e.clientX - from.x);
-        element.scrollTop = from.top - (e.clientY - from.y);
-      };
-    } else {
-      const wasPlaying = usePlaybackStore.getState().playing;
-      pausePlayback();
-      scrubbing.current = true;
-      move = (e) => seekTo(clamp(frameAt(e.clientX), 0, total - 1));
-      end = (e) => {
-        scrubbing.current = false;
-        if (wasPlaying) togglePlayback(e);
-      };
-      move(event.nativeEvent);
-    }
     const stop = (e: globalThis.PointerEvent) => {
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", stop);
@@ -254,13 +252,75 @@ function Lanes() {
     element.addEventListener("pointercancel", stop);
   };
 
+  const pan = (event: PointerEvent<HTMLElement>) => {
+    event.preventDefault();
+    const element = scroller.current!;
+    const from = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop };
+    follow(event, (e) => {
+      element.scrollLeft = from.left - (e.clientX - from.x);
+      element.scrollTop = from.top - (e.clientY - from.y);
+    });
+  };
+
+  const scrub = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const wasPlaying = usePlaybackStore.getState().playing;
+    pausePlayback();
+    scrubbing.current = true;
+    const move = (e: { clientX: number }) => seekTo(clamp(frameAt(e.clientX), 0, total - 1));
+    move(event);
+    follow(event, move, (e) => {
+      scrubbing.current = false;
+      if (wasPlaying) togglePlayback(e);
+    });
+  };
+
+  /** On empty timeline a click moves the playhead there and a drag draws a box that selects. */
+  const press = (event: PointerEvent<HTMLDivElement>) => {
+    const element = scroller.current!;
+    if (event.button === 1) return pan(event);
+    if (event.button !== 0) return;
+    const box = element.getBoundingClientRect();
+    // Row headers and scrollbars are not timeline.
+    if (event.clientX < box.left + headers || event.clientY > box.top + element.clientHeight || event.clientX > box.left + element.clientWidth) return;
+    const adding = event.shiftKey || event.metaKey || event.ctrlKey;
+    const kept = adding ? selectedRefs() : [];
+    const from = { x: event.clientX, y: event.clientY, scroll: element.scrollLeft };
+    let drawn = false;
+    follow(
+      event,
+      (e) => {
+        if (!drawn && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5) return;
+        drawn = true;
+        const area = { left: Math.min(from.x - (element.scrollLeft - from.scroll), e.clientX), right: Math.max(from.x - (element.scrollLeft - from.scroll), e.clientX), top: Math.min(from.y, e.clientY), bottom: Math.max(from.y, e.clientY) };
+        const base = bench.current!.getBoundingClientRect();
+        Object.assign(marquee.current!.style, { opacity: "1", left: `${area.left - base.left}px`, top: `${area.top - base.top}px`, width: `${area.right - area.left}px`, height: `${area.bottom - area.top}px` });
+        const hits = [...bench.current!.querySelectorAll<HTMLElement>("[data-block]")].flatMap((block): BlockRef[] => {
+          const b = block.getBoundingClientRect();
+          if (b.right < area.left || b.left > area.right || b.bottom < area.top || b.top > area.bottom) return [];
+          const [track, id] = block.dataset.block!.split(":");
+          return track === "transition" ? [] : [{ track: track as TrackId, id }];
+        });
+        const all = [...kept, ...hits.filter((h) => !kept.some((k) => k.id === h.id))];
+        select(all[0] ?? null, all.slice(1));
+      },
+      () => {
+        marquee.current!.style.opacity = "0";
+        if (drawn || adding) return;
+        select(null);
+        seekTo(clamp(frameAt(from.x), 0, total - 1));
+      },
+    );
+  };
+
   const surface = useCallback((): DragSurface | null => {
-    if (!scroller.current || !bench.current || !origin.current || !guide.current) return null;
-    return { scroller: scroller.current, bench: bench.current, origin: origin.current, guide: guide.current };
-  }, []);
+    if (!scroller.current || !bench.current || !origin.current || !guide.current || !insert.current || !tip.current) return null;
+    return { scroller: scroller.current, bench: bench.current, origin: origin.current, guide: guide.current, insert: insert.current, tip: tip.current, headers: () => headers };
+  }, [headers]);
 
   /* Dropping things from the library or the desktop. */
-  const [dropping, setDropping] = useState<Lane | "cut" | "block" | null>(null);
+  const [dropping, setDropping] = useState<string | null>(null);
   const over = (event: DragEvent) => {
     const item = heldItem();
     if (!item && !event.dataTransfer.types.includes("Files")) return;
@@ -268,25 +328,54 @@ function Lanes() {
     event.dataTransfer.dropEffect = "copy";
     const project = useProjectStore.getState().project!;
     const at = frameAt(event.clientX);
+    const video = layers.find((l) => l.kind === "video")!.id;
+    const say = (text: string) => {
+      tip.current!.textContent = text;
+      tip.current!.style.opacity = "1";
+      tip.current!.style.transform = `translate(${event.clientX + 14}px, ${event.clientY + 18}px)`;
+    };
+    const mark = (frame: number | null) => {
+      guide.current!.style.opacity = frame === null ? "0" : "1";
+      if (frame !== null) guide.current!.style.transform = `translateX(${frame * ppf}px)`;
+    };
     if (item?.kind === "transition") {
       const cut = nearestCut(project, at);
-      guide.current!.style.opacity = cut ? "1" : "0";
-      if (cut) guide.current!.style.transform = `translateX(${cut.startFrame * ppf}px)`;
-      setDropping("cut");
+      mark(cut?.startFrame ?? null);
+      say(cut ? `On the cut at ${clock(cut.startFrame, fps)}` : "No cut has room for a transition");
+      setDropping(video);
+      return;
+    }
+    if (item?.kind === "look" || item?.kind === "move") {
+      const clip = segmentAt(project.aRollSegments, at);
+      mark(null);
+      say(clip ? (clip.name ?? `Clip ${project.aRollSegments.indexOf(clip) + 1}`) : "Drop on a clip");
+      setDropping(video);
       return;
     }
     if (item && item.kind !== "graphic" && item.kind !== "sound") {
-      setDropping("block");
+      say("Drop on a graphic");
       return;
     }
-    const snapped = useUiStore.getState().snapping ? snap([at], snapPoints(project, null), 8 / ppf)?.at : undefined;
-    guide.current!.style.opacity = "1";
-    guide.current!.style.transform = `translateX(${clamp(snapped ?? at, 0, total) * ppf}px)`;
-    setDropping(item?.kind === "sound" ? "audio-1" : (`overlay-${overlayTrackAt(event.clientY) ?? 0}` as Lane));
+    const snapped = useUiStore.getState().snapping ? snap([at], snapPoints(project), SNAP_PX / ppf)?.at : undefined;
+    const frame = clamp(snapped ?? at, 0, total);
+    mark(frame);
+    const row = rowAt(event.clientY, item?.kind === "sound" ? "sound" : "graphics", bench.current!);
+    line(row && "insert" in row ? row.y : null);
+    setDropping(row && "layer" in row ? row.layer : null);
+    say(`${clock(frame, fps)}  ·  ${row && "layer" in row ? layers.find((l) => l.id === row.layer)?.name : "New layer"}`);
   };
   const endDrop = () => {
-    if (guide.current) guide.current.style.opacity = "0";
+    for (const element of [guide, tip]) if (element.current) element.current.style.opacity = "0";
+    line(null);
     setDropping(null);
+  };
+  /** The layer to drop on, made first when the drop was between two rows. */
+  const layerFor = (row: RowTarget | null, kind: "graphics" | "sound"): string | undefined => {
+    if (!row) return undefined;
+    if ("layer" in row) return row.layer;
+    const id = newId("layer");
+    editProject((p) => addLayer(p, kind, id, { index: row.insert }), { mergeKey: `drop:${id}` });
+    return id;
   };
   const drop = (event: DragEvent) => {
     event.preventDefault();
@@ -294,24 +383,29 @@ function Lanes() {
     const item = heldItem();
     const project = useProjectStore.getState().project!;
     const raw = clamp(frameAt(event.clientX), 0, total - 1);
-    const at = Math.round((useUiStore.getState().snapping ? snap([raw], snapPoints(project, null), 8 / ppf)?.at : undefined) ?? raw);
-    const track = overlayTrackAt(event.clientY) ?? undefined;
+    const at = Math.round((useUiStore.getState().snapping ? snap([raw], snapPoints(project), SNAP_PX / ppf)?.at : undefined) ?? raw);
     const block = document.elementsFromPoint(event.clientX, event.clientY).map((e) => e.closest<HTMLElement>("[data-block]")).find(Boolean)?.dataset.block?.split(":");
+    const clip = segmentAt(project.aRollSegments, raw)?.id;
     if (!item) {
-      for (const file of event.dataTransfer.files) addFile(file, at, track);
+      for (const file of event.dataTransfer.files) {
+        const sound = file.type.startsWith("audio/");
+        addFile(file, { atFrame: at, layer: layerFor(rowAt(event.clientY, sound ? "sound" : "graphics", bench.current!), sound ? "sound" : "graphics") });
+      }
       return;
     }
     switch (item.kind) {
       case "graphic":
-        return addGraphic(GRAPHICS.find((g) => g.id === item.id)!, at, track);
+        return addGraphic(templateById(item.id)!, { atFrame: at, layer: layerFor(rowAt(event.clientY, "graphics", bench.current!), "graphics") });
       case "sound":
-        return addSound(SOUNDS.find((s) => s.id === item.id)!, at);
+        return addSound(SOUNDS.find((s) => s.id === item.id)!, at, layerFor(rowAt(event.clientY, "sound", bench.current!), "sound"));
       case "transition":
         return applyTransition(TRANSITIONS.find((t) => t.id === item.id)!, nearestCut(project, raw)?.id);
       case "look":
-        return applyLook(item.look, segmentAt(project.aRollSegments, raw)?.id);
+        return applyLook(item.look, clip);
       case "move":
-        return applyMove(item.move, segmentAt(project.aRollSegments, raw)?.id);
+        return applyMove(item.move, clip);
+      case "stage":
+        return applyStage(item.stage, block?.[0] === "aroll" ? block[1] : clip);
       case "motion":
         return applyMotion(item.edge, item.motion, block?.[0] === "overlay" ? block[1] : undefined);
       case "loop":
@@ -320,8 +414,18 @@ function Lanes() {
   };
 
   const openMenu = (event: React.MouseEvent) => {
+    // A row's own menu has already answered.
+    if (event.defaultPrevented) return;
     const block = (event.target as Element).closest<HTMLElement>("[data-block]")?.dataset.block?.split(":");
-    select(block ? { track: block[0] as TrackId, id: block[1] } : null);
+    if (!block) return select(null);
+    const ref: BlockRef = { track: block[0] as TrackId, id: block[1] };
+    if (!selectedRefs().some((r) => r.id === ref.id)) select(ref);
+  };
+
+  const resizeHeaders = (event: PointerEvent<HTMLElement>) => {
+    event.stopPropagation();
+    const from = { x: event.clientX, width: headers };
+    follow(event, (e) => setPreference({ headers: Math.round(clamp(from.width + e.clientX - from.x, 112, 320)) }));
   };
 
   return (
@@ -332,50 +436,47 @@ function Lanes() {
             ref={setScroller}
             data-testid="timeline-scroller"
             onPointerDown={press}
+            onPointerMove={(event) => {
+              if (tool !== "razor" || !razor.current || !origin.current) return;
+              razor.current.style.transform = `translateX(${event.clientX - origin.current.getBoundingClientRect().left}px)`;
+            }}
             onDragOver={over}
             onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && endDrop()}
             onDrop={drop}
-            className={cn("edith-lanes relative min-h-0 flex-1 overflow-auto overscroll-contain", tool === "razor" && "[&_[data-block]]:cursor-crosshair", tool === "hand" && "cursor-grab [&_[data-block]]:cursor-grab")}
+            className={cn("edith-lanes group/lanes relative min-h-0 flex-1 overflow-auto overscroll-contain bg-lane", tool === "razor" && "[&_[data-block]]:cursor-crosshair")}
           >
-            <div ref={bench} className="relative flex min-h-full flex-col touch-none" style={{ width: HEADER + PAD_START + total * ppf + PAD_END, "--ripple": "0px" } as React.CSSProperties}>
-              <div className="sticky top-0 z-30 flex h-6 shrink-0 border-b border-black/40 bg-panel">
-                <div className="sticky left-0 z-50 shrink-0 border-r bg-panel" style={{ width: HEADER }} />
-                {size ? <Ruler scale={scale} seconds={seconds} /> : null}
+            <div ref={bench} className="relative flex min-h-full flex-col touch-none" style={{ width: headers + PAD_START + total * ppf + PAD_END, "--ripple": "0px" } as React.CSSProperties}>
+              <div className="sticky top-0 z-50 flex shrink-0 border-b border-black/50 bg-panel" style={{ height: RULER }}>
+                <div className="sticky left-0 z-50 flex shrink-0 items-center border-r bg-panel pl-2 text-[11px] text-muted-foreground" style={{ width: headers }}>
+                  {headers > NARROW_HEADERS ? <span className="flex-1">Layers</span> : null}
+                  <AddLayer><button type="button" aria-label="Add a layer" title="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="mr-1.5 flex size-5 items-center justify-center rounded-[5px] outline-none hover:bg-white/12 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3.5" aria-hidden="true" /></button></AddLayer>
+                  {headers > NARROW_HEADERS ? <span onPointerDown={resizeHeaders} title="Drag to change the width of the names" className="absolute inset-y-0 -right-[3px] w-1.5 cursor-col-resize touch-none hover:bg-value/60" /> : null}
+                </div>
+                {size ? <Ruler scale={scale} seconds={seconds} onScrub={scrub} /> : null}
               </div>
               {size ? (
                 <SurfaceContext value={surface}>
-                  {lanes.map((spec) => (
-                    <div key={spec.lane} className="flex shrink-0" style={{ height: spec.height }}>
-                      <LaneHeader spec={spec} width={HEADER} />
-                      <div
-                        role="group"
-                        aria-label={spec.name}
-                        data-lane={spec.lane}
-                        onPointerDown={(event) => event.button === 0 && tool !== "hand" && select(null)}
-                        className={cn("relative flex-1 border-b border-black/40 bg-[#181818]", dropping === spec.lane && "bg-blue/25", dropping === "cut" && spec.lane === "transitions" && "bg-blue/25")}
-                      >
-                        <div className="absolute inset-y-0" style={{ left: PAD_START, width: total * ppf, transform: "translateX(var(--ripple))" }}>
-                          <spec.Blocks ppf={ppf} />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="flex flex-1"><div className="sticky left-0 z-40 shrink-0 border-r bg-panel" style={{ width: HEADER }} /></div>
+                  {layers.map((layer) => <Row key={layer.id} layer={layer} ppf={ppf} total={total} headers={headers} dropping={dropping === layer.id} container={() => bench.current} onLine={line} />)}
+                  <div className="flex min-h-6 flex-1"><div className="sticky left-0 z-40 shrink-0 border-r bg-panel" style={{ width: headers }} /></div>
                 </SurfaceContext>
               ) : null}
-              <div ref={origin} className="pointer-events-none absolute inset-y-0 z-[35] w-0" style={{ left: HEADER + PAD_START }} aria-hidden="true">
+              <div ref={origin} className="pointer-events-none absolute inset-y-0 z-[45] w-0" style={{ left: headers + PAD_START }} aria-hidden="true">
                 <Markers ppf={ppf} />
-                <div ref={guide} className="absolute inset-y-0 left-0 w-px bg-white opacity-0" />
-                <div ref={playhead} data-testid="playhead" className="absolute inset-y-0 left-0 w-px bg-value">
-                  <span className="absolute top-1.5 left-1/2 h-4 w-3 -translate-x-1/2 rounded-t-[2px] bg-value [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" />
+                <div ref={guide} className="absolute inset-y-0 left-0 w-px bg-[#ff5fd2] opacity-0" />
+                <div ref={razor} className={cn("absolute inset-y-0 left-0 w-px bg-white opacity-0", tool === "razor" && "group-hover/lanes:opacity-90")} />
+                <div ref={playhead} data-testid="playhead" className="absolute inset-y-0 left-0 z-10 w-px bg-value">
+                  <span className="absolute top-[5px] left-1/2 h-4 w-3 -translate-x-1/2 rounded-t-[3px] bg-value [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" />
                 </div>
               </div>
+              <div ref={insert} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-[60] -mt-px h-0.5 bg-white opacity-0" />
+              <div ref={marquee} aria-hidden="true" className="pointer-events-none absolute z-[44] rounded-[3px] border border-value bg-value/15 opacity-0" />
             </div>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent><BlockMenu /></ContextMenuContent>
       </ContextMenu>
-      <ZoomBar header={HEADER} scroller={scroller} ppf={ppf} total={total} viewport={viewport} fit={fit / fps} max={max / fps} onZoom={(next, at) => zoomTo(next * fps, at)} />
+      <div ref={tip} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[100] rounded-md bg-white px-2 py-1 font-mono text-[11px] leading-none whitespace-pre text-black opacity-0 shadow-lg" />
+      <ZoomBar header={headers} scroller={scroller} ppf={ppf} total={total} viewport={viewport} fit={fit / fps} max={max / fps} onZoom={(next, at) => zoomTo(next * fps, at)} />
     </div>
   );
 }
@@ -391,17 +492,19 @@ function Markers({ ppf }: { ppf: number }) {
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120];
 
-function Ruler({ scale, seconds }: { scale: number; seconds: number }) {
-  const step = STEPS.find((candidate) => candidate * scale >= 70) ?? 300;
+function Ruler({ scale, seconds, onScrub }: { scale: number; seconds: number; onScrub: (event: PointerEvent<HTMLElement>) => void }) {
+  const step = STEPS.find((candidate) => candidate * scale >= 72) ?? 300;
   const labels = useMemo(() => Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step), [seconds, step]);
   return (
-    <div className="relative cursor-pointer" style={{ marginLeft: PAD_START, width: seconds * scale }} aria-hidden="true">
-      <span className="absolute inset-x-0 bottom-0 h-1" style={{ backgroundImage: "linear-gradient(to right, #6a6a6a 1px, transparent 1px)", backgroundSize: `${(step / 10) * scale}px 100%` }} />
-      {labels.map((at) => (
-        <span key={at} className="absolute top-0 bottom-0 border-l border-[#7a7a7a] pl-1 text-[10px] leading-4 text-muted-foreground tabular select-none" style={{ left: at * scale }}>
-          {step < 1 && at % 1 !== 0 ? "" : formatClock(at)}
-        </span>
-      ))}
+    <div onPointerDown={onScrub} title="Drag to move through the video" className="relative flex-1 cursor-ew-resize touch-none">
+      <div className="absolute inset-y-0" style={{ left: PAD_START, width: seconds * scale }} aria-hidden="true">
+        <span className="absolute inset-x-0 bottom-0 h-1" style={{ backgroundImage: "linear-gradient(to right, #4a4a52 1px, transparent 1px)", backgroundSize: `${(step / 10) * scale}px 100%` }} />
+        {labels.map((at) => (
+          <span key={at} className="absolute top-0 bottom-0 border-l border-[#4a4a52] pl-1 font-mono text-[10px] leading-4 text-muted-foreground tabular select-none" style={{ left: at * scale }}>
+            {step < 1 && at % 1 !== 0 ? "" : formatClock(at)}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -451,12 +554,12 @@ function ZoomBar({ header, scroller, ppf, total, viewport, fit, max, onZoom }: {
   };
 
   return (
-    <div className="flex h-5 shrink-0 items-center border-t">
+    <div className="flex h-4 shrink-0 items-center border-t">
       <div className="h-full shrink-0 border-r" style={{ width: header }} />
-      <div ref={track} className="relative mx-2 h-2.5 min-w-0 flex-1">
-        <div ref={thumb} onPointerDown={drag("body")} title="Drag to scroll. Drag an end to zoom." className="absolute inset-y-0 min-w-7 touch-none rounded-full bg-[#4a4a4a] hover:bg-[#5a5a5a]">
-          <span onPointerDown={drag("start")} className="absolute top-0 left-0 size-2.5 cursor-ew-resize touch-none rounded-full border-2 border-[#c9c9c9] bg-panel" />
-          <span onPointerDown={drag("end")} className="absolute top-0 right-0 size-2.5 cursor-ew-resize touch-none rounded-full border-2 border-[#c9c9c9] bg-panel" />
+      <div ref={track} className="relative mx-2 h-2 min-w-0 flex-1">
+        <div ref={thumb} onPointerDown={drag("body")} title="Drag to scroll. Drag an end to zoom." className="absolute inset-y-0 min-w-7 cursor-grab touch-none rounded-full bg-[#35353b] hover:bg-[#46464d] active:cursor-grabbing">
+          <span onPointerDown={drag("start")} className="absolute top-0 left-0 size-2 cursor-ew-resize touch-none rounded-full bg-[#8d8d96] after:absolute after:-inset-1.5" />
+          <span onPointerDown={drag("end")} className="absolute top-0 right-0 size-2 cursor-ew-resize touch-none rounded-full bg-[#8d8d96] after:absolute after:-inset-1.5" />
         </div>
       </div>
     </div>

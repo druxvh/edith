@@ -1,40 +1,58 @@
 "use client";
 
-import { copySelection, deleteSelection, duplicateSelection, paste, rippleTrim, splitAtPlayhead } from "@/components/studio/actions";
-import { cutAt } from "@/components/timeline/drag";
+import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Pencil, Play, Scissors, Trash2 } from "lucide-react";
+import { applyStage, applyTransitionEverywhere, bringForward, copySelection, deleteSelection, duplicateSelection, newLayer, openLibrary, openPanel, paste, replay, rippleTrim, splitAtPlayhead } from "@/components/studio/actions";
 import { ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from "@/components/ui/context-menu";
-import { applyToAllSegments, mergeCaption, resetTransform, setAllTransitions, setSpeed } from "@/lib/edl/edit";
-import { currentFrame } from "@/store/playback-store";
+import { applyToAllSegments, mergeCaption, resetTransform, setSpeed } from "@/lib/edl/edit";
+import { STAGE_NAMES } from "@/lib/edl/stage";
 import { editProject, useProjectStore } from "@/store/project-store";
-import { openLibrary, useUiStore } from "@/store/ui-store";
+import { useUiStore } from "@/store/ui-store";
+import { STAGES } from "@/types/timeline";
 
-/** Right-click choices for whatever is selected on the timeline. */
+/** Right-click choices for whatever is selected. */
 export function BlockMenu() {
   const selection = useUiStore((state) => state.selection);
+  const several = useUiStore((state) => state.extra.length > 0);
   const clipboard = useUiStore((state) => state.clipboard);
   const project = useProjectStore((state) => state.project)!;
-  if (!selection) {
+  const pasteItem = <ContextMenuItem disabled={!clipboard} shortcut="⌘V" onSelect={() => paste()}><ClipboardPaste />Paste at the playhead</ContextMenuItem>;
+  const split = <ContextMenuItem shortcut="⌘K" onSelect={splitAtPlayhead}><Scissors />Split at the playhead</ContextMenuItem>;
+  if (!selection || selection.track === "layer") {
     return (
       <>
-        <ContextMenuItem disabled={!clipboard} shortcut="⌘V" onSelect={() => paste()}>Paste at playhead</ContextMenuItem>
-        <ContextMenuItem shortcut="⌘K" onSelect={splitAtPlayhead}>Split at playhead</ContextMenuItem>
+        {pasteItem}
+        {split}
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={() => newLayer("graphics")}>Add a graphics layer</ContextMenuItem>
+        <ContextMenuItem onSelect={() => newLayer("sound")}>Add a sound layer</ContextMenuItem>
       </>
     );
   }
   const { track, id } = selection;
-  const remove = <ContextMenuItem shortcut="⌫" onSelect={deleteSelection}>Delete</ContextMenuItem>;
+  const remove = <ContextMenuItem shortcut="⌫" onSelect={deleteSelection}><Trash2 />Delete</ContextMenuItem>;
+  const copies = (
+    <>
+      <ContextMenuItem shortcut="⌘C" onSelect={() => copySelection()}><Copy />Copy</ContextMenuItem>
+      {pasteItem}
+      <ContextMenuItem shortcut="⌘D" onSelect={duplicateSelection}><CopyPlus />Duplicate</ContextMenuItem>
+    </>
+  );
+  if (several) return <>{copies}<ContextMenuSeparator />{remove}</>;
+  const edit = <ContextMenuItem onSelect={() => openPanel("properties")}><Pencil />Edit in Properties</ContextMenuItem>;
 
   if (track === "aroll") {
     return (
       <>
-        <ContextMenuItem shortcut="⌘K" onSelect={splitAtPlayhead}>Split at playhead</ContextMenuItem>
-        <ContextMenuItem shortcut="Q" onSelect={() => rippleTrim("previous")}>Trim start to playhead</ContextMenuItem>
-        <ContextMenuItem shortcut="W" onSelect={() => rippleTrim("next")}>Trim end to playhead</ContextMenuItem>
+        {edit}
+        {split}
+        <ContextMenuItem shortcut="Q" onSelect={() => rippleTrim("previous")}>Trim start to the playhead</ContextMenuItem>
+        <ContextMenuItem shortcut="W" onSelect={() => rippleTrim("next")}>Trim end to the playhead</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuSub label="Speed">
-          {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
-            <ContextMenuItem key={speed} onSelect={() => editProject((p) => setSpeed(p, id, speed))}>{speed * 100}%</ContextMenuItem>
-          ))}
+          {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => <ContextMenuItem key={speed} onSelect={() => editProject((p) => setSpeed(p, id, speed))}>{speed * 100}%</ContextMenuItem>)}
+        </ContextMenuSub>
+        <ContextMenuSub label="Speaker layout">
+          {STAGES.map((stage) => <ContextMenuItem key={stage} onSelect={() => applyStage(stage, id)}>{STAGE_NAMES[stage]}</ContextMenuItem>)}
         </ContextMenuSub>
         <ContextMenuItem onSelect={() => openLibrary("colour")}>Choose a colour look</ContextMenuItem>
         <ContextMenuItem onSelect={() => editProject((p) => applyToAllSegments(p, id, "grade"))}>Use this colour on every clip</ContextMenuItem>
@@ -47,16 +65,10 @@ export function BlockMenu() {
     const transition = project.transitions.find((t) => t.id === id);
     return (
       <>
-        <ContextMenuItem onSelect={() => openLibrary("transitions")}>Change transition</ContextMenuItem>
-        <ContextMenuItem
-          onSelect={() => {
-            if (!transition) return;
-            const { kind, direction, ease, intensity, color, durationInFrames } = transition;
-            editProject((p) => setAllTransitions(p, { kind, direction, ease, intensity, color, durationInFrames }));
-          }}
-        >
-          Use this on every transition
-        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => replay({ track, id })}><Play />Play it</ContextMenuItem>
+        {edit}
+        <ContextMenuItem onSelect={() => openLibrary("transitions")}>Choose another</ContextMenuItem>
+        <ContextMenuItem disabled={!transition || transition.kind === "preset"} onSelect={() => transition && transition.kind !== "preset" && applyTransitionEverywhere({ ...transition, kind: transition.kind, frames: transition.durationInFrames })}>Use it on every cut</ContextMenuItem>
         <ContextMenuSeparator />
         {remove}
       </>
@@ -65,8 +77,9 @@ export function BlockMenu() {
   if (track === "caption") {
     return (
       <>
-        <ContextMenuItem shortcut="⌘K" onSelect={splitAtPlayhead}>Split at playhead</ContextMenuItem>
-        <ContextMenuItem onSelect={() => editProject((p) => mergeCaption(p, id))}>Join with next caption</ContextMenuItem>
+        {edit}
+        {split}
+        <ContextMenuItem onSelect={() => editProject((p) => mergeCaption(p, id))}>Join with the next caption</ContextMenuItem>
         <ContextMenuSeparator />
         {remove}
       </>
@@ -74,13 +87,16 @@ export function BlockMenu() {
   }
   return (
     <>
-      <ContextMenuItem shortcut="⌘C" onSelect={() => copySelection()}>Copy</ContextMenuItem>
-      <ContextMenuItem disabled={!clipboard} shortcut="⌘V" onSelect={() => paste()}>Paste at playhead</ContextMenuItem>
-      <ContextMenuItem shortcut="⌘D" onSelect={duplicateSelection}>Duplicate</ContextMenuItem>
+      {track === "overlay" ? <ContextMenuItem onSelect={() => replay({ track, id })}><Play />Play it</ContextMenuItem> : null}
+      {edit}
+      <ContextMenuSeparator />
+      {copies}
+      {split}
       {track === "overlay" ? (
         <>
-          <ContextMenuItem onSelect={() => cutAt("overlay", id, currentFrame())}>Split at playhead</ContextMenuItem>
           <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => bringForward(id, "front")}><ArrowUpToLine />Bring to the front</ContextMenuItem>
+          <ContextMenuItem onSelect={() => bringForward(id, "back")}><ArrowDownToLine />Send back</ContextMenuItem>
           <ContextMenuItem onSelect={() => openLibrary("animations")}>Choose an animation</ContextMenuItem>
           <ContextMenuItem onSelect={() => editProject((p) => resetTransform(p, id))}>Reset position and keyframes</ContextMenuItem>
         </>
