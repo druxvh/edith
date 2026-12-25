@@ -1,9 +1,13 @@
-import type { z } from "zod";
+import { z } from "zod";
+import { ServerStatusSchema, type Connection, type ServerStatus } from "@/lib/ai/providers";
 import {
   AiEditResponseSchema,
+  AiPlanResponseSchema,
   TranscribeResponseSchema,
   type AiEditRequest,
   type AiEditResponse,
+  type AiPlanRequest,
+  type AiPlanResponse,
   type TranscribeResponse,
 } from "@/types/timeline";
 
@@ -32,17 +36,35 @@ async function postJson<S extends z.ZodType>(url: string, body: unknown, schema:
   return schema.parse(await response.json());
 }
 
-export const transcribe = (src: string, durationInSeconds: number, signal?: AbortSignal): Promise<TranscribeResponse> =>
-  postJson("/api/transcribe", { src, durationInSeconds }, TranscribeResponseSchema, signal);
+export const transcribe = (src: string, durationInSeconds: number, deepgramKey?: string, signal?: AbortSignal): Promise<TranscribeResponse> =>
+  postJson("/api/transcribe", { src, durationInSeconds, deepgramKey }, TranscribeResponseSchema, signal);
 
 export const requestEdit = (body: AiEditRequest, signal?: AbortSignal): Promise<AiEditResponse> =>
   postJson("/api/ai-edit", body, AiEditResponseSchema, signal);
+
+export const requestPlan = (body: AiPlanRequest, signal?: AbortSignal): Promise<AiPlanResponse> =>
+  postJson("/api/ai-plan", body, AiPlanResponseSchema, signal);
+
+export const fetchModels = (connection: Connection, signal?: AbortSignal): Promise<string[]> =>
+  postJson("/api/providers/models", connection, z.object({ models: z.array(z.string()) }), signal).then((r) => r.models);
+
+let status: Promise<ServerStatus> | null = null;
+/** Asked once per visit. A failed answer is forgotten so the next caller tries again. */
+export function serverStatus(): Promise<ServerStatus> {
+  status ??= fetch("/api/providers")
+    .then(async (response) => ServerStatusSchema.parse(await response.json()))
+    .catch((error: unknown) => {
+      status = null;
+      throw error;
+    });
+  return status;
+}
 
 /** Browsers sometimes leave `type` empty for .mov files. */
 function contentTypeOf(file: File): string {
   if (file.type) return file.type;
   const extension = file.name.split(".").pop()?.toLowerCase();
-  return { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" }[extension ?? ""] ?? "";
+  return { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg" }[extension ?? ""] ?? "";
 }
 
 /** XMLHttpRequest, because fetch still cannot report upload progress. */
@@ -96,6 +118,46 @@ export function readVideoInfo(url: string): Promise<VideoInfo> {
         if (Number.isFinite(video.duration)) finish();
       };
       video.currentTime = 1e7;
+    };
+    video.src = url;
+  });
+}
+
+/** Length of a sound file, read in the browser before it is uploaded. */
+export function readAudioSeconds(url: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const audio = document.createElement("audio");
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => (Number.isFinite(audio.duration) ? resolve(audio.duration) : reject(new Error("That sound file does not say how long it is. Save it again as an MP3.")));
+    audio.onerror = () => reject(new Error("This browser cannot play that sound. Try an MP3 or WAV."));
+    audio.src = url;
+  });
+}
+
+/** A small still for the project list. Null when the frame cannot be read, which only costs the picture. */
+export function captureThumb(url: string, atSeconds: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "auto";
+    const give = (value: string | null) => {
+      clearTimeout(limit);
+      video.removeAttribute("src");
+      video.load();
+      resolve(value);
+    };
+    const limit = setTimeout(() => give(null), 5000);
+    video.onerror = () => give(null);
+    video.onloadeddata = () => {
+      video.currentTime = Math.min(atSeconds, video.duration / 2 || 0);
+    };
+    video.onseeked = () => {
+      const canvas = document.createElement("canvas");
+      const scale = 320 / Math.max(video.videoWidth, video.videoHeight, 1);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      give(canvas.width > 0 ? canvas.toDataURL("image/jpeg", 0.7) : null);
     };
     video.src = url;
   });

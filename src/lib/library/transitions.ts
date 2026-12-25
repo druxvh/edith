@@ -1,0 +1,88 @@
+import type { Direction, Ease, TransitionKind } from "../../types/timeline";
+
+export interface TransitionTemplate {
+  id: string;
+  name: string;
+  category: TransitionCategory;
+  kind: TransitionKind;
+  direction?: Direction;
+  ease?: Ease;
+  intensity?: number;
+  color?: string;
+  frames: number;
+}
+export const TRANSITION_CATEGORIES = ["Dissolve", "Slide", "Wipe", "Zoom", "Stylised", "3D"] as const;
+export type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number];
+
+type Row = [name: string, kind: TransitionKind, frames: number, extra?: Partial<TransitionTemplate>];
+const group = (category: TransitionCategory, rows: Row[]): TransitionTemplate[] =>
+  rows.map(([name, kind, frames, extra]) => ({ id: `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, category, kind, frames, ...extra }));
+
+export const TRANSITIONS: TransitionTemplate[] = [
+  ...group("Dissolve", [
+    ["Cross dissolve", "fade", 18],
+    ["Dip to black", "dip", 20, { color: "#000000" }],
+    ["Dip to white", "dip", 20, { color: "#FFFFFF" }],
+    ["Blur dissolve", "blur_fade", 20],
+    ["Glow", "glow", 20],
+    ["Luma bloom", "luma", 24],
+  ]),
+  ...group("Slide", [
+    ["Slide left", "slide", 16, { direction: "left" }],
+    ["Slide up", "slide", 16, { direction: "up" }],
+    ["Push left", "push", 16, { direction: "left" }],
+    ["Push right", "push", 16, { direction: "right" }],
+    ["Push up", "push", 16, { direction: "up" }],
+    ["Cover", "cover", 18, { direction: "left" }],
+    ["Split open", "split", 18, { direction: "left" }],
+    ["Split vertical", "split", 18, { direction: "up" }],
+    ["Falling strips", "strips", 24, { direction: "right" }],
+    ["Cross strips", "strips", 24, { direction: "down" }],
+  ]),
+  ...group("Wipe", [
+    ["Wipe", "wipe", 16, { direction: "right" }],
+    ["Wipe up", "wipe", 16, { direction: "up" }],
+    ["Soft wipe", "soft_wipe", 20, { direction: "right" }],
+    ["Clock", "clock", 24],
+    ["Iris", "iris", 20],
+    ["Diamond", "diamond", 20],
+    ["Blinds", "blinds", 20, { direction: "right" }],
+    ["Checkerboard", "checker", 26, { direction: "right" }],
+    ["Zigzag", "zigzag", 20, { direction: "right" }],
+  ]),
+  ...group("Zoom", [
+    ["Punch cut", "push_cut", 14],
+    ["Zoom through", "zoom_in", 18, { intensity: 0.6 }],
+    ["Pull back", "zoom_out", 18],
+    ["Spin", "spin", 18, { direction: "right" }],
+    ["Whip pan", "whip", 14, { direction: "left", intensity: 0.6 }],
+    ["Whip tilt", "whip", 14, { direction: "up", intensity: 0.6 }],
+  ]),
+  ...group("Stylised", [
+    ["Glitch", "glitch", 14, { intensity: 0.6 }],
+    ["RGB split", "rgb_split", 14],
+    ["Shake", "shake", 12, { intensity: 0.6 }],
+    ["Camera flash", "flash", 12, { color: "#FFFFFF" }],
+    ["Light leak", "light_leak", 26],
+    ["Colour panels", "color_panels", 28, { direction: "left" }],
+    ["Colour rise", "color_panels", 28, { direction: "up" }],
+    ["Shutter", "shutter", 18, { direction: "up", color: "#000000" }],
+    ["Side shutter", "shutter", 18, { direction: "left", color: "#000000" }],
+  ]),
+  ...group("3D", [
+    ["Cube left", "cube", 22, { direction: "left" }],
+    ["Cube up", "cube", 22, { direction: "up" }],
+    ["Flip", "flip", 20, { direction: "left" }],
+    ["Open door", "doors", 24, { direction: "left" }],
+    ["Swing in", "swing", 22, { direction: "down" }],
+  ]),
+];
+
+export const TRANSITION_NAMES: Record<TransitionKind, string> = {
+  fade: "Cross dissolve", dip: "Dip to colour", blur_fade: "Blur dissolve", glow: "Glow", luma: "Luma bloom",
+  slide: "Slide", push: "Push", cover: "Cover", split: "Split", strips: "Strips",
+  wipe: "Wipe", soft_wipe: "Soft wipe", clock: "Clock", iris: "Iris", diamond: "Diamond", blinds: "Blinds", checker: "Checkerboard", zigzag: "Zigzag",
+  push_cut: "Punch cut", zoom_in: "Zoom through", zoom_out: "Pull back", spin: "Spin", whip: "Whip pan",
+  glitch: "Glitch", rgb_split: "RGB split", shake: "Shake", flash: "Flash", light_leak: "Light leak", color_panels: "Colour panels", shutter: "Shutter",
+  cube: "Cube", flip: "Flip", doors: "Open door", swing: "Swing in",
+};

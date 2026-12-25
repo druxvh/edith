@@ -213,6 +213,18 @@ export function duplicateOverlay(project: TimelineProject, source: OverlayBlock,
   return addOverlay(project, rest as NewOverlay, atFrame, id, { durationInFrames });
 }
 
+/** Cuts a graphic in two that play on without a second entrance. */
+export function splitOverlay(project: TimelineProject, id: string, frame: number, newId: string): TimelineProject {
+  const overlay = project.overlays.find((o) => o.id === id);
+  if (!overlay) return project;
+  const offset = Math.round(frame) - overlay.startFrame;
+  if (offset < MIN_BLOCK_FRAMES || overlay.durationInFrames - offset < MIN_BLOCK_FRAMES) return project;
+  const still = { kind: "none" as const, durationInFrames: 1, ease: "linear" as const };
+  const first = { ...overlay, durationInFrames: offset, motion: { ...overlay.motion, out: still }, keyframes: clipKeys(overlay.keyframes, offset) };
+  const second = { ...overlay, id: newId, startFrame: overlay.startFrame + offset, durationInFrames: overlay.durationInFrames - offset, motion: { ...overlay.motion, in: still }, keyframes: shiftKeys(overlay.keyframes, offset) };
+  return { ...project, overlays: project.overlays.flatMap((o) => (o.id === id ? [first, second] : [o])).sort(byStart) };
+}
+
 /* ------------------------------------------------------------------ */
 /* Keyframes                                                           */
 /* ------------------------------------------------------------------ */
@@ -304,6 +316,34 @@ export function toggleFramingKeys(project: TimelineProject, id: string, key: Fra
 
 export const setFramingKeys = (project: TimelineProject, id: string, key: FramingKey, keys: Keyframe[]): TimelineProject =>
   patchSegment(project, id, (segment) => ({ ...segment, keyframes: withKeys(segment.keyframes, key, keys) }));
+
+/** Frames of a block that hold a keyframe for any property. */
+export const keyframeFrames = (block: { keyframes?: Partial<Record<string, Keyframe[]>> }): number[] =>
+  [...new Set(Object.values(block.keyframes ?? {}).flatMap((keys) => keys?.map((key) => key.frame) ?? []))].sort((a, b) => a - b);
+
+const mapAllKeys = <B extends { keyframes?: Partial<Record<string, Keyframe[]>> }>(block: B, change: (keys: Keyframe[]) => Keyframe[]): B => {
+  const entries = Object.entries(block.keyframes ?? {}).map(([key, keys]) => [key, change(keys ?? [])] as const).filter(([, keys]) => keys.length > 0);
+  return { ...block, keyframes: entries.length > 0 ? Object.fromEntries(entries) : undefined };
+};
+const onAnimated = (project: TimelineProject, track: "overlay" | "aroll", id: string, change: (keys: Keyframe[]) => Keyframe[]): TimelineProject =>
+  track === "overlay" ? updateOverlay(project, id, (o) => mapAllKeys(o, change)) : patchSegment(project, id, (s) => mapAllKeys(s, change));
+
+/** Slides every keyframe on one frame to another. It stops short of the next one instead of replacing it. */
+export function moveKeyframes(project: TimelineProject, track: "overlay" | "aroll", id: string, from: number, to: number): TimelineProject {
+  const block = (track === "overlay" ? project.overlays : project.aRollSegments).find((b) => b.id === id);
+  if (!block) return project;
+  const others = keyframeFrames(block).filter((frame) => frame !== from);
+  const low = (others.findLast((frame) => frame < from) ?? -1) + 1;
+  const high = (others.find((frame) => frame > from) ?? block.durationInFrames) - 1;
+  const target = clamp(Math.round(to), low, high);
+  return target === from ? project : onAnimated(project, track, id, (keys) => keys.map((key) => (key.frame === from ? { ...key, frame: target } : key)));
+}
+
+export const deleteKeyframes = (project: TimelineProject, track: "overlay" | "aroll", id: string, frame: number): TimelineProject =>
+  onAnimated(project, track, id, (keys) => removeKey(keys, frame));
+
+export const easeKeyframes = (project: TimelineProject, track: "overlay" | "aroll", id: string, frame: number, ease: Keyframe["ease"]): TimelineProject =>
+  onAnimated(project, track, id, (keys) => keys.map((key) => (key.frame === frame ? { ...key, ease } : key)));
 
 export { removeKey, setKey };
 

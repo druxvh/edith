@@ -1,29 +1,24 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Geist, Geist_Mono, Newsreader } from "next/font/google";
+import { Source_Sans_3 } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
-const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], style: ["normal", "italic"] });
+const source = Source_Sans_3({ variable: "--font-source", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Edith", template: "%s · Edith" },
-  description: "Turn a raw talking-head clip into an edited video with motion graphics you can still change.",
+  description: "Edit talking-head video with an AI first cut, motion graphics and full manual control.",
 };
 
-export const viewport: Viewport = { themeColor: "#0d0e10", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#0d0d0d", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`dark ${geistSans.variable} ${geistMono.variable} ${newsreader.variable} h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col">
-        <TooltipProvider delayDuration={350}>{children}</TooltipProvider>
+    <html lang="en" className={`dark ${source.variable} h-full antialiased`}>
+      <body className="min-h-full">
+        <TooltipProvider delayDuration={450}>{children}</TooltipProvider>
         <Toaster position="bottom-center" />
       </body>
     </html>

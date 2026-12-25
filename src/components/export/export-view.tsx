@@ -1,0 +1,201 @@
+"use client";
+
+import { Thumbnail } from "@remotion/player";
+import { Braces, Captions, Download, Image as ImageIcon, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { z } from "zod";
+import { Row, Segmented, SelectRow } from "@/components/bench/fields";
+import { Panel, PanelTitle } from "@/components/bench/panel";
+import { downloadBlob, exportStill, fileSlug } from "@/components/export/still";
+import { Button } from "@/components/ui/button";
+import { useElementSize } from "@/hooks/use-element-size";
+import { formatClock, formatTimecode } from "@/lib/edl/time";
+import { toSrt } from "@/lib/edl/srt";
+import { MainComposition } from "@/remotion/MainComposition";
+import { getPreset } from "@/remotion/presets";
+import { currentFrame, seekTo } from "@/store/playback-store";
+import { useProjectStore } from "@/store/project-store";
+import type { RenderOptions, TimelineProject } from "@/types/timeline";
+
+const StatusSchema = z.object({
+  status: z.enum(["preparing", "rendering", "done", "error", "cancelled"]),
+  progress: z.number(),
+  error: z.string().nullish(),
+});
+interface Render {
+  id: string;
+  /** The exact project being rendered, to tell when the file has fallen behind the edit. */
+  project: TimelineProject;
+  options: RenderOptions;
+  startedAt: number;
+  status: z.infer<typeof StatusSchema>["status"];
+  progress: number;
+  /** Seconds to go, once there is enough progress to guess from. */
+  left: number | null;
+}
+
+const POLL_MS = 600;
+const SIZES: { value: RenderOptions["shortSide"]; label: string }[] = [
+  { value: 720, label: "720p" },
+  { value: 1080, label: "1080p" },
+  { value: 1440, label: "1440p" },
+  { value: 2160, label: "4K" },
+];
+/** Rough bytes per pixel per frame for each quality, from renders of the sample clip. */
+const DENSITY = { draft: 0.0028, standard: 0.0058, high: 0.0105 } as const;
+
+/** Kept outside the component so leaving Export for a moment does not lose a running render. */
+let running: Render | null = null;
+
+export function ExportView() {
+  const project = useProjectStore((state) => state.project)!;
+  const [render, setRenderState] = useState<Render | null>(running);
+  const [options, setOptions] = useState<RenderOptions>({ shortSide: 1080, quality: "standard" });
+  const [error, setError] = useState<string | null>(null);
+  const [frame, setFrame] = useState(currentFrame);
+  const [stage, size] = useElementSize<HTMLDivElement>();
+  const inputProps = useMemo(() => ({ project }), [project]);
+  const setRender = (next: Render | null | ((current: Render | null) => Render | null)) =>
+    setRenderState((current) => (running = typeof next === "function" ? next(current) : next));
+
+  const { width, height, fps, durationInFrames } = project;
+  const active = render?.status === "preparing" || render?.status === "rendering";
+  const id = render?.id;
+  const factor = options.shortSide / Math.min(width, height);
+  const output = { width: Math.round(width * factor), height: Math.round(height * factor) };
+  const megabytes = (output.width * output.height * durationInFrames * DENSITY[options.quality]) / 1e6;
+  const fit = size ? Math.min(size.width / width, size.height / height) : 0;
+
+  useEffect(() => {
+    if (!id || !active) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/render/${id}`);
+        if (stopped) return;
+        if (!response.ok) throw new Error("The server lost track of this export. Start it again.");
+        const status = StatusSchema.parse(await response.json());
+        if (stopped) return;
+        if (status.status === "error") throw new Error(status.error ?? "The render failed.");
+        setRender((current) => (current?.id === id ? { ...current, status: status.status, progress: status.progress, left: status.progress > 0.08 ? ((Date.now() - current.startedAt) / 1000 / status.progress) * (1 - status.progress) : null } : current));
+        timer = setTimeout(poll, POLL_MS);
+      } catch (cause) {
+        if (stopped) return;
+        setRender(null);
+        setError(cause instanceof Error ? cause.message : "The export stopped.");
+      }
+    };
+    void poll();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [id, active]);
+
+  const start = async () => {
+    setError(null);
+    setRender({ id: "", project, options, startedAt: Date.now(), status: "preparing", progress: 0, left: null });
+    try {
+      const response = await fetch("/api/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, options }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error : "The export could not start.");
+      setRender({ id: z.string().parse(body.id), project, options, startedAt: Date.now(), status: "preparing", progress: 0, left: null });
+    } catch (cause) {
+      setRender(null);
+      setError(cause instanceof Error ? cause.message : "The export could not start.");
+    }
+  };
+  const cancel = () => {
+    if (render?.id) void fetch(`/api/render/${render.id}`, { method: "DELETE" });
+    setRender(null);
+  };
+
+  const done = render?.status === "done";
+  const stale = done && (render.project !== project || render.options.shortSide !== options.shortSide || render.options.quality !== options.quality);
+  const percent = Math.round((render?.progress ?? 0) * 100);
+  const left = render?.left;
+  const href = render ? `/api/render/${render.id}/file?name=${encodeURIComponent(project.title)}` : "";
+
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] gap-1 px-1 pb-1 max-md:grid-cols-1 max-md:grid-rows-[minmax(220px,40vh)_auto] max-md:overflow-y-auto">
+      <Panel label="Export settings" className="max-md:order-2">
+        <PanelTitle>Export settings</PanelTitle>
+        <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">
+          <div className="space-y-3.5 border-b p-4">
+            <h3 className="font-semibold">Video</h3>
+            <Row label="Resolution">
+              <Segmented label="Resolution" className="flex-1" value={String(options.shortSide)} onChange={(value) => setOptions({ ...options, shortSide: Number(value) as RenderOptions["shortSide"] })} options={SIZES.map((s) => ({ value: String(s.value), label: s.label }))} />
+            </Row>
+            <SelectRow label="Quality" value={options.quality} options={[{ value: "draft", label: "Draft, small file" }, { value: "standard", label: "Standard" }, { value: "high", label: "High, large file" }]} onChange={(quality) => setOptions({ ...options, quality })} />
+            <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5">
+              <dt className="text-muted-foreground">Format</dt><dd>MP4, H.264 with AAC sound</dd>
+              <dt className="text-muted-foreground">Frame</dt><dd className="tabular">{output.width} × {output.height}, {fps} fps</dd>
+              <dt className="text-muted-foreground">Length</dt><dd className="tabular">{formatClock(durationInFrames / fps)}</dd>
+              <dt className="text-muted-foreground">Size</dt><dd className="tabular">About {megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB</dd>
+            </dl>
+
+            {active ? (
+              <div aria-live="polite">
+                <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Render progress" className="h-1.5 overflow-hidden rounded-full bg-black">
+                  <div className="h-full rounded-full bg-value transition-[width] duration-500" style={{ width: `${percent}%` }} />
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <p className="text-xs text-muted-foreground tabular">{render?.status === "preparing" ? "Preparing the renderer" : `${percent}%${left ? `, about ${left > 90 ? `${Math.round(left / 60)} min` : `${Math.max(1, Math.round(left))} s`} left` : ""}`}</p>
+                  <Button variant="outline" size="sm" onClick={cancel}>Cancel</Button>
+                </div>
+              </div>
+            ) : done && !stale ? (
+              <div className="flex gap-2">
+                <Button asChild className="flex-1"><a href={href} download><Download aria-hidden="true" />Download MP4</a></Button>
+                <Button variant="outline" onClick={() => void start()}>Again</Button>
+              </div>
+            ) : (
+              <>
+                <Button className="w-full" onClick={() => void start()}>Export</Button>
+                {stale ? <p className="text-xs text-pretty text-muted-foreground">Something changed since your last export. <a href={href} download className="text-value hover:underline">Download that version</a></p> : null}
+              </>
+            )}
+            {error ? <p role="alert" className="rounded-md bg-destructive/12 p-2.5 text-pretty text-destructive">{error}</p> : null}
+          </div>
+
+          <div className="space-y-1 p-4">
+            <h3 className="mb-2 font-semibold">Other files</h3>
+            <Other icon={<ImageIcon />} title="This frame" detail="PNG picture" onClick={() => { seekTo(frame); void exportStill(); }} />
+            <Other icon={<Captions />} title="Subtitles" detail="SRT, for YouTube and players" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toSrt(project)], { type: "application/x-subrip" }), `${fileSlug(project.title)}.srt`)} />
+            <Other icon={<Braces />} title="Edit list" detail="JSON, everything on the timeline" onClick={() => downloadBlob(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), `${fileSlug(project.title)}.edl.json`)} />
+          </div>
+        </div>
+      </Panel>
+
+      <Panel label="Preview">
+        <PanelTitle>{getPreset(project.activePresetId).name}</PanelTitle>
+        <div className="flex min-h-0 flex-1 bg-[#0a0a0a] p-4">
+          <div ref={stage} className="relative min-w-0 flex-1">
+            {fit > 0 ? (
+              <div className="absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden bg-black" style={{ width: Math.floor(width * fit), height: Math.floor(height * fit) }}>
+                <Thumbnail component={MainComposition} inputProps={inputProps} compositionWidth={width} compositionHeight={height} durationInFrames={durationInFrames} fps={fps} frameToDisplay={Math.min(frame, durationInFrames - 1)} style={{ width: "100%", height: "100%" }} />
+                {active ? <div className="absolute inset-0 flex items-center justify-center bg-black/45"><Loader2 className="size-6 animate-spin" aria-label="Exporting" /></div> : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex h-11 shrink-0 items-center gap-3 border-t px-4">
+          <span className="w-18 font-semibold text-value tabular">{formatTimecode(frame, fps)}</span>
+          <input type="range" min={0} max={durationInFrames - 1} value={Math.min(frame, durationInFrames - 1)} onChange={(event) => setFrame(event.target.valueAsNumber)} aria-label="Frame to preview" className="edith-range min-w-0 flex-1" style={{ "--fill": `${(frame / Math.max(1, durationInFrames - 1)) * 100}%` } as React.CSSProperties} />
+          <span className="text-muted-foreground tabular">{formatTimecode(durationInFrames, fps)}</span>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function Other({ icon, title, detail, onClick, disabled }: { icon: ReactNode; title: string; detail: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-md p-2 text-left outline-none enabled:hover:bg-white/7 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 [&_svg]:size-4 [&_svg]:text-muted-foreground">
+      {icon}
+      <span className="min-w-0 flex-1"><span className="block">{title}</span><span className="block text-xs text-muted-foreground">{detail}</span></span>
+      <Download aria-hidden="true" />
+    </button>
+  );
+}

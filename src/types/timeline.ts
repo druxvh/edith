@@ -652,3 +652,10 @@ export const AiPlanRequestSchema = z.object({
 export type AiPlanRequest = z.input<typeof AiPlanRequestSchema>;
 export const AiPlanResponseSchema = z.object({ plan: AiEditPlanSchema, model: z.string().optional(), notes: z.array(z.string()) });
 export type AiPlanResponse = z.infer<typeof AiPlanResponseSchema>;
+
+export const RenderOptionsSchema = z.object({
+  /** Pixels on the shorter side: 1080 for Full HD, 2160 for 4K. */
+  shortSide: z.union([z.literal(720), z.literal(1080), z.literal(1440), z.literal(2160)]).default(1080),
+  quality: z.enum(["draft", "standard", "high"]).default("standard"),
+});
+export type RenderOptions = z.infer<typeof RenderOptionsSchema>;

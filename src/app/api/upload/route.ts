@@ -8,7 +8,7 @@ import path from "node:path";
 import { apiError, ensureDir, extensionFor, MEDIA_ROUTE, UPLOAD_DIR } from "@/lib/server/media";
 
 const MB = 1024 * 1024;
-const LIMITS = { video: 1024 * MB, image: 20 * MB };
+const LIMITS = { video: 1024 * MB, audio: 100 * MB, image: 20 * MB };
 
 class TooLarge extends Error {}
 
@@ -16,10 +16,10 @@ class TooLarge extends Error {}
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
   const extension = extensionFor(contentType);
-  if (!extension) return apiError("Use an MP4, MOV or WebM video, or a JPG, PNG or WebP image.", 415);
+  if (!extension) return apiError("Use an MP4, MOV or WebM video, a JPG, PNG or WebP image, or an MP3, WAV, M4A or OGG sound.", 415);
   if (!request.body) return apiError("The upload was empty.", 400);
 
-  const limit = contentType.startsWith("video/") ? LIMITS.video : LIMITS.image;
+  const limit = LIMITS[contentType.split("/")[0] as keyof typeof LIMITS] ?? LIMITS.image;
   const tooLarge = () => apiError(`Files can be up to ${limit / MB} MB.`, 413);
   if (Number(request.headers.get("content-length") ?? 0) > limit) return tooLarge();
 

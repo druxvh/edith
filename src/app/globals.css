@@ -5,18 +5,23 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-app: var(--app);
   --color-panel: var(--panel);
-  --color-well: var(--well);
-  --color-playhead: var(--playhead);
-  --color-track-aroll: var(--track-aroll);
-  --color-track-overlay: var(--track-overlay);
-  --color-track-caption: var(--track-caption);
-  --color-track-transition: var(--track-transition);
+  --color-raised: var(--raised);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-value: var(--value);
+  --color-blue: var(--blue);
+  --color-clip-video: var(--clip-video);
+  --color-clip-graphic: var(--clip-graphic);
+  --color-clip-caption: var(--clip-caption);
+  --color-clip-transition: var(--clip-transition);
+  --color-clip-voice: var(--clip-voice);
+  --color-clip-music: var(--clip-music);
+  --color-clip-sfx: var(--clip-sfx);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-newsreader);
+  --font-sans: var(--font-source);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -33,59 +38,74 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
 }
 
 /*
- * One dark, neutral shell. Colour is reserved for content: the presets bring their own,
- * and each timeline track has a quiet tint. The playhead is the only bright line.
+ * An editing bench, not a web page. Panels are flat neutral grey on a near-black ground so
+ * they never tint the picture. Blue means one thing: this is a value or control you can work.
+ * Clip colours belong to the timeline and appear nowhere else.
  */
 :root {
   color-scheme: dark;
-  --background: #0d0e10;
-  --foreground: #ecedee;
-  --card: #141518;
-  --card-foreground: #ecedee;
-  --popover: #1a1b1f;
-  --popover-foreground: #ecedee;
-  --primary: #f1f1ef;
-  --primary-foreground: #111214;
-  --secondary: #1f2125;
-  --secondary-foreground: #ecedee;
-  --muted: #1b1c20;
-  --muted-foreground: #9a9da5;
-  --accent: #24262b;
-  --accent-foreground: #ffffff;
-  --destructive: #ff6b62;
-  --border: rgb(255 255 255 / 9%);
-  --input: rgb(255 255 255 / 13%);
-  --ring: #8d929c;
-  --radius: 0.5rem;
+  --app: #0d0d0d;
+  --panel: #1d1d1d;
+  --raised: #2a2a2a;
+  --field: #121212;
+  --line: #313131;
+  --value: #62a0ff;
+  --blue: #2f6fe0;
 
-  --panel: #121316;
-  --well: #0a0b0c;
-  --playhead: #ff5a4f;
-  --track-aroll: #3d5a80;
-  --track-overlay: #7a5cc9;
-  --track-caption: #3f7d6b;
-  --track-transition: #a8783a;
+  --clip-video: #22607f;
+  --clip-graphic: #7350a3;
+  --clip-caption: #876526;
+  --clip-transition: #5d6470;
+  --clip-voice: #1f6650;
+  --clip-music: #2b5a94;
+  --clip-sfx: #8a4a5e;
+
+  --background: var(--app);
+  --foreground: #e8e8e8;
+  --card: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover: #262626;
+  --popover-foreground: var(--foreground);
+  --primary: var(--blue);
+  --primary-foreground: #ffffff;
+  --secondary: #303030;
+  --secondary-foreground: var(--foreground);
+  --muted: #2a2a2a;
+  --muted-foreground: #a3a3a3;
+  --accent: #353535;
+  --accent-foreground: #ffffff;
+  --destructive: #ff6d63;
+  --border: var(--line);
+  --input: #3a3a3a;
+  --ring: #62a0ff;
+  --radius: 6px;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-border outline-ring/60;
   }
   html {
     @apply font-sans;
+    font-size: 16px;
+  }
+  body {
+    @apply bg-app text-sm text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: default;
   }
 }
 
@@ -93,52 +113,81 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Graphics ignore the pointer in the player and in exports; only the studio canvas lets you click them. */
-.edith-canvas [data-hit] {
-  pointer-events: auto;
-  cursor: pointer;
+@utility thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a4a transparent;
 }
 
-.edith-scrubber {
+/* Graphics ignore the pointer in the player and in exports; only the studio canvas lets you grab them. */
+.edith-canvas [data-hit],
+.edith-canvas [data-captions] {
+  pointer-events: auto;
+}
+
+/* Sliders drawn like the ones in a grading panel: a hairline track and a hollow handle. */
+.edith-range {
   appearance: none;
-  height: 20px;
+  height: 16px;
   background: transparent;
-  cursor: pointer;
   outline: none;
 }
-.edith-scrubber::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--foreground) var(--progress, 0%), rgb(255 255 255 / 16%) var(--progress, 0%));
+.edith-range::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--track, linear-gradient(to right, var(--value) var(--fill, 0%), #4b4b4b var(--fill, 0%)));
 }
-.edith-scrubber::-moz-range-track {
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--foreground) var(--progress, 0%), rgb(255 255 255 / 16%) var(--progress, 0%));
+.edith-range::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--track, linear-gradient(to right, var(--value) var(--fill, 0%), #4b4b4b var(--fill, 0%)));
 }
-.edith-scrubber::-webkit-slider-thumb {
+.edith-range::-webkit-slider-thumb {
   appearance: none;
-  width: 11px;
-  height: 11px;
-  margin-top: -4px;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
   border-radius: 50%;
-  background: var(--foreground);
+  border: 2px solid #c9c9c9;
+  background: var(--panel);
 }
-.edith-scrubber::-moz-range-thumb {
-  width: 11px;
-  height: 11px;
-  border: 0;
+.edith-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--foreground);
+  border: 2px solid #c9c9c9;
+  background: var(--panel);
 }
-.edith-scrubber:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 60%, transparent);
+.edith-range:hover::-webkit-slider-thumb,
+.edith-range:active::-webkit-slider-thumb {
+  border-color: #fff;
 }
-.edith-scrubber:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 60%, transparent);
+.edith-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 55%, transparent);
+}
+.edith-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 55%, transparent);
 }
 
-.edith-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 18%) transparent;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The zoom bar below replaces the horizontal scrollbar; the vertical one stays for short windows. */
+.edith-lanes::-webkit-scrollbar {
+  width: 8px;
+  height: 0;
+}
+.edith-lanes::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #4a4a4a;
+}
+.edith-lanes::-webkit-scrollbar-corner,
+.edith-lanes::-webkit-scrollbar-track {
+  background: transparent;
 }

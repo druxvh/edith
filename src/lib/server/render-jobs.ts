@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import type { TimelineProject } from "../../types/timeline";
+import type { RenderOptions, TimelineProject } from "../../types/timeline";
 import { ensureDir, RENDER_DIR } from "./media";
 
 export interface RenderJob {
@@ -49,15 +49,41 @@ function withAbsoluteMedia(project: TimelineProject, origin: string): TimelinePr
   return {
     ...project,
     aRollSrc: project.aRollSrc && absolute(project.aRollSrc),
-    overlays: project.overlays.map((overlay) =>
-      overlay.type === "broll_card" && overlay.props.imageSrc
-        ? { ...overlay, props: { ...overlay.props, imageSrc: absolute(overlay.props.imageSrc) } }
-        : overlay,
-    ),
+    overlays: project.overlays.map((overlay) => {
+      if (overlay.type === "broll_card" && overlay.props.imageSrc) return { ...overlay, props: { ...overlay.props, imageSrc: absolute(overlay.props.imageSrc) } };
+      if (overlay.type === "media" && overlay.props.src) return { ...overlay, props: { ...overlay.props, src: absolute(overlay.props.src) } };
+      return overlay;
+    }),
+    audio: project.audio?.map((sound) => ({ ...sound, src: absolute(sound.src) })),
   };
 }
 
-export function startRender(project: TimelineProject, origin: string): RenderJob {
+/** Lower is better quality and a bigger file. */
+const CRF: Record<RenderOptions["quality"], number> = { draft: 28, standard: 20, high: 15 };
+
+/** H.264 needs even sides, so the size is nudged to the nearest scale that gives them. */
+function scaleFor(project: TimelineProject, shortSide: number): number {
+  const side = Math.min(project.width, project.height);
+  for (let wanted = shortSide; wanted < shortSide + 40; wanted += 2) {
+    const scale = wanted / side;
+    if (Math.round(project.width * scale) % 2 === 0 && Math.round(project.height * scale) % 2 === 0) return scale;
+  }
+  return 1;
+}
+
+/** One frame as a PNG at full size. */
+export async function renderFrame(project: TimelineProject, frame: number, origin: string): Promise<Buffer> {
+  const { ensureBrowser, renderStill, selectComposition } = await import("@remotion/renderer");
+  await ensureBrowser();
+  const serveUrl = await bundleComposition();
+  const inputProps = { project: withAbsoluteMedia(project, origin) };
+  const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
+  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png" });
+  if (!buffer) throw new Error("The renderer returned no picture");
+  return buffer;
+}
+
+export function startRender(project: TimelineProject, origin: string, options: RenderOptions): RenderJob {
   const id = randomUUID();
   let cancelRender: (() => void) | null = null;
   const job: RenderJob = {
@@ -91,6 +117,8 @@ export function startRender(project: TimelineProject, origin: string): RenderJob
       composition,
       inputProps,
       codec: "h264",
+      crf: CRF[options.quality],
+      scale: scaleFor(project, options.shortSide),
       outputLocation: job.file,
       cancelSignal,
       onProgress: ({ progress }) => {

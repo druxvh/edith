@@ -98,6 +98,28 @@ describe("graphic tracks", () => {
   });
 });
 
+describe("splitting and keyframe dots", () => {
+  it("splits a graphic without replaying its entrance", () => {
+    const overlay = base.overlays[1];
+    const keyed = edit.toggleTransformKeys(edit.setTransform(edit.toggleTransformKeys(base, overlay.id, "x", 0), overlay.id, { x: 100 }, 60), overlay.id, "scale", 10);
+    const next = edit.splitOverlay(keyed, overlay.id, overlay.startFrame + 40, "tail");
+    expectValid(next);
+    const tail = next.overlays.find((o) => o.id === "tail")!;
+    expect(tail).toMatchObject({ startFrame: overlay.startFrame + 40, motion: { in: { kind: "none" } } });
+    const whole = keyed.overlays.find((o) => o.id === overlay.id)!;
+    expect(edit.transformAt(tail, 0).x).toBeCloseTo(edit.transformAt(whole, 40).x, 5);
+  });
+
+  it("slides keyframes up to, but never over, their neighbours", () => {
+    const { id } = base.overlays[1];
+    let next = edit.toggleTransformKeys(base, id, "x", 10);
+    next = edit.setTransform(next, id, { x: 50 }, 40);
+    const moved = edit.moveKeyframes(next, "overlay", id, 10, 999);
+    expect(edit.keyframeFrames(moved.overlays.find((o) => o.id === id)!)).toEqual([39, 40]);
+    expect(edit.deleteKeyframes(edit.deleteKeyframes(moved, "overlay", id, 39), "overlay", id, 40).overlays.find((o) => o.id === id)!.keyframes).toBeUndefined();
+  });
+});
+
 describe("clips", () => {
   it("speeds a clip up and slows it down without losing words or their order", () => {
     const target = base.aRollSegments.find((s) => s.durationInFrames > 90)!;
