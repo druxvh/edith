@@ -51,8 +51,9 @@ export function Canvas() {
               className="edith-canvas absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden rounded-[3px] bg-black ring-1 ring-white/10"
               style={{ width: Math.floor(width * scale), height: Math.floor(height * scale) }}
               onClick={click}
-              // Media events do not bubble, but they can be caught on the way down.
-              onLoadedDataCapture={() => setFootage("ready")}
+              // Media events do not bubble, but they can be caught on the way down. The player also
+              // holds silent audio tags and card images, so only the video counts.
+              onLoadedDataCapture={(event: SyntheticEvent) => event.target instanceof HTMLVideoElement && setFootage("ready")}
               onErrorCapture={(event: SyntheticEvent) => event.target instanceof HTMLVideoElement && setFootage("failed")}
             >
               {selectedOverlay ? (
@@ -77,18 +78,17 @@ export function Canvas() {
                 )}
                 style={{ width: "100%", height: "100%" }}
               />
-              {footage === "ready" ? null : (
-                <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/80 px-6 text-center text-sm text-white">
-                  {footage === "loading" ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                      Loading the clip
-                    </>
-                  ) : (
-                    "The original clip could not be loaded, so only the graphics will play. Add it again from the start page to make a new edit."
-                  )}
+              {footage === "loading" ? (
+                <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/80 text-sm text-white">
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Loading the clip
                 </div>
-              )}
+              ) : null}
+              {footage === "failed" ? (
+                <p role="alert" className="pointer-events-none absolute inset-x-3 top-3 rounded-md bg-black/85 px-3 py-2 text-center text-xs text-pretty text-white ring-1 ring-white/20">
+                  The original clip could not be loaded, so only the graphics will play. Add it again from the start page to make a new edit.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>
