@@ -34,6 +34,8 @@ export function attachPlayer(ref: PlayerRef): () => void {
     ref.removeEventListener("pause", onPause);
     ref.removeEventListener("ended", onPause);
     if (player === ref) player = null;
+    // A page left with the back button stays mounted but hidden. It must not keep talking.
+    ref.pause();
     setState({ playing: false });
   };
 }

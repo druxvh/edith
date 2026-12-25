@@ -18,6 +18,21 @@ function summary({ fillersRemoved, silencesRemoved, secondsRemoved }: EditOrigin
   return `Cut ${cuts.join(" and ")}. ${Math.round(secondsRemoved)} seconds shorter.`;
 }
 
+/** Says plainly when the words on screen are not the speaker's own. */
+function DemoNotice() {
+  return (
+    <div role="note" className="m-3 rounded-lg bg-[#f0b65a]/12 p-3 text-sm ring-1 ring-[#f0b65a]/35">
+      <p className="font-medium">These are demo words, not yours</p>
+      <p className="mt-1 text-pretty text-foreground/80">
+        Edith needs a Deepgram key to hear your clip. Until then the captions and graphics come from the sample script, and nothing is trimmed.
+      </p>
+      <p className="mt-2 text-pretty text-foreground/80">
+        Add <code className="font-mono text-[0.8em]">DEEPGRAM_API_KEY</code> to <code className="font-mono text-[0.8em]">.env.local</code>, restart, then add the clip again.
+      </p>
+    </div>
+  );
+}
+
 /** What the inspector shows when nothing is selected. */
 export function ProjectPanel() {
   const overlays = useProjectStore((state) => state.project!.overlays);
@@ -25,7 +40,8 @@ export function ProjectPanel() {
   const origin = useProjectStore((state) => state.origin);
   return (
     <>
-      {origin ? (
+      {origin?.transcript === "mock" ? <DemoNotice /> : null}
+      {origin && origin.transcript !== "mock" ? (
         <Section title="This edit">
           <p className="text-sm">{summary(origin.stats)}</p>
           {origin.notes.map((note) => (

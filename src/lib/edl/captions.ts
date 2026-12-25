@@ -20,6 +20,18 @@ export function splitEvenly<T>(items: T[], max: number): T[][] {
   return runs;
 }
 
+/** Words nobody would pause after on purpose. A comma here only made room for an "um". */
+const JOINING_WORDS = new Set(
+  "a an and as at but by for from i if in is it of on or so that the to was we with you".split(" "),
+);
+
+/** "to, um, 55%" becomes "to 55%" once the filler is cut, while "In fact, uh, 68%" keeps its comma. */
+function withoutOrphanComma(word: TranscriptWord, next: TranscriptWord | undefined): string {
+  if (!next?.isFiller || !word.word.endsWith(",")) return word.word;
+  const bare = word.word.slice(0, -1);
+  return JOINING_WORDS.has(bare.toLowerCase()) ? bare : word.word;
+}
+
 /**
  * Groups kept words into phrases. Phrases are theme-neutral: each preset splits them
  * further at render time (`captionStyle.maxWords`), so switching looks never edits data.
@@ -30,12 +42,12 @@ export function buildCaptions(
   fps: number,
 ): CaptionBlock[] {
   const end = totalDuration(segments);
-  const placed = transcript.flatMap((word) => {
+  const placed = transcript.flatMap((word, i) => {
     if (word.isFiller) return [];
     const from = sourceToTimelineExact(segments, secondsToFrames(word.start, fps));
     if (from === null) return [];
     const length = Math.max(2, secondsToFrames(word.end - word.start, fps));
-    return [{ text: word.word, from, to: Math.min(end, from + length) }];
+    return [{ text: withoutOrphanComma(word, transcript[i + 1]), from, to: Math.min(end, from + length) }];
   });
 
   // Sentences first, then an even split, so no caption is left holding one stray word.

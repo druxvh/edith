@@ -49,10 +49,13 @@ export function Landing() {
   const resumable = useSyncExternalStore(() => () => {}, readSavedTitle, () => null);
 
   useEffect(() => {
-    // The saved title may have changed since this page was last open.
+    // Next keeps this page mounted but hidden while the studio is open, so leaving it has to
+    // reset what should not be waiting on return. The chosen clip stays, ready for another look.
     return () => {
       savedTitle = undefined;
       abort.current?.abort();
+      setJob(null);
+      setPending(null);
     };
   }, []);
 

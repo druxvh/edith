@@ -93,13 +93,20 @@ describe("captions", () => {
 
   it("covers every kept word once, in order, without overlaps", () => {
     const spoken = SAMPLE_TRANSCRIPT.filter((w) => !w.isFiller).map((w) => w.word);
-    expect(captions.flatMap((c) => c.words.map((w) => w.text))).toEqual(spoken);
+    const bare = (word: string) => word.replace(/,$/, "");
+    expect(captions.flatMap((c) => c.words.map((w) => bare(w.text)))).toEqual(spoken.map(bare));
     captions.slice(1).forEach((caption, i) => {
       const previous = captions[i];
       expect(caption.startFrame).toBeGreaterThanOrEqual(previous.startFrame + previous.durationInFrames);
     });
     const last = captions.at(-1)!;
     expect(last.startFrame + last.durationInFrames).toBeLessThanOrEqual(totalDuration(segments));
+  });
+
+  it("drops the comma that only led into a cut filler, and keeps real ones", () => {
+    const text = captions.flatMap((c) => c.words.map((w) => w.text)).join(" ");
+    expect(text).toContain("41% in February, to 55% in March");
+    expect(text).toContain("In fact, 68% of new users");
   });
 
   it("keeps timing for same-length edits and spreads new words across the caption", () => {

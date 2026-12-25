@@ -83,7 +83,7 @@ const Block = memo(function Block({
       style={{ left, width }}
     >
       {children}
-      {width > 26 ? (
+      {label && width > 44 ? (
         <span className={cn("pointer-events-none absolute inset-y-0 left-0 flex max-w-full items-center px-2 text-[11px] leading-none font-medium text-white", track === "aroll" && "items-end pb-1 [text-shadow:0_0_4px_#000]")}>
           <span className="truncate">{label}</span>
         </span>
@@ -234,7 +234,7 @@ export function TransitionLane({ ppf }: { ppf: number }) {
           label=""
           description={`Transition at ${formatTimecode(transition.cutFrame, fps)}`}
         >
-          <svg viewBox="0 0 16 10" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-1 inset-y-1.5 h-auto w-[calc(100%-0.5rem)] text-white/85" aria-hidden="true">
+          <svg viewBox="0 0 16 10" className="pointer-events-none absolute inset-0 m-auto h-2 w-3 text-white/90" aria-hidden="true">
             <path d="M0 0 L8 5 L0 10 Z M16 0 L8 5 L16 10 Z" fill="currentColor" />
           </svg>
         </Block>

@@ -30,12 +30,16 @@ export function PresetCard({
   useEffect(() => {
     const element = frame.current;
     if (!element) return;
+    const preview = player.current;
     const observer = new IntersectionObserver(([entry]) => {
-      if (reducedMotion || !entry.isIntersecting) player.current?.pause();
-      else player.current?.play();
+      if (reducedMotion || !entry.isIntersecting) preview?.pause();
+      else preview?.play();
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      preview?.pause();
+    };
   }, [reducedMotion]);
 
   const { fonts, palette } = preset;

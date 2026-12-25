@@ -55,13 +55,14 @@ const CAPTIONS = [
 /** The gallery card: the real components, playing a short loop over a still. */
 export function PresetPreview({ presetId }: { presetId: PresetId }) {
   const frame = useCurrentFrame();
-  const scale = interpolate(frame, [0, PREVIEW.durationInFrames], [1.02, 1.07]);
+  // Scaling from the right edge slides the speaker left, clear of the card, without baring the frame.
+  const scale = interpolate(frame, [0, PREVIEW.durationInFrames], [1.17, 1.22]);
   return (
     <ThemeProvider theme={getPreset(presetId)}>
       <AbsoluteFill style={{ overflow: "hidden" }}>
         <Img
           src="/sample/poster.jpg"
-          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "52% 40%", transform: `scale(${scale}) translateX(-9%)`, transformOrigin: "40% 40%" }}
+          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "52% 40%", transform: `scale(${scale})`, transformOrigin: "100% 40%" }}
         />
         <OverlayLayer overlays={OVERLAYS} />
         <KineticCaptions captions={CAPTIONS} />
