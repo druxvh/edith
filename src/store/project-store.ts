@@ -1,7 +1,10 @@
 import { temporal } from "zundo";
 import { create, useStore } from "zustand";
 import { z } from "zod";
-import { aspectOf } from "@/lib/edl/edit";
+import { aspectOf, type BlockRef } from "@/lib/edl/edit";
+import { upgradeProject } from "@/lib/edl/upgrade";
+import { describeChange } from "@/lib/library/describe";
+import { getPreset } from "@/remotion/presets";
 import { AiEditResponseSchema, TimelineProjectSchema, TranscribeResponseSchema, TranscriptWordSchema, type TimelineProject } from "@/types/timeline";
 
 /** How the edit came to be. Shown to the user, never undoable, never rendered. */
@@ -16,20 +19,33 @@ export const EditOriginSchema = z.object({
 });
 export type EditOrigin = z.infer<typeof EditOriginSchema>;
 
+/** The last thing that happened to the document. The editor says it out loud and points at it. */
+export interface Change {
+  kind: "edit" | "undo" | "redo";
+  label: string;
+  refs: BlockRef[];
+  /** Counts up, so the same action twice in a row still reads as something new. */
+  count: number;
+}
+
 interface ProjectState {
   project: TimelineProject | null;
+  /** What led to this version. Kept in every undo step, which is what makes the history readable. */
+  action: string;
+  change: Change | null;
   origin: EditOrigin | null;
   /** When this edit last reached storage, or null while there are changes that have not. */
   savedAt: number | null;
 }
+const OPENED = "Opened";
 
 /**
- * The document. Only `project` is tracked by undo. The playhead lives in `playback-store`,
- * so scrubbing at 60fps never notifies anything subscribed here.
+ * The document. Only `project` and its label are tracked by undo. The playhead lives in
+ * `playback-store`, so scrubbing at 60fps never notifies anything subscribed here.
  */
 export const useProjectStore = create<ProjectState>()(
-  temporal((): ProjectState => ({ project: null, origin: null, savedAt: null }), {
-    partialize: (state) => ({ project: state.project }),
+  temporal((): ProjectState => ({ project: null, action: OPENED, change: null, origin: null, savedAt: null }), {
+    partialize: (state) => ({ project: state.project, action: state.action }),
     equality: (past, current) => past.project === current.project,
     limit: 200,
   }),
@@ -37,6 +53,9 @@ export const useProjectStore = create<ProjectState>()(
 
 export const useHistory = <T>(selector: (state: ReturnType<typeof useProjectStore.temporal.getState>) => T) =>
   useStore(useProjectStore.temporal, selector);
+
+let changes = 0;
+const announce = (kind: Change["kind"], label: string, refs: BlockRef[] = []): Change => ({ kind, label, refs, count: ++changes });
 
 /* ------------------------------------------------------------------ */
 /* Edits                                                               */
@@ -53,12 +72,13 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * Applies a pure edit. Edits sharing a `mergeKey` in quick succession become one undo step:
- * the first is recorded, the rest update the document while history is paused.
+ * Applies a pure edit and works out what to call it. Edits sharing a `mergeKey` in quick
+ * succession become one undo step: the first is recorded, the rest update the document while
+ * history is paused.
  */
 export function editProject(
   edit: (project: TimelineProject) => TimelineProject,
-  options: { mergeKey?: string; mergeWindow?: number } = {},
+  options: { mergeKey?: string; mergeWindow?: number; label?: string } = {},
 ): void {
   const { project } = useProjectStore.getState();
   if (!project) return;
@@ -71,24 +91,36 @@ export function editProject(
   lastEdit = mergeKey === undefined ? null : { key: mergeKey, at: now };
 
   const history = useProjectStore.temporal.getState();
+  // A merged step is described from where it began, so a drag reads "Moved", however it went.
+  const from = merges ? (history.pastStates.at(-1)?.project ?? project) : project;
+  const { label, refs } = describeChange(from, next, (id) => getPreset(id).name);
+  const action = options.label ?? label;
   if (merges) history.pause();
-  useProjectStore.setState({ project: next });
+  useProjectStore.setState({ project: next, action, change: announce("edit", action, refs) });
   if (merges) history.resume();
 }
 
-export function undo() {
+/** Steps back or forward through the history. Negative goes back. */
+export function travel(steps: number): void {
   lastEdit = null;
-  useProjectStore.temporal.getState().undo();
+  const history = useProjectStore.temporal.getState();
+  const available = steps < 0 ? history.pastStates.length : history.futureStates.length;
+  const count = Math.min(Math.abs(steps), available);
+  if (count === 0) return;
+  const { action, project } = useProjectStore.getState();
+  if (steps < 0) history.undo(count);
+  else history.redo(count);
+  const now = useProjectStore.getState();
+  const refs = project && now.project ? describeChange(project, now.project).refs : [];
+  const label = steps < 0 ? (count === 1 ? action : `${count} steps`) : count === 1 ? now.action : `${count} steps`;
+  useProjectStore.setState({ change: announce(steps < 0 ? "undo" : "redo", label, refs) });
 }
-
-export function redo() {
-  lastEdit = null;
-  useProjectStore.temporal.getState().redo();
-}
+export const undo = () => travel(-1);
+export const redo = () => travel(1);
 
 export function openProject(project: TimelineProject, origin: EditOrigin | null) {
   lastEdit = null;
-  useProjectStore.setState({ project, origin, savedAt: null });
+  useProjectStore.setState({ project, action: OPENED, change: null, origin, savedAt: null });
   useProjectStore.temporal.getState().clear();
 }
 
@@ -101,7 +133,7 @@ export const updateOrigin = (patch: Partial<EditOrigin>) =>
 
 const INDEX_KEY = "edith:index:v2";
 const docKey = (id: string) => `edith:doc:${id}`;
-const DocSchema = z.object({ project: TimelineProjectSchema, origin: EditOriginSchema.nullable() });
+const DocSchema = z.object({ project: z.preprocess(upgradeProject, TimelineProjectSchema), origin: EditOriginSchema.nullable() });
 
 const EntrySchema = z.object({
   id: z.string(),

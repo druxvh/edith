@@ -1,4 +1,5 @@
 import { ASPECTS, type AspectRatio } from "../lib/edl/edit";
+import { defaultLayers, DIRECTOR_LAYER } from "../lib/edl/layers";
 import { FPS } from "../lib/edl/time";
 import type { CaptionBlock, OverlayBlock, PresetId, TimelineProject } from "../types/timeline";
 
@@ -8,9 +9,9 @@ const phrase = (id: string, startFrame: number, text: string, step = 13): Captio
 };
 
 const OVERLAYS: OverlayBlock[] = [
-  { id: "p1", type: "lower_third", startFrame: 12, durationInFrames: 96, placement: "left", props: { heading: "Your name", subheading: "What you do" } },
-  { id: "p2", type: "bar_chart", startFrame: 132, durationInFrames: 120, placement: "right", props: { title: "Numbers you mention", suffix: "%", items: [{ label: "Jan", value: 32 }, { label: "Feb", value: 41 }, { label: "Mar", value: 55 }, { label: "Apr", value: 71 }] } },
-  { id: "p3", type: "kinetic_quote", startFrame: 276, durationInFrames: 84, placement: "center", props: { quote: "The line worth remembering", accentWord: "remembering" } },
+  { id: "p1", layer: DIRECTOR_LAYER, type: "lower_third", startFrame: 12, durationInFrames: 96, placement: "left", props: { heading: "Your name", subheading: "What you do" } },
+  { id: "p2", layer: DIRECTOR_LAYER, type: "bar_chart", startFrame: 132, durationInFrames: 120, placement: "right", props: { title: "Numbers you mention", suffix: "%", items: [{ label: "Jan", value: 32 }, { label: "Feb", value: 41 }, { label: "Mar", value: 55 }, { label: "Apr", value: 71 }] } },
+  { id: "p3", layer: DIRECTOR_LAYER, type: "kinetic_quote", startFrame: 276, durationInFrames: 84, placement: "center", props: { quote: "The line worth remembering", accentWord: "remembering" } },
 ];
 
 /**
@@ -37,5 +38,6 @@ export function previewProject(src: string, seconds: number, activePresetId: Pre
     overlays: OVERLAYS.filter((o) => o.startFrame + o.durationInFrames <= length),
     transitions: [{ id: "t", toSegmentId: "b", durationInFrames: 22, kind: "preset" }],
     captions: [phrase("c1", 6, "Your own words appear here,"), phrase("c2", 92, "timed to the moment you say them"), phrase("c3", 190, "with charts where the numbers are.")].filter((c) => c.startFrame + c.durationInFrames <= length),
+    layers: defaultLayers(),
   };
 }

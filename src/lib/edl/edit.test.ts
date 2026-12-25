@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sampleProject } from "../../data/sample-project";
-import { editProject, openProject, redo, undo, useProjectStore } from "../../store/project-store";
+import { editProject, openProject, redo, travel, undo, useProjectStore } from "../../store/project-store";
 import { TimelineProjectSchema, type TimelineProject } from "../../types/timeline";
 import * as edit from "./edit";
 import { timelineToSource } from "./segments";
@@ -9,7 +9,8 @@ const base = sampleProject("editorial-dark");
 
 function expectValid(project: TimelineProject) {
   expect(TimelineProjectSchema.safeParse(project).success).toBe(true);
-  for (const track of [project.overlays, project.captions, project.aRollSegments]) {
+  const rows = project.layers.map((layer) => project.overlays.filter((o) => o.layer === layer.id));
+  for (const track of [...rows, project.captions, project.aRollSegments]) {
     track.forEach((block, i) => {
       const previous = track[i - 1];
       if (previous) expect(block.startFrame).toBeGreaterThanOrEqual(previous.startFrame + previous.durationInFrames);
@@ -113,6 +114,21 @@ describe("history", () => {
     editProject(rename("two"), { mergeKey: "title" });
     undo();
     expect(project()).toBe(base);
+  });
+
+  it("names every step and jumps between them", () => {
+    editProject(rename("one"));
+    editProject((p) => ({ ...p, activePresetId: "clean-saas-light" }));
+    editProject((p) => edit.addOverlay(p, "text", 500, "t")!);
+    const history = () => useProjectStore.temporal.getState();
+    expect([...history().pastStates.map((s) => s.action), useProjectStore.getState().action]).toEqual(["Opened", "Renamed the project", "Switched the look to Clean SaaS Light", "Added text “Your text”"]);
+    expect(useProjectStore.getState().change).toMatchObject({ kind: "edit", refs: [{ track: "overlay", id: "t" }] });
+    travel(-3);
+    expect(project()).toBe(base);
+    expect(useProjectStore.getState()).toMatchObject({ action: "Opened", change: { kind: "undo" } });
+    travel(2);
+    expect(useProjectStore.getState().action).toBe("Switched the look to Clean SaaS Light");
+    expect(history().futureStates).toHaveLength(1);
   });
 
   it("ignores edits that change nothing", () => {

@@ -54,7 +54,17 @@ export const TRANSITION_KINDS = [
   // Stylised
   "glitch", "rgb_split", "shake", "flash", "light_leak", "color_panels", "shutter",
   // 3D
-  "cube", "flip", "doors", "swing",
+  "cube", "flip", "doors", "swing", "fold", "tumble", "carousel",
+  // Digital
+  "dither", "pixelate", "scanlines", "tiles", "slices", "datamosh",
+  // Organic
+  "ink", "liquid", "burn", "ripple", "smoke",
+  // Shapes
+  "circles", "hexagons", "star", "brush", "blocks",
+  // Camera
+  "crash_zoom", "dolly", "roll_through", "lens", "stretch",
+  // Film and light
+  "film_roll", "tv_off", "strobe", "spotlight", "mirror",
 ] as const;
 export const TransitionKindSchema = z.enum(TRANSITION_KINDS);
 export type TransitionKind = z.infer<typeof TransitionKindSchema>;
@@ -66,7 +76,10 @@ export const EASES = ["smooth", "linear", "ease_in", "ease_out", "snappy", "back
 export const EaseSchema = z.enum(EASES);
 export type Ease = z.infer<typeof EaseSchema>;
 
-export const CAPTION_MODES = ["underline", "pill", "pop", "karaoke", "box", "plain", "glow", "word"] as const;
+export const CAPTION_MODES = [
+  "underline", "pill", "pop", "karaoke", "box", "plain", "glow", "word",
+  "highlighter", "stack", "bounce", "scatter", "typed", "outline", "gradient",
+] as const;
 export const CaptionModeSchema = z.enum(CAPTION_MODES);
 export type CaptionMode = z.infer<typeof CaptionModeSchema>;
 
@@ -261,6 +274,24 @@ export const AnnotationPropsSchema = z.object({
   thickness: z.number().min(2).max(40),
 });
 
+/**
+ * Values a motion graphic's own controls can hold. What each one means, its limits and its
+ * default live with the graphic (`src/remotion/graphics`), so adding one never touches this file.
+ */
+export const ParamSchema = z.union([
+  z.string().max(2000),
+  z.number(),
+  z.boolean(),
+  z.array(z.string().max(300)).max(16),
+  z.array(z.object({ label: z.string().max(80), value: z.number() })).max(16),
+]);
+export type Param = z.infer<typeof ParamSchema>;
+export const MotionGraphicPropsSchema = z.object({
+  kind: z.string().min(1).max(40),
+  /** Only what differs from the graphic's defaults needs to be here. */
+  params: z.record(z.string().max(40), ParamSchema),
+});
+
 /** What the AI Director may place. The rest are for people, from the library. */
 export const AI_OVERLAY_TYPES = [
   "stat_counter",
@@ -286,12 +317,60 @@ export const OVERLAY_TYPES = [
   "typewriter",
   "media",
   "annotation",
+  "motion",
 ] as const;
 export const OverlayTypeSchema = z.enum(OVERLAY_TYPES);
 export type OverlayType = z.infer<typeof OverlayTypeSchema>;
 
 export const PlacementSchema = z.enum(["left", "center", "right"]);
 export type Placement = z.infer<typeof PlacementSchema>;
+
+/** What the speaker's picture does: fill the frame, step aside, or shrink to a window. */
+export const STAGES = ["full", "dim", "blur", "push", "left", "right", "frame", "corner", "circle"] as const;
+export const StageSchema = z.enum(STAGES);
+export type Stage = z.infer<typeof StageSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Layers                                                              */
+/* ------------------------------------------------------------------ */
+
+export const LAYER_KINDS = ["graphics", "captions", "video", "sound"] as const;
+export const LayerKindSchema = z.enum(LAYER_KINDS);
+export type LayerKind = z.infer<typeof LayerKindSchema>;
+
+export const LABELS = ["violet", "blue", "cyan", "green", "amber", "orange", "rose", "grey"] as const;
+export const LabelSchema = z.enum(LABELS);
+export type Label = z.infer<typeof LabelSchema>;
+
+export const BLENDS = ["normal", "screen", "lighten", "multiply", "overlay", "soft-light", "difference"] as const;
+export const BlendSchema = z.enum(BLENDS);
+export type Blend = z.infer<typeof BlendSchema>;
+
+const itemName = z.string().max(60);
+
+/**
+ * One row of the timeline. The list runs from the front of the picture to the back, then
+ * sound. There is always exactly one captions layer and one video layer.
+ */
+export const LayerSchema = z.object({
+  id: z.string().min(1),
+  kind: LayerKindSchema,
+  name: itemName,
+  label: LabelSchema.optional(),
+  /** Not drawn, or for a sound layer not heard, in the preview and in exports. */
+  hidden: z.boolean().optional(),
+  /** On the video layer: silences the voice but keeps the picture. */
+  muted: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  /** While any layer is soloed, others of its sort step back. */
+  solo: z.boolean().optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  blend: BlendSchema.optional(),
+  volume: z.number().min(0).max(2).optional(),
+  /** Row height in the timeline, in pixels. */
+  height: z.number().int().min(20).max(200).optional(),
+});
+export type Layer = z.infer<typeof LayerSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Motion                                                              */
@@ -322,11 +401,15 @@ export type Transform = z.infer<typeof TransformSchema>;
 export const MOTION_KINDS = [
   "none", "fade", "rise", "drop", "from_left", "from_right", "zoom", "pop", "shrink", "blur",
   "wipe_right", "wipe_up", "center_out", "circle", "flip_x", "flip_y", "swing", "roll", "stamp", "glitch", "elastic_drop",
+  "unfold", "slam", "spiral", "skate", "drift", "jelly", "scan", "flicker", "hinge", "diamond", "tilt_up", "whip",
 ] as const;
 export const MotionKindSchema = z.enum(MOTION_KINDS);
 export type MotionKind = z.infer<typeof MotionKindSchema>;
 
-export const LOOP_KINDS = ["none", "float", "pulse", "breathe", "sway", "wiggle", "shake", "tilt", "spin", "blink"] as const;
+export const LOOP_KINDS = [
+  "none", "float", "pulse", "breathe", "sway", "wiggle", "shake", "tilt", "spin", "blink",
+  "bob", "orbit", "heartbeat", "swing", "glow", "flicker", "drift", "stutter",
+] as const;
 export const LoopKindSchema = z.enum(LOOP_KINDS);
 export type LoopKind = z.infer<typeof LoopKindSchema>;
 
@@ -348,15 +431,17 @@ export const StyleOverrideSchema = z.object({
 });
 export type StyleOverride = z.infer<typeof StyleOverrideSchema>;
 
-export const OVERLAY_TRACKS = 3;
-
 const overlayBase = {
   id: z.string().min(1),
+  /** What the editor calls it. Left out, it is named after its content. */
+  name: itemName.optional(),
   startFrame: frame,
   durationInFrames: duration,
   placement: PlacementSchema,
-  /** Higher tracks draw on top. Generated graphics always use track 0. */
-  track: z.number().int().min(0).max(OVERLAY_TRACKS - 1).optional(),
+  /** Id of the graphics layer it sits on. */
+  layer: z.string().min(1),
+  /** What the speaker's picture does while this is on screen. */
+  stage: StageSchema.optional(),
   transform: TransformSchema.optional(),
   keyframes: z.partialRecord(z.enum(TRANSFORM_KEYS), z.array(KeyframeSchema)).optional(),
   motion: MotionSchema.optional(),
@@ -383,6 +468,7 @@ export const OverlayBlockSchema = z.discriminatedUnion("type", [
   z.object({ ...overlayBase, type: z.literal("typewriter"), props: TypewriterPropsSchema }),
   z.object({ ...overlayBase, type: z.literal("media"), props: MediaPropsSchema }),
   z.object({ ...overlayBase, type: z.literal("annotation"), props: AnnotationPropsSchema }),
+  z.object({ ...overlayBase, type: z.literal("motion"), props: MotionGraphicPropsSchema }),
 ]);
 export type OverlayBlock = z.infer<typeof OverlayBlockSchema>;
 export type OverlayOf<T extends OverlayType> = Extract<OverlayBlock, { type: T }>;
@@ -400,6 +486,7 @@ export const MAX_SPEED = 4;
 
 export const LOOKS = [
   "none", "punch", "warm_film", "cool_steel", "teal_orange", "faded", "noir", "silver", "sunset", "forest", "dream", "vhs",
+  "golden_hour", "neon_night", "clean", "matte", "bleach", "duotone",
 ] as const;
 export const LookSchema = z.enum(LOOKS);
 export type Look = z.infer<typeof LookSchema>;
@@ -423,6 +510,7 @@ export type Grade = z.infer<typeof GradeSchema>;
 
 export const CAMERA_MOVES = [
   "none", "push_in", "pull_out", "pan_left", "pan_right", "tilt_up", "tilt_down", "drift", "handheld", "snap_zoom", "beat_pulse", "impact_shake",
+  "zoom_steps", "dutch", "swing_in", "earthquake", "orbit",
 ] as const;
 export const CameraMoveSchema = z.enum(CAMERA_MOVES);
 export type CameraMove = z.infer<typeof CameraMoveSchema>;
@@ -433,6 +521,7 @@ export type FramingKey = (typeof FRAMING_KEYS)[number];
 /** A kept piece of the source video. Segments are always contiguous on the timeline. */
 export const ARollSegmentSchema = z.object({
   id: z.string().min(1),
+  name: itemName.optional(),
   startFrame: frame,
   durationInFrames: duration,
   /** First source frame shown by this segment. */
@@ -449,6 +538,8 @@ export const ARollSegmentSchema = z.object({
   mirrored: z.boolean().optional(),
   grade: GradeSchema.optional(),
   move: z.object({ kind: CameraMoveSchema, amount: strength }).optional(),
+  /** How the speaker sits in the frame during this clip, when no graphic asks for something else. */
+  stage: StageSchema.optional(),
   keyframes: z.partialRecord(z.enum(FRAMING_KEYS), z.array(KeyframeSchema)).optional(),
 });
 export type ARollSegment = z.infer<typeof ARollSegmentSchema>;
@@ -475,11 +566,18 @@ export const CaptionWordSchema = z.object({
   /** Frames relative to the start of the caption. */
   from: frame,
   to: frame,
+  /** Drawn larger and in the highlight colour. */
+  strong: z.boolean().optional(),
 });
 export type CaptionWord = z.infer<typeof CaptionWordSchema>;
 
+export const SpeakerSchema = z.object({ id: z.string().min(1), name: itemName, color: zColor() });
+export type Speaker = z.infer<typeof SpeakerSchema>;
+
 export const CaptionBlockSchema = z.object({
   id: z.string().min(1),
+  /** Id of the person talking, when the editor has said who it is. */
+  speaker: z.string().optional(),
   startFrame: frame,
   durationInFrames: duration,
   words: z.array(CaptionWordSchema).min(1),
@@ -497,16 +595,22 @@ export const CaptionOverrideSchema = z.object({
   position: z.number().min(0).max(1),
   color: zColor(),
   highlight: zColor(),
+  font: z.enum(["body", "heading", "numeric"]),
+  /** How each new phrase arrives. */
+  enter: z.enum(["none", "fade", "pop", "rise", "blur", "slide"]),
+  /** Words that carry the point are drawn larger. */
+  emphasis: z.boolean(),
+  /** Highlights use each speaker's own colour. */
+  bySpeaker: z.boolean(),
 }).partial();
 export type CaptionOverride = z.infer<typeof CaptionOverrideSchema>;
 
-export const AUDIO_TRACKS = 2;
 export const AudioBlockSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   src: z.string().min(1),
-  /** 0 is music, 1 is sound effects. */
-  track: z.number().int().min(0).max(AUDIO_TRACKS - 1),
+  /** Id of the sound layer it sits on. */
+  layer: z.string().min(1),
   startFrame: frame,
   durationInFrames: duration,
   sourceStartFrame: frame,
@@ -522,10 +626,10 @@ export type AudioBlock = z.infer<typeof AudioBlockSchema>;
 export const MarkerSchema = z.object({ id: z.string().min(1), frame, label: z.string() });
 export type Marker = z.infer<typeof MarkerSchema>;
 
-/** Lanes that can be hidden, muted or locked. */
-export const LANES = ["captions", "overlay-2", "overlay-1", "overlay-0", "transitions", "video", "voice", "audio-0", "audio-1"] as const;
-export const LaneSchema = z.enum(LANES);
-export type Lane = z.infer<typeof LaneSchema>;
+/** What shows around the picture when it does not fill the frame. */
+export const BACKDROPS = ["look", "blur", "aurora", "grid", "dots", "dither", "waves"] as const;
+export const BackdropSchema = z.enum(BACKDROPS);
+export type Backdrop = z.infer<typeof BackdropSchema>;
 
 export const TimelineProjectSchema = z.object({
   id: z.string().min(1),
@@ -544,9 +648,14 @@ export const TimelineProjectSchema = z.object({
   captionStyle: CaptionOverrideSchema.optional(),
   audio: z.array(AudioBlockSchema).optional(),
   markers: z.array(MarkerSchema).optional(),
-  /** Not shown or heard, in the preview and in exports. */
-  hiddenLanes: z.array(LaneSchema).optional(),
-  lockedLanes: z.array(LaneSchema).optional(),
+  /** Front to back, then sound. */
+  layers: z.array(LayerSchema).min(1),
+  speakers: z.array(SpeakerSchema).optional(),
+  /** `fill` crops the footage to the frame. `fit` shows all of it over the backdrop. */
+  fit: z.enum(["fill", "fit"]).optional(),
+  backdrop: BackdropSchema.optional(),
+  /** Loudness of the original recording, one base64 byte per 1/30 s. Drives sound-reactive graphics. */
+  loudness: z.string().optional(),
 });
 export type TimelineProject = z.infer<typeof TimelineProjectSchema>;
 

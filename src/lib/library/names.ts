@@ -1,0 +1,76 @@
+import { blockById, type BlockRef } from "../edl/edit";
+import type { OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
+import { TRANSITION_NAMES } from "./transitions";
+
+/** What each sort of graphic is called. */
+export const OVERLAY_NAMES: Record<OverlayType, string> = {
+  stat_counter: "Stat", bar_chart: "Bar chart", donut_chart: "Donut chart", lower_third: "Lower third", progress_steps: "Steps",
+  kinetic_quote: "Kinetic title", broll_card: "Visual with caption", title_card: "Title", text: "Text", line_chart: "Line chart",
+  comparison: "Before and after", checklist: "Checklist", callout: "Callout", social: "Social prompt", message: "Comment",
+  countdown: "Countdown", typewriter: "Typewriter", media: "Media", annotation: "Mark", motion: "Motion graphic",
+};
+
+/** "text_reveal" reads "Text reveal". Kinds are written so that this is their name. */
+export const kindName = (kind: string): string => (kind.charAt(0).toUpperCase() + kind.slice(1)).replace(/_/g, " ");
+export const overlayKindName = (overlay: OverlayBlock): string => (overlay.type === "motion" ? kindName(overlay.props.kind) : OVERLAY_NAMES[overlay.type]);
+
+const TEXT_PARAMS = ["text", "title", "heading", "term", "name", "query", "question", "quote", "url"];
+
+/** The words a person would use to point at this graphic: its own name, else what it says. */
+export function overlayLabel(overlay: OverlayBlock): string {
+  if (overlay.name) return overlay.name;
+  switch (overlay.type) {
+    case "stat_counter": {
+      const { prefix = "", value, suffix = "", label } = overlay.props;
+      return `${prefix}${value}${suffix} ${label}`;
+    }
+    case "lower_third":
+      return overlay.props.heading;
+    case "kinetic_quote":
+      return overlay.props.quote;
+    case "text":
+    case "typewriter":
+    case "callout":
+    case "message":
+      return overlay.props.text;
+    case "social":
+      return `${overlay.props.action} ${overlay.props.handle}`;
+    case "countdown":
+      return `Countdown from ${overlay.props.from}`;
+    case "media":
+      return overlay.props.kind === "video" ? "Video" : "Picture";
+    case "annotation":
+      return kindName(overlay.props.shape);
+    case "motion": {
+      const { params, kind } = overlay.props;
+      const said = TEXT_PARAMS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+      return said?.replace(/\s+/g, " ") ?? kindName(kind);
+    }
+    default:
+      return overlay.props.title;
+  }
+}
+
+export const shorten = (text: string, max = 28): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
+
+/** A name for any block, to use in the history, in messages and for screen readers. */
+export function blockLabel(project: TimelineProject, ref: BlockRef): string {
+  const block = blockById(project, ref);
+  if (!block) return "Item";
+  switch (ref.track) {
+    case "aroll": {
+      const clip = block as TimelineProject["aRollSegments"][number];
+      return clip.name ?? `Clip ${project.aRollSegments.indexOf(clip) + 1}`;
+    }
+    case "overlay":
+      return overlayLabel(block as OverlayBlock);
+    case "caption":
+      return (block as TimelineProject["captions"][number]).words.map((w) => w.text).join(" ");
+    case "audio":
+      return (block as NonNullable<TimelineProject["audio"]>[number]).name;
+    case "transition": {
+      const { kind } = block as TimelineProject["transitions"][number];
+      return kind === "preset" ? "The look’s transition" : TRANSITION_NAMES[kind];
+    }
+  }
+}

@@ -8,6 +8,7 @@ import {
   type TimelineProject,
   type TransitionBlock,
 } from "../../types/timeline";
+import { normalizeLayers } from "./layers";
 import { packSegments, speedOf, totalDuration } from "./segments";
 import { clamp } from "./time";
 import { MIN_TRANSITION_FRAMES, maxTransitionFrames } from "./transitions";
@@ -286,18 +287,16 @@ export function sanitizeTimelineWithReport(project: TimelineProject): SanitizeRe
   const { overlays, notes } = sanitizeOverlays(project.overlays, durationInFrames, project.fps);
   return {
     notes,
-    project: TimelineProjectSchema.parse({
-      ...project,
-      durationInFrames,
-      aRollSegments,
-      overlays,
-      transitions: sanitizeTransitions(
-        project.transitions,
+    project: TimelineProjectSchema.parse(
+      normalizeLayers({
+        ...project,
+        durationInFrames,
         aRollSegments,
-        project.sourceDurationInFrames,
-      ),
-      captions: sanitizeCaptions(project.captions, durationInFrames),
-    }),
+        overlays,
+        transitions: sanitizeTransitions(project.transitions, aRollSegments, project.sourceDurationInFrames),
+        captions: sanitizeCaptions(project.captions, durationInFrames),
+      }),
+    ),
   };
 }
 

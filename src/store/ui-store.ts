@@ -1,23 +1,35 @@
 import { create } from "zustand";
+import type { BlockRef } from "@/lib/edl/edit";
 import type { AudioBlock, OverlayBlock } from "@/types/timeline";
 
-export type TrackId = "aroll" | "overlay" | "caption" | "transition" | "audio";
-export type Selection = { track: TrackId; id: string } | null;
-export type Tool = "select" | "razor" | "hand";
-export type LeftTab = "library" | "transcript" | "director";
-export type LibrarySection = "graphics" | "transitions" | "animations" | "colour" | "camera" | "captions" | "sounds" | "looks";
-export type Clipboard = { track: "overlay"; block: OverlayBlock } | { track: "audio"; block: AudioBlock } | null;
+export type TrackId = BlockRef["track"];
+/** What the properties panel is about: something on the timeline, or a whole layer. */
+export type Selection = BlockRef | { track: "layer"; id: string } | null;
+export type Tool = "select" | "razor";
+export type LibrarySection = "graphics" | "motion" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
+/** Copied blocks keep their distances, measured from the first one. */
+export interface Clipboard {
+  overlays: OverlayBlock[];
+  audio: AudioBlock[];
+}
 
 export const MAX_PX_PER_SECOND = 240;
 
 interface UiState {
   mode: "edit" | "export";
   selection: Selection;
+  /** Blocks selected along with `selection`. Moving, copying and deleting act on all of them. */
+  extra: BlockRef[];
+  /** What the pointer is over, on the timeline or the canvas, so the other one can show it. */
+  hover: BlockRef | null;
   tool: Tool;
   snapping: boolean;
-  leftTab: LeftTab;
+  /** Dragging the picture moves the clip inside its frame. Off, so a stray drag changes nothing. */
+  reframing: boolean;
+  /** Shows the look on its own while someone holds the compare button. */
+  comparing: boolean;
   section: LibrarySection;
-  clipboard: Clipboard;
+  clipboard: Clipboard | null;
   /** Horizontal timeline scale. Null means "fit the whole video". */
   pxPerSecond: number | null;
   /** Scale held still during a drag, so a "fit" timeline does not rescale under the pointer. */
@@ -25,17 +37,20 @@ interface UiState {
   /** Program monitor size: a fraction, or null to fit. */
   zoom: number | null;
   safeMargins: boolean;
-  dialog: "settings" | "shortcuts" | null;
-  /** On small screens the properties share one panel with the library. */
-  compactProperties: boolean;
+  dialog: "settings" | "shortcuts" | "commands" | null;
+  /** The layer whose name is being typed. */
+  renaming: string | null;
 }
 
 const initial: UiState = {
   mode: "edit",
   selection: null,
+  extra: [],
+  hover: null,
   tool: "select",
   snapping: true,
-  leftTab: "library",
+  reframing: false,
+  comparing: false,
   section: "graphics",
   clipboard: null,
   pxPerSecond: null,
@@ -43,13 +58,31 @@ const initial: UiState = {
   zoom: null,
   safeMargins: false,
   dialog: null,
-  compactProperties: false,
+  renaming: null,
 };
 export const useUiStore = create<UiState>()(() => initial);
 
 export const setUi = (patch: Partial<UiState>) => useUiStore.setState(patch);
-export const select = (selection: Selection) => useUiStore.setState({ selection });
+
+export const sameRef = (a: { track: string; id: string } | null | undefined, b: { track: string; id: string } | null | undefined) => a?.id === b?.id && a?.track === b?.track;
+export const select = (selection: Selection, extra: BlockRef[] = []) =>
+  useUiStore.setState((state) => ({ selection, extra: extra.filter((ref) => !sameRef(ref, selection)), reframing: state.reframing && selection?.track === "aroll" }));
+
+/** Every selected block. A selected layer is not a block, so it does not count. */
+export const selectedRefs = (state: Pick<UiState, "selection" | "extra"> = useUiStore.getState()): BlockRef[] =>
+  state.selection && state.selection.track !== "layer" ? [state.selection, ...state.extra] : [];
+
+/** Adds a block to the selection, or takes it out again. */
+export function toggleSelected(ref: BlockRef): void {
+  const refs = selectedRefs();
+  const without = refs.filter((r) => !sameRef(r, ref));
+  if (without.length < refs.length) select(without[0] ?? null, without.slice(1));
+  else select(ref, refs);
+}
+
+export const setHover = (hover: BlockRef | null) => {
+  if (!sameRef(useUiStore.getState().hover, hover)) useUiStore.setState({ hover });
+};
 export const setTimelineScale = (pxPerSecond: number | null) => useUiStore.setState({ pxPerSecond });
-export const openLibrary = (section: LibrarySection) => useUiStore.setState({ leftTab: "library", section });
 /** Per-edit state goes back to its start when another project opens. */
-export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, tool: "select", pxPerSecond: null, dragPxPerSecond: null, zoom: null });
+export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, extra: [], hover: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null });

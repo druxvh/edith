@@ -10,6 +10,7 @@ import type {
 } from "../../types/timeline";
 import { clipKeys, shiftKeys } from "./animate";
 import { buildCaptions } from "./captions";
+import { defaultLayers, DIRECTOR_LAYER, layerById, videoLayer } from "./layers";
 import { sanitizeTimelineWithReport, type SanitizeReport } from "./sanitizeTimeline";
 import {
   packSegments,
@@ -128,6 +129,7 @@ function overlaysFor(plan: AiEditPlan, transcript: TranscriptWord[], segments: A
       {
         ...block,
         id: `${idPrefix}-${i + 1}`,
+        layer: DIRECTOR_LAYER,
         startFrame,
         durationInFrames: Math.max(1, secondsToFrames(durationSeconds, fps)),
       } as OverlayBlock,
@@ -145,6 +147,8 @@ export interface BuildProjectInput {
   aRollSrc: string;
   id: string;
   title?: string;
+  /** Loudness of the recording, for sound-reactive graphics. */
+  loudness?: string;
 }
 
 /** Turns a director's plan into a complete, sanitized project. No model output gets past this. */
@@ -165,12 +169,14 @@ export function buildProject(input: BuildProjectInput): SanitizeReport {
     overlays: overlaysFor(plan, transcript, segments, fps, "beat"),
     transitions: placeTransitions(segments, transcript, beatsOf(plan, "transition"), fps),
     captions: buildCaptions(transcript, segments, fps),
+    layers: defaultLayers(),
+    ...(input.loudness && { loudness: input.loudness }),
   });
 }
 
 /**
- * Directs an edit that already exists. The plan replaces the graphics on the first track and,
- * if asked, the transitions. Cuts, captions, sound and anything on the upper tracks stay.
+ * Directs an edit that already exists. The plan replaces what is on the director's layer and,
+ * if asked, the transitions. Cuts, captions, sound and every other layer stay as they are.
  */
 export function redirectProject(
   project: TimelineProject,
@@ -179,16 +185,21 @@ export function redirectProject(
   options: { transitions: boolean; idPrefix: string },
 ): SanitizeReport {
   const { aRollSegments: segments, fps } = project;
+  // Someone may have deleted the layer. It comes back in front of the video, behind their own work.
+  const layers = layerById(project, DIRECTOR_LAYER)
+    ? project.layers
+    : project.layers.toSpliced(project.layers.indexOf(videoLayer(project)), 0, defaultLayers().find((layer) => layer.id === DIRECTOR_LAYER)!);
   const proposed = sanitizeTimelineWithReport({
     ...project,
     overlays: overlaysFor(plan, transcript, segments, fps, options.idPrefix),
     transitions: placeTransitions(segments, transcript, beatsOf(plan, "transition"), fps).map((t) => ({ ...t, id: `${options.idPrefix}-${t.id}` })),
   });
-  const kept = project.overlays.filter((overlay) => (overlay.track ?? 0) > 0);
+  const kept = project.overlays.filter((overlay) => overlay.layer !== DIRECTOR_LAYER);
   return {
     notes: proposed.notes,
     project: {
       ...project,
+      layers,
       overlays: [...proposed.project.overlays, ...kept].sort((a, b) => a.startFrame - b.startFrame),
       transitions: options.transitions ? proposed.project.transitions : project.transitions,
     },

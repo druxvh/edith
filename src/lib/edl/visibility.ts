@@ -1,0 +1,91 @@
+import type { OverlayBlock, TimelineProject } from "../../types/timeline";
+import { blockById, layerIdOf, transformAt, type BlockRef } from "./edit";
+import { depthOf, isLayerOn, layerById, videoLayer } from "./layers";
+import { stageAt } from "./stage";
+import { formatClock } from "./time";
+import { resolveTransitions } from "./transitions";
+
+/**
+ * Answers "can I see this right now, and if not, why?" for anything on the timeline. Every
+ * answer that is a no comes with one step that puts it right.
+ */
+export type VisibilityFix =
+  | { kind: "seek"; frame: number }
+  | { kind: "showLayer"; layer: string }
+  | { kind: "unsolo" }
+  | { kind: "layerOpacity"; layer: string }
+  | { kind: "opacity"; id: string }
+  | { kind: "recenter"; id: string }
+  | { kind: "front"; id: string };
+
+export type Visibility = { seen: true } | { seen: false; reason: string; action?: string; fix?: VisibilityFix };
+
+const no = (reason: string, action?: string, fix?: VisibilityFix): Visibility => ({ seen: false, reason, action, fix });
+
+/** Graphics that paint over the whole frame, so whatever is behind them cannot be seen. */
+export function coversFrame(overlay: OverlayBlock): boolean {
+  switch (overlay.type) {
+    case "kinetic_quote":
+      return true;
+    case "title_card":
+      return (overlay.props.design ?? "center") === "center" || overlay.props.design === "block";
+    case "media":
+      return overlay.props.fit === "full" && Boolean(overlay.props.src);
+    case "motion":
+      return overlay.props.params.cover === true || overlay.props.kind.startsWith("backdrop_");
+    default:
+      return false;
+  }
+}
+
+/** Where a block plays on the timeline, as [first frame, frame after the last]. */
+export function spanOf(project: TimelineProject, ref: BlockRef): [number, number] | null {
+  if (ref.track === "transition") {
+    const found = resolveTransitions(project.aRollSegments, project.transitions, project.sourceDurationInFrames).find((t) => t.id === ref.id);
+    return found ? [found.cutFrame - found.effectiveFrames / 2, found.cutFrame + found.effectiveFrames / 2] : null;
+  }
+  const block = blockById(project, ref) as { startFrame: number; durationInFrames: number } | undefined;
+  return block ? [block.startFrame, block.startFrame + block.durationInFrames] : null;
+}
+
+/** The frame on which a block is best looked at: settled in, not yet leaving. */
+export function bestFrame(project: TimelineProject, ref: BlockRef): number | null {
+  const span = spanOf(project, ref);
+  if (!span) return null;
+  const [from, to] = span;
+  if (ref.track === "transition") return Math.round((from + to) / 2);
+  if (ref.track !== "overlay") return from;
+  return from + Math.min(Math.round(project.fps * 1.5), Math.floor((to - from) / 2));
+}
+
+export function visibilityOf(project: TimelineProject, ref: BlockRef, frame: number): Visibility {
+  const span = spanOf(project, ref);
+  if (!span) return ref.track === "transition" ? no("This cut has no room for the transition any more.") : no("This item no longer exists.");
+  const sound = ref.track === "audio";
+  const layer = layerById(project, layerIdOf(project, ref) ?? "");
+  if (layer && !isLayerOn(project, layer)) {
+    return layer.hidden
+      ? no(`Its layer “${layer.name}” is ${sound ? "muted" : "hidden"}.`, sound ? "Unmute layer" : "Show layer", { kind: "showLayer", layer: layer.id })
+      : no("Another layer is soloed.", "Turn off solo", { kind: "unsolo" });
+  }
+  const [from, to] = span;
+  if (frame < from || frame >= to) {
+    const clock = (f: number) => formatClock(f / project.fps);
+    return no(`Plays ${clock(from)} to ${clock(to)}, not at the playhead.`, "Go to it", { kind: "seek", frame: bestFrame(project, ref) ?? from });
+  }
+  if (sound || ref.track === "aroll" || ref.track === "transition") return { seen: true };
+  if (layer?.opacity !== undefined && layer.opacity < 0.05) return no(`Its layer “${layer.name}” is fully transparent.`, "Reset opacity", { kind: "layerOpacity", layer: layer.id });
+
+  const depth = depthOf(project, layer?.id ?? "");
+  const covering = project.overlays.find((o) => o.id !== ref.id && coversFrame(o) && frame >= o.startFrame && frame < o.startFrame + o.durationInFrames && depthOf(project, o.layer) < depth && isLayerOn(project, layerById(project, o.layer)!));
+  if (ref.track === "caption") return covering ? no("A full-screen graphic covers it here.") : { seen: true };
+
+  const overlay = project.overlays.find((o) => o.id === ref.id)!;
+  const { x, y, scale, opacity } = transformAt(overlay, frame - overlay.startFrame);
+  if (opacity < 0.05) return no("It is fully transparent at this moment.", "Reset opacity", { kind: "opacity", id: overlay.id });
+  const unit = Math.min(project.width, project.height) / 1080;
+  if (Math.abs(x) * unit > project.width * 0.95 || Math.abs(y) * unit > project.height * 0.95 || scale < 0.03) return no("It has been moved outside the frame.", "Bring it back", { kind: "recenter", id: overlay.id });
+  if (depth > depthOf(project, videoLayer(project).id) && stageAt(project, frame) === "full") return no("It is behind the video.", "Bring to front", { kind: "front", id: overlay.id });
+  if (covering) return no("Another full-screen graphic covers it.", "Bring to front", { kind: "front", id: overlay.id });
+  return { seen: true };
+}

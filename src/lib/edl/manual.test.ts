@@ -5,9 +5,13 @@ import { sampleProject } from "../../data/sample-project";
 import { buildClips } from "../../remotion/clips";
 import { EASES, OVERLAY_TYPES, TimelineProjectSchema, type OverlayBlock, type TimelineProject } from "../../types/timeline";
 import { clipKeys, ease, setKey, shiftKeys, valueAt } from "./animate";
+import { describeChange } from "../library/describe";
 import { redirectProject } from "./applyPlan";
 import * as edit from "./edit";
+import * as layers from "./layers";
 import { sourceEnd, sourceToTimelineExact, timelineToSource } from "./segments";
+import { upgradeProject } from "./upgrade";
+import { visibilityOf } from "./visibility";
 
 const base = sampleProject("editorial-dark");
 const wordsOf = (p: TimelineProject) => p.captions.flatMap((c) => c.words.map((w) => w.text));
@@ -18,8 +22,8 @@ function expectValid(project: TimelineProject) {
   const lanes = [
     project.aRollSegments,
     project.captions,
-    ...[0, 1, 2].map((t) => project.overlays.filter((o) => edit.trackOf(o) === t)),
-    ...[0, 1].map((t) => (project.audio ?? []).filter((a) => a.track === t)),
+    ...project.layers.filter((l) => l.kind === "graphics").map((l) => project.overlays.filter((o) => o.layer === l.id)),
+    ...project.layers.filter((l) => l.kind === "sound").map((l) => (project.audio ?? []).filter((a) => a.layer === l.id)),
   ];
   for (const lane of lanes) {
     lane.forEach((block, i) => {
@@ -27,6 +31,10 @@ function expectValid(project: TimelineProject) {
       expect(block.startFrame + block.durationInFrames).toBeLessThanOrEqual(project.durationInFrames);
     });
   }
+  // Nothing may sit on a layer that does not exist, and sound always comes last.
+  const ids = new Set(project.layers.map((l) => l.id));
+  for (const block of [...project.overlays, ...(project.audio ?? [])]) expect(ids).toContain(block.layer);
+  expect(layers.normalizeLayers(project)).toBe(project);
   for (const caption of project.captions) {
     // Every word must be on screen while its caption is, or it would silently vanish.
     for (const word of caption.words) expect(word.to).toBeLessThanOrEqual(caption.durationInFrames);
@@ -82,24 +90,163 @@ describe("easing and keyframes", () => {
   });
 });
 
-describe("graphic tracks", () => {
-  it("adds every type at the playhead, going up a track when the first is busy", () => {
+describe("graphics on layers", () => {
+  it("adds every type at the playhead, in front of what is already there", () => {
     const busy = base.overlays[0].startFrame + 5;
     for (const type of OVERLAY_TYPES) {
       const next = edit.addOverlay(base, type, busy, "new")!;
       expectValid(next);
-      expect(next.overlays.find((o) => o.id === "new")).toMatchObject({ type, startFrame: busy, track: 1 });
+      expect(next.overlays.find((o) => o.id === "new")).toMatchObject({ type, startFrame: busy, layer: layers.GRAPHICS_LAYER });
     }
   });
 
-  it("moves between tracks and duplicates with its settings", () => {
+  it("makes a new layer in front when nothing in front is free", () => {
+    const at = base.overlays[0].startFrame + 5;
+    const one = edit.addOverlay(base, "text", at, "one")!;
+    const two = edit.addOverlay(one, "text", at, "two", { newLayer: "extra" })!;
+    expectValid(two);
+    expect(two.layers.length).toBe(base.layers.length + 1);
+    expect(two.overlays.find((o) => o.id === "two")).toMatchObject({ layer: "extra", startFrame: at });
+    expect(layers.depthOf(two, "extra")).toBeLessThan(layers.depthOf(two, layers.GRAPHICS_LAYER));
+    // Later on, the first layer is free again and gets used.
+    expect(edit.addOverlay(two, "text", at + 400, "three")!.overlays.find((o) => o.id === "three")!.layer).not.toBe(layers.DIRECTOR_LAYER);
+  });
+
+  it("never adds to a hidden or locked layer unless asked", () => {
+    const hidden = layers.updateLayer(base, layers.GRAPHICS_LAYER, { hidden: true });
+    const next = edit.addOverlay(hidden, "text", 500, "new", { newLayer: "extra" })!;
+    expect(next.overlays.find((o) => o.id === "new")!.layer).toBe("extra");
+  });
+
+  it("moves between layers and duplicates with its settings", () => {
     const { id, startFrame } = base.overlays[1];
-    const up = edit.moveOverlay(base, id, startFrame, 2);
-    expect(up.overlays.find((o) => o.id === id)).toMatchObject({ track: 2, startFrame });
-    const styled = edit.updateOverlay(up, id, (o) => ({ ...o, style: { accent: "#ff0000" } }) as OverlayBlock);
+    const up = edit.moveOverlay(base, id, startFrame, layers.GRAPHICS_LAYER);
+    expect(up.overlays.find((o) => o.id === id)).toMatchObject({ layer: layers.GRAPHICS_LAYER, startFrame });
+    expect(edit.moveOverlay(base, id, startFrame, layers.MUSIC_LAYER)).toBe(base);
+    const styled = edit.updateOverlay(up, id, (o) => ({ ...o, name: "Mine", style: { accent: "#ff0000" } }) as OverlayBlock);
     const copy = edit.duplicateOverlay(styled, styled.overlays.find((o) => o.id === id)!, 1000, "copy")!;
-    expect(copy.overlays.find((o) => o.id === "copy")).toMatchObject({ style: { accent: "#ff0000" }, startFrame: 1000 });
+    expect(copy.overlays.find((o) => o.id === "copy")).toMatchObject({ name: "Mine", style: { accent: "#ff0000" }, startFrame: 1000, layer: layers.GRAPHICS_LAYER });
     expectValid(copy);
+  });
+
+  it("moves a group as one and stops before the first thing in the way", () => {
+    const [a, b, c] = base.overlays;
+    const refs = [a, b].map((o) => ({ track: "overlay" as const, id: o.id }));
+    const next = edit.moveBlocks(base, refs, 99999);
+    expectValid(next);
+    const [a2, b2] = [a, b].map((o) => next.overlays.find((n) => n.id === o.id)!);
+    expect(b2.startFrame - a2.startFrame).toBe(b.startFrame - a.startFrame);
+    expect(b2.startFrame + b2.durationInFrames).toBe(c.startFrame);
+    expectValid(edit.moveBlocks(base, refs, -99999));
+    expectValid(edit.removeBlocks(base, [...refs, { track: "aroll", id: base.aRollSegments[2].id }]));
+  });
+});
+
+describe("layers", () => {
+  it("adds, renames, reorders, duplicates and deletes", () => {
+    let next = layers.addLayer(base, "graphics", "a");
+    expect(layers.layerById(next, "a")!.name).toBe("Graphics 2");
+    next = layers.renameLayer(next, "a", "  Logo   stings ");
+    expect(layers.layerById(next, "a")!.name).toBe("Logo stings");
+    expect(layers.renameLayer(next, "a", "   ")).toBe(next);
+    next = edit.addOverlay(next, "text", 900, "t", { layer: "a" })!;
+    const behind = layers.moveLayer(next, "a", layers.depthOf(next, layers.VIDEO_LAYER));
+    expect(layers.depthOf(behind, "a")).toBeGreaterThan(layers.depthOf(behind, layers.VIDEO_LAYER));
+    expectValid(behind);
+    let n = 0;
+    const doubled = layers.duplicateLayer(next, "a", "b", () => `copy-${++n}`);
+    expectValid(doubled);
+    expect(doubled.overlays.filter((o) => o.layer === "b")).toHaveLength(1);
+    const gone = layers.deleteLayer(doubled, "a");
+    expectValid(gone);
+    expect(gone.overlays.some((o) => o.id === "t")).toBe(false);
+    expect(layers.deleteLayer(base, layers.VIDEO_LAYER)).toBe(base);
+  });
+
+  it("keeps sound layers under the picture wherever they are dragged", () => {
+    const up = layers.moveLayer(base, layers.MUSIC_LAYER, 0);
+    expectValid(up);
+    const down = layers.moveLayer(base, layers.GRAPHICS_LAYER, 99);
+    expectValid(down);
+    expect(layers.depthOf(down, layers.GRAPHICS_LAYER)).toBeLessThan(layers.depthOf(down, layers.MUSIC_LAYER));
+  });
+
+  it("applies solo to picture and sound separately, and never hides the footage", () => {
+    const solo = layers.updateLayer(base, layers.GRAPHICS_LAYER, { solo: true });
+    const on = (p: TimelineProject, id: string) => layers.isLayerOn(p, layers.layerById(p, id)!);
+    expect([layers.GRAPHICS_LAYER, layers.DIRECTOR_LAYER, layers.CAPTIONS_LAYER, layers.VIDEO_LAYER, layers.MUSIC_LAYER].map((id) => on(solo, id))).toEqual([true, false, false, true, true]);
+    expect(layers.isVoiceOn(layers.updateLayer(base, layers.MUSIC_LAYER, { solo: true }))).toBe(false);
+  });
+});
+
+describe("older projects", () => {
+  it("turns numbered tracks and lane flags into layers without losing anything", () => {
+    const { layers: _layers, ...bare } = base;
+    const old = {
+      ...bare,
+      overlays: base.overlays.map(({ layer: _layer, ...o }, i) => (i === 0 ? { ...o, track: 2 } : i === 1 ? { ...o, track: 1 } : o)),
+      audio: [{ id: "m", name: "Bed", src: "/x.mp3", track: 0, startFrame: 0, durationInFrames: 90, sourceStartFrame: 0, sourceDurationInFrames: 900, volume: 1, fadeInFrames: 0, fadeOutFrames: 0 }],
+      hiddenLanes: ["captions", "voice", "audio-1"],
+      lockedLanes: ["overlay-0"],
+    };
+    const project = TimelineProjectSchema.parse(upgradeProject(old));
+    expectValid(project);
+    expect(project.overlays.slice(0, 3).map((o) => o.layer)).toEqual(["graphics-2", layers.GRAPHICS_LAYER, layers.DIRECTOR_LAYER]);
+    expect(layers.depthOf(project, "graphics-2")).toBeLessThan(layers.depthOf(project, layers.GRAPHICS_LAYER));
+    expect(project.audio![0].layer).toBe(layers.MUSIC_LAYER);
+    expect(layers.layerById(project, layers.CAPTIONS_LAYER)!.hidden).toBe(true);
+    expect(layers.layerById(project, layers.DIRECTOR_LAYER)!.locked).toBe(true);
+    expect(layers.videoLayer(project)).toMatchObject({ muted: true });
+    expect(layers.videoLayer(project).hidden).toBeUndefined();
+    expect(upgradeProject(project)).toBe(project);
+  });
+});
+
+describe("can I see it?", () => {
+  const refOf = (id: string) => ({ track: "overlay" as const, id });
+  const reason = (p: TimelineProject, id: string, frame: number) => {
+    const answer = visibilityOf(p, refOf(id), frame);
+    return answer.seen ? "seen" : (answer.fix?.kind ?? "stuck");
+  };
+
+  it("gives the reason something is not on screen, and a fix that works", () => {
+    const { id, startFrame, layer } = base.overlays[0];
+    const now = startFrame + 20;
+    expect(reason(base, id, now)).toBe("seen");
+    expect(reason(base, id, startFrame - 1)).toBe("seek");
+    expect(reason(layers.updateLayer(base, layer, { hidden: true }), id, now)).toBe("showLayer");
+    expect(reason(layers.updateLayer(base, layers.GRAPHICS_LAYER, { solo: true }), id, now)).toBe("unsolo");
+    expect(reason(layers.updateLayer(base, layer, { opacity: 0 }), id, now)).toBe("layerOpacity");
+    expect(reason(edit.setTransform(base, id, { opacity: 0 }, 0), id, now)).toBe("opacity");
+    expect(reason(edit.setTransform(base, id, { x: 4000 }, 0), id, now)).toBe("recenter");
+    const behind = layers.moveLayer(base, layer, layers.depthOf(base, layers.VIDEO_LAYER));
+    expect(reason(behind, id, now)).toBe("front");
+    expect(reason(edit.updateOverlay(behind, id, (o) => ({ ...o, stage: "frame" })), id, now)).toBe("seen");
+    const covered = edit.addOverlay(base, { type: "title_card", props: { title: "Cover", design: "block" } }, now - 5, "cover")!;
+    expect(reason(covered, id, now)).toBe("front");
+  });
+});
+
+describe("naming each step", () => {
+  const said = (after: TimelineProject, before = base) => describeChange(before, after).label;
+
+  it("describes what changed in plain words", () => {
+    const graphic = base.overlays[0];
+    const clip = base.aRollSegments[1];
+    expect(said(edit.addOverlay(base, "text", 900, "n")!)).toBe("Added text “Your text”");
+    expect(said(edit.removeBlock(base, "overlay", graphic.id))).toMatch(/^Deleted “/);
+    expect(said(edit.moveOverlay(base, graphic.id, graphic.startFrame + 10))).toMatch(/^Moved “/);
+    expect(said(edit.setTransform(base, graphic.id, { x: 10 }, 0))).toMatch(/^Placed “/);
+    expect(said(edit.renameBlock(base, { track: "overlay", id: graphic.id }, "Opening tag"))).toBe("Renamed a graphic to “Opening tag”");
+    expect(said(layers.renameLayer(base, layers.GRAPHICS_LAYER, "Logos"))).toBe("Renamed layer “Graphics” to “Logos”");
+    expect(said(layers.addLayer(base, "sound", "s"))).toBe("Added layer “Sound”");
+    expect(said(layers.moveLayer(base, layers.GRAPHICS_LAYER, 0))).toMatch(/^Moved layer/);
+    expect(said(edit.splitAt(base, clip.startFrame + 20))).toBe("Split a clip");
+    expect(said(edit.deleteSegment(base, clip.id))).toMatch(/^Deleted “Clip 2”/);
+    expect(said(edit.setSpeed(base, clip.id, 1.5))).toMatch(/^Changed the speed of/);
+    expect(said(edit.updateTransition(base, base.transitions[0].id, { kind: "whip" }))).toBe("Changed a transition to “Whip pan”");
+    expect(said(edit.setAspect(base, "9:16"))).toBe("Changed the shape to 9:16");
+    expect(said({ ...base, activePresetId: "broadcast" })).toContain("Switched the look");
   });
 });
 
@@ -211,12 +358,13 @@ describe("editing by transcript", () => {
   });
 });
 
-describe("sound, markers and lanes", () => {
-  const music = { name: "Bed", src: "/api/media/x.mp3", track: 0, sourceDurationInFrames: 900 };
+describe("sound and markers", () => {
+  const music = { name: "Bed", src: "/api/media/x.mp3", duck: true, sourceDurationInFrames: 900 };
 
   it("adds, moves and trims sound inside its file and the video", () => {
     let next = edit.addAudio(base, music, 100, "m")!;
-    next = edit.addAudio(next, { ...music, name: "Pop", track: 1, sourceDurationInFrames: 12 }, 500, "s")!;
+    next = edit.addAudio(next, { name: "Pop", src: "/sfx/pop.wav", sourceDurationInFrames: 12 }, 500, "s")!;
+    expect(next.audio!.map((a) => a.layer)).toEqual([layers.MUSIC_LAYER, layers.EFFECTS_LAYER]);
     expectValid(next);
     next = edit.trimAudio(next, "m", "start", 160);
     expect(next.audio!.find((a) => a.id === "m")).toMatchObject({ startFrame: 160, sourceStartFrame: 60, durationInFrames: 840 });
@@ -229,21 +377,30 @@ describe("sound, markers and lanes", () => {
     expectValid(cut);
   });
 
-  it("toggles markers and lanes", () => {
+  it("puts a sound on a new layer when the usual one is busy, and splits it in time", () => {
+    const pop = { name: "Pop", src: "/sfx/pop.wav", sourceDurationInFrames: 60 };
+    const one = edit.addAudio(base, pop, 500, "one")!;
+    const two = edit.addAudio(one, pop, 510, "two", { newLayer: "more" })!;
+    expectValid(two);
+    expect(two.audio!.find((a) => a.id === "two")).toMatchObject({ layer: "more", startFrame: 510 });
+    const split = edit.splitAudio(two, "two", 530, "tail");
+    expectValid(split);
+    expect(split.audio!.find((a) => a.id === "tail")).toMatchObject({ startFrame: 530, sourceStartFrame: 20, durationInFrames: 40 });
+  });
+
+  it("toggles markers", () => {
     const marked = edit.toggleMarker(edit.toggleMarker(base, 300, "a"), 90, "b");
     expect(marked.markers!.map((m) => m.frame)).toEqual([90, 300]);
     expect(edit.toggleMarker(marked, 300, "c").markers).toHaveLength(1);
-    expect(edit.isHidden(edit.toggleHidden(base, "captions"), "captions")).toBe(true);
-    expect(edit.isHidden(edit.toggleHidden(edit.toggleHidden(base, "captions"), "captions"), "captions")).toBe(false);
   });
 });
 
 describe("directing an existing edit", () => {
-  it("replaces the first track and keeps cuts, captions and hand-placed graphics", () => {
-    const mine = edit.addOverlay(base, "text", 700, "mine", { track: 1 })!;
+  it("replaces the director’s layer and keeps cuts, captions and hand-placed graphics", () => {
+    const mine = edit.addOverlay(base, "text", 700, "mine")!;
     const { project } = redirectProject(mine, { ...SAMPLE_PLAN, beats: SAMPLE_PLAN.beats.slice(0, 5) }, SAMPLE_TRANSCRIPT, { transitions: false, idPrefix: "r1" });
     expect(project.overlays.some((o) => o.id === "mine")).toBe(true);
-    expect(project.overlays.filter((o) => edit.trackOf(o) === 0).length).toBeLessThan(base.overlays.length);
+    expect(project.overlays.filter((o) => o.layer === layers.DIRECTOR_LAYER).length).toBeLessThan(base.overlays.length);
     expect(project.aRollSegments).toBe(mine.aRollSegments);
     expect(project.captions).toBe(mine.captions);
     expect(project.transitions).toBe(mine.transitions);

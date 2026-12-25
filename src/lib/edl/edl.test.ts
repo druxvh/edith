@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_CLIP, SAMPLE_TRANSCRIPT } from "../../data/sample";
 import type { OverlayBlock, TimelineProject, TranscriptWord } from "../../types/timeline";
+import { defaultLayers, DIRECTOR_LAYER } from "./layers";
 import { MAX_TRANSITION_FRAMES } from "./transitions";
 import { buildCaptions, retimeCaptionText } from "./captions";
 import { sanitizeTimeline } from "./sanitizeTimeline";
@@ -20,6 +21,7 @@ const word = (text: string, start: number, end: number, isFiller = false): Trans
 const stat = (id: string, startFrame: number, durationInFrames = 120): OverlayBlock => ({
   id,
   type: "stat_counter",
+  layer: DIRECTOR_LAYER,
   startFrame,
   durationInFrames,
   placement: "right",
@@ -42,6 +44,7 @@ const project = (overrides: Partial<TimelineProject> = {}): TimelineProject => (
   overlays: [],
   transitions: [],
   captions: [],
+  layers: defaultLayers(),
   ...overrides,
 });
 
@@ -146,7 +149,7 @@ describe("sanitizeTimeline", () => {
   });
 
   it("repairs out-of-range props and drops empty charts", () => {
-    const base = { startFrame: 300, durationInFrames: 120, placement: "left" as const };
+    const base = { startFrame: 300, durationInFrames: 120, placement: "left" as const, layer: DIRECTOR_LAYER };
     const result = sanitizeTimeline(
       project({
         overlays: [
