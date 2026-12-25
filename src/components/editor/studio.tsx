@@ -40,7 +40,7 @@ function Editor() {
       <TopBar />
       <main className="flex min-h-0 flex-1 flex-col max-md:flex-none">
         <div className="flex min-h-0 flex-1 max-md:contents">
-          <div className="flex min-h-0 min-w-0 flex-1 max-md:h-[62vw] max-md:min-h-72 max-md:flex-none">
+          <div className="flex min-h-0 min-w-0 flex-1 max-md:h-[calc(56.25vw+4.5rem)] max-md:min-h-72 max-md:flex-none">
             <Canvas />
           </div>
           <div className="contents max-md:order-last max-md:block">

@@ -19,6 +19,10 @@ export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const { key, shiftKey, altKey } = event;
+      if (key === "Escape" && event.target instanceof HTMLElement && event.target.matches("aside input, aside textarea, header input")) {
+        event.target.blur();
+        return;
+      }
       if (event.defaultPrevented || (event.target instanceof Element && ownsKeys(event.target, key))) return;
       const command = event.metaKey || event.ctrlKey;
       const lower = key.toLowerCase();

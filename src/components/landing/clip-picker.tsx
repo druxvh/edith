@@ -55,7 +55,7 @@ export function ClipPicker({
       onDragOver={(event) => event.preventDefault()}
       onDrop={drop}
       className={cn(
-        "relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-foreground/25 bg-card transition-colors",
+        "relative flex min-h-72 w-full flex-col items-center justify-center overflow-hidden rounded-xl py-8 sm:aspect-video sm:min-h-0 border border-dashed border-foreground/25 bg-card transition-colors",
         prompting && "border-solid border-foreground/80",
         over && "border-solid border-foreground bg-accent",
         clip && !over && "border-solid border-border",

@@ -1,8 +1,8 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { Maximize, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Loader2, Maximize, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
 import { reveal } from "@/components/editor/actions";
 import { IconButton } from "@/components/editor/icon-button";
 import { useElementSize } from "@/hooks/use-element-size";
@@ -18,6 +18,7 @@ export function Canvas() {
   const selectedOverlay = useUiStore((state) => (state.selection?.track === "overlay" ? state.selection.id : null));
   const player = useRef<PlayerRef>(null);
   const [stage, stageSize] = useElementSize<HTMLDivElement>();
+  const [footage, setFootage] = useState<"loading" | "ready" | "failed">(project.aRollSrc ? "loading" : "ready");
   const inputProps = useMemo(() => ({ project }), [project]);
   const { width, height, durationInFrames, fps } = project;
 
@@ -50,6 +51,9 @@ export function Canvas() {
               className="edith-canvas absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden rounded-[3px] bg-black ring-1 ring-white/10"
               style={{ width: Math.floor(width * scale), height: Math.floor(height * scale) }}
               onClick={click}
+              // Media events do not bubble, but they can be caught on the way down.
+              onLoadedDataCapture={() => setFootage("ready")}
+              onErrorCapture={(event: SyntheticEvent) => event.target instanceof HTMLVideoElement && setFootage("failed")}
             >
               {selectedOverlay ? (
                 <style>{`.edith-canvas [data-overlay-id="${CSS.escape(selectedOverlay)}"] [data-hit]{outline:${2 / scale}px solid #fff;outline-offset:${5 / scale}px;border-radius:${3 / scale}px}`}</style>
@@ -73,6 +77,18 @@ export function Canvas() {
                 )}
                 style={{ width: "100%", height: "100%" }}
               />
+              {footage === "ready" ? null : (
+                <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/80 px-6 text-center text-sm text-white">
+                  {footage === "loading" ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                      Loading the clip
+                    </>
+                  ) : (
+                    "The original clip could not be loaded, so only the graphics will play. Add it again from the start page to make a new edit."
+                  )}
+                </div>
+              )}
             </div>
           ) : null}
         </div>
@@ -102,7 +118,7 @@ function Transport({ durationInFrames, fps, player }: { durationInFrames: number
   );
 
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1 px-4">
+    <div className="flex h-12 shrink-0 items-center gap-1 px-4 max-md:h-auto max-md:flex-wrap max-md:pb-2">
       <IconButton label="Back one frame" shortcut="←" onClick={() => stepBy(-1)}><StepBack /></IconButton>
       <IconButton label={playing ? "Pause" : "Play"} shortcut="Space" onClick={togglePlayback} variant="default">
         {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
@@ -120,10 +136,11 @@ function Transport({ durationInFrames, fps, player }: { durationInFrames: number
         step={1}
         defaultValue={0}
         aria-label="Scrub"
-        className="edith-scrubber mx-3 min-w-0 flex-1"
+        className="edith-scrubber mx-3 min-w-0 flex-1 max-md:order-first max-md:mx-0 max-md:basis-full"
         onChange={(event) => seekTo(event.target.valueAsNumber)}
       />
       <IconButton
+        className="max-md:ml-auto"
         label={muted ? "Unmute" : "Mute"}
         onClick={() => {
           if (muted) player.current?.unmute();

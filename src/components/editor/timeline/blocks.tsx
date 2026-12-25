@@ -194,6 +194,22 @@ export function CaptionLane({ ppf }: { ppf: number }) {
   });
 }
 
+const BUTTON_ROOM = 16;
+
+/**
+ * Zoomed out, neighbouring cuts sit closer than a button is wide. Keeps the ones that fit,
+ * clear of each other and of existing transitions; zooming in reveals the rest.
+ */
+function spaced(cuts: ARollSegment[], occupied: number[], room: number): ARollSegment[] {
+  const kept: ARollSegment[] = [];
+  for (const cut of cuts) {
+    const previous = kept.at(-1)?.startFrame ?? -Infinity;
+    const clear = occupied.every((frame) => Math.abs(frame - cut.startFrame) >= room);
+    if (clear && cut.startFrame - previous >= room) kept.push(cut);
+  }
+  return kept;
+}
+
 export function TransitionLane({ ppf }: { ppf: number }) {
   const segments = useProjectStore((state) => state.project!.aRollSegments);
   const transitions = useProjectStore((state) => state.project!.transitions);
@@ -206,9 +222,12 @@ export function TransitionLane({ ppf }: { ppf: number }) {
     return segments.filter((segment) => !taken.has(segment.id) && canTransitionInto(project, segment.id));
   }, [segments, transitions]);
 
+  const resolved = resolveTransitions(segments, transitions, sourceFrames);
+  const buttons = spaced(openCuts, resolved.map((t) => t.cutFrame), BUTTON_ROOM / ppf);
+
   return (
     <>
-      {openCuts.map((segment) => (
+      {buttons.map((segment) => (
         <button
           key={segment.id}
           type="button"
@@ -222,7 +241,7 @@ export function TransitionLane({ ppf }: { ppf: number }) {
           <Plus className="size-2.5" aria-hidden="true" />
         </button>
       ))}
-      {resolveTransitions(segments, transitions, sourceFrames).map((transition) => (
+      {resolved.map((transition) => (
         <Block
           key={transition.id}
           track="transition"

@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { addOverlay, addTransition, moveCaption, moveOverlay, removeBlock, splitAt } from "@/lib/edl/edit";
 import { resolveTransitions } from "@/lib/edl/transitions";
-import { currentFrame, pausePlayback, seekTo, usePlaybackStore } from "@/store/playback-store";
+import { currentFrame, seekTo, usePlaybackStore } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { select, useUiStore, type Selection } from "@/store/ui-store";
 import type { OverlayType } from "@/types/timeline";
@@ -79,8 +79,8 @@ export function reveal(selection: NonNullable<Selection>): void {
   const block = blocks.find((b) => b.id === selection.id);
   if (!block) return;
   const last = block.startFrame + block.durationInFrames - 1;
-  if (now >= block.startFrame && now <= last) return;
-  pausePlayback();
   const settle = selection.track === "overlay" ? Math.min(SETTLE_FRAMES, Math.floor(block.durationInFrames / 2)) : 0;
+  // Half way through settling is far enough in for every part to be on screen.
+  if (now >= block.startFrame + Math.floor(settle / 2) && now <= last) return;
   seekTo(block.startFrame + settle);
 }

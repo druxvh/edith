@@ -51,10 +51,10 @@ export function TopBar() {
         className="h-7 min-w-24 flex-1 truncate rounded-md bg-transparent px-1.5 text-sm outline-none [field-sizing:content] hover:bg-muted focus:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:max-w-72 md:flex-none"
       />
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-1.5 max-md:w-full">
         <IconButton label="Undo" shortcut="⌘Z" onClick={undo} disabled={!canUndo}><Undo2 /></IconButton>
         <IconButton label="Redo" shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}><Redo2 /></IconButton>
-        <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+        <span className="mx-1 h-4 w-px bg-border max-md:hidden" aria-hidden="true" />
         <PresetSwitcher />
         <ToggleGroup
           type="single"
@@ -69,13 +69,13 @@ export function TopBar() {
             <ToggleGroupItem key={ratio} value={ratio} aria-label={ratio === "16:9" ? "Landscape 16:9" : "Portrait 9:16"} className="gap-1.5 tabular">
               <span
                 aria-hidden="true"
-                className={cn("rounded-[2px] border border-current", ratio === "16:9" ? "h-2 w-3.5" : "h-3.5 w-2")}
+                className={cn("rounded-[2px] border border-current max-sm:hidden", ratio === "16:9" ? "h-2 w-3.5" : "h-3.5 w-2")}
               />
               {ratio}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <Button size="sm" className="ml-1 px-3" onClick={() => setExporting(true)}>
+        <Button size="sm" className="ml-1 px-3 max-md:ml-auto" onClick={() => setExporting(true)}>
           <Download aria-hidden="true" />
           Export
         </Button>

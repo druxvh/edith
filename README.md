@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Edith
 
-## Getting Started
+Turn a raw talking-head clip into an edited video with motion graphics you can still change.
 
-First, run the development server:
+Add a one to two minute clip and pick a look. Edith cuts the pauses and filler words, then places charts, stats, lower thirds, titles, zooms and transitions on the words they belong to. Everything opens in a studio where each number, word and cut stays editable.
+
+## Run it
+
+You need Node 22 or newer.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and choose **Try sample 2-min clip**. No keys are needed.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The first MP4 export downloads a headless Chrome (about 140 MB), once.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Keys
 
-## Learn More
+No key is required. Copy `.env.example` to `.env.local` to add any of these, then restart.
 
-To learn more about Next.js, take a look at the following resources:
+| Variable | What it turns on | Without it |
+| --- | --- | --- |
+| `DEEPGRAM_API_KEY` | Real word timings for your own uploads (Nova-3, filler words on) | Your upload gets the demo script's words, nothing is trimmed, and the studio says so |
+| `ANTHROPIC_API_KEY` | The AI Director reads the transcript and plans the edit | Built-in rules find the numbers, lists and names |
+| `AI_DIRECTOR_MODEL` | A different Claude model | `claude-opus-5-6` |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The default model needs 30-day data retention. Organisations with zero data retention should set `AI_DIRECTOR_MODEL=claude-opus-5-5`. If the model declines a request, Anthropic's server-side fallback may answer with another Claude model.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## How it works
 
-## Deploy on Vercel
+```
+clip ─ transcribe ─ tighten ─ AI Director ─ sanitize ─ TimelineProject (JSON) ─ Remotion
+        words        cuts       beats        guardrails                          + preset
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **The model never writes code.** It returns typed beats pinned to word indexes (`AiEditPlanSchema`). Code works out the frames.
+- **Content and style never mix.** A project stores beats and an `activePresetId`. Fonts, colours and springs live in the preset, so switching looks re-skins the video without touching the edit or calling a model.
+- **Guardrails are pure functions.** `sanitizeTimeline.ts` keeps graphics in bounds, four seconds apart and never overlapping. Hand edits may sit closer, but cannot overlap.
+- **Graphics follow their words.** Trimming or deleting a clip moves every later graphic and caption by tracing it through the source footage.
+- **The playhead is separate.** `playback-store.ts` holds the current frame, and the UI follows it by writing to the DOM. Scrubbing does not re-render the inspector.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Path | Contents |
+| --- | --- |
+| `src/types/timeline.ts` | Every Zod schema: timeline, presets, AI output, API contracts |
+| `src/lib/edl/` | Pure edit logic: tightening, captions, sanitizer, trims, transitions |
+| `src/lib/director/` | Prompt, model call and the rule-based fallback |
+| `src/remotion/` | Presets, motion components, `MainComposition` |
+| `src/store/` | Document with undo, playback, UI selection |
+| `src/components/` | Landing page and studio |
+| `src/app/api/` | Upload, media, transcribe, AI edit, render |
+| `scripts/sample/` | Rebuilds the sample clip (macOS only) |
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| ← → | Step one frame, ten with Shift |
+| Alt + ← → | Nudge the selected graphic or caption |
+| S | Split at the playhead |
+| Delete | Delete the selection |
+| ⌘Z, ⇧⌘Z | Undo, redo |
+| Home, End | Jump to the start or end |
+| Ctrl or ⌘ + scroll | Zoom the timeline |
+| Alt while dragging | Turn snapping off |
+
+## Checks
+
+```bash
+npm run typecheck
+npm test
+npm run lint
+npm run build
+```
+
+## Before you deploy
+
+- **Storage is local.** Uploads and exports go to `.data/` on the server's disk and are never cleaned up. Rendering runs in the same process, one export at a time. Serverless hosting needs object storage and a render service such as Remotion Lambda.
+- **There are no accounts.** Anyone who can reach the server can upload and render. The current edit is saved in the browser.
+- **Remotion licence.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
+- **Sample voice.** The demo clip uses the macOS system voice Samantha, which Apple licenses for personal, non-commercial use. Replace `public/sample/maya-raw.mp4` before using it publicly or commercially.
