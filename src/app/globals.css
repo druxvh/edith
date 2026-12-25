@@ -92,3 +92,53 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Graphics ignore the pointer in the player and in exports; only the studio canvas lets you click them. */
+.edith-canvas [data-hit] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.edith-scrubber {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.edith-scrubber::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--foreground) var(--progress, 0%), rgb(255 255 255 / 16%) var(--progress, 0%));
+}
+.edith-scrubber::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--foreground) var(--progress, 0%), rgb(255 255 255 / 16%) var(--progress, 0%));
+}
+.edith-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+.edith-scrubber::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+.edith-scrubber:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 60%, transparent);
+}
+.edith-scrubber:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 60%, transparent);
+}
+
+.edith-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 18%) transparent;
+}

@@ -336,3 +336,26 @@ export function setAspect(project: TimelineProject, aspect: AspectRatio): Timeli
   if (aspectOf(project) === aspect) return project;
   return aspect === "9:16" ? { ...project, width: 1080, height: 1920 } : { ...project, width: 1920, height: 1080 };
 }
+
+/* ------------------------------------------------------------------ */
+/* Removing                                                            */
+/* ------------------------------------------------------------------ */
+
+const without = <T extends { id: string }>(blocks: T[], id: string) => blocks.filter((block) => block.id !== id);
+
+export function removeBlock(
+  project: TimelineProject,
+  track: "aroll" | "overlay" | "caption" | "transition",
+  id: string,
+): TimelineProject {
+  switch (track) {
+    case "aroll":
+      return deleteSegment(project, id);
+    case "overlay":
+      return { ...project, overlays: without(project.overlays, id) };
+    case "caption":
+      return { ...project, captions: without(project.captions, id) };
+    case "transition":
+      return { ...project, transitions: without(project.transitions, id) };
+  }
+}

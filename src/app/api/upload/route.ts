@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
   await ensureDir(UPLOAD_DIR);
   const name = `${randomUUID()}.${extension}`;
-  const target = path.join(UPLOAD_DIR, name);
+  const target = path.join(/* turbopackIgnore: true */ UPLOAD_DIR, name);
   const partial = `${target}.part`;
   let received = 0;
   const counter = new Transform({

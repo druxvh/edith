@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
+  // Native binaries and webpack live in these; bundling them breaks MP4 export.
+  serverExternalPackages: ["@remotion/bundler", "@remotion/renderer", "esbuild"],
   partialPrefetching: true,
   turbopack: {
     rules: {
