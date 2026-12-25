@@ -73,9 +73,9 @@ export function SequencePanel() {
           <Button variant="secondary" size="sm" title="Discards edits you made to caption text" onClick={() => editProject((p) => rebuildCaptions(p, origin.words))}><RotateCcw aria-hidden="true" />Rewrite from the transcript</Button>
         ) : null}
       </Section>
-      {origin && origin.transcript !== "mock" ? (
+      {origin && (origin.transcript !== "mock" || origin.notes.length > 0) ? (
         <Section title="First cut">
-          <p>{summary(origin.stats)} {directedBy(origin)}</p>
+          {origin.transcript !== "mock" ? <p>{summary(origin.stats)} {directedBy(origin)}</p> : null}
           {origin.notes.map((note) => <p key={note} className="flex gap-2 text-xs text-pretty text-muted-foreground"><Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />{note}</p>)}
         </Section>
       ) : null}

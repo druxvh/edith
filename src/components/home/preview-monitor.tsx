@@ -76,7 +76,7 @@ export function PreviewMonitor({ clip, presetId, aspect, busy, onPreset }: { cli
               type="button"
               onClick={(event) => player.current?.toggle(event)}
               aria-label={playing ? "Pause the preview" : "Play the preview"}
-              className="group/play absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden bg-black outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group/play absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden bg-black text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{ width: Math.floor(width * fit), height: Math.floor(height * fit) }}
             >
               <Player ref={player} component={MainComposition} inputProps={inputProps} durationInFrames={durationInFrames} fps={fps} compositionWidth={width} compositionHeight={height} initialFrame={reducedMotion ? Math.min(330, durationInFrames - 1) : 0} initiallyMuted loop clickToPlay={false} style={{ width: "100%", height: "100%" }} />

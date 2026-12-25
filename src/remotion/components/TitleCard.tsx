@@ -7,7 +7,7 @@ import { Hit } from "./Hit";
 
 export function TitleCard({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"title_card">) {
   const { palette, card, fonts } = useTheme();
-  const { u, portrait } = useCanvas();
+  const { u, portrait, height } = useCanvas();
   const text = useTextStyles();
   const back = clamp01(useEnter(0));
   const first = useEnter(4);
@@ -26,7 +26,7 @@ export function TitleCard({ eyebrow, title, subtitle, design = "center" }: Overl
   if (design === "stack" || design === "minimal") {
     const small = design === "minimal";
     return (
-      <AbsoluteFill style={{ opacity: 1 - exit, justifyContent: small ? "flex-start" : "flex-end", alignItems: "flex-start", padding: `${u(small ? 84 : 96)}px ${u(96)}px ${u(portrait ? 420 : 210)}px` }}>
+      <AbsoluteFill style={{ opacity: 1 - exit, justifyContent: small ? "flex-start" : "flex-end", alignItems: "flex-start", padding: `${u(small ? 84 : 96)}px ${u(96)}px ${portrait ? height * 0.215 : u(210)}px` }}>
         <Hit style={{ ...shade, maxWidth: u(portrait ? 900 : 1250), display: "flex", gap: u(30) }}>
           <div style={{ display: "flex", gap: u(30) }}>
             {small ? null : <div style={{ width: u(12), background: palette.accent, transform: `scaleY(${back})`, transformOrigin: "bottom" }} />}

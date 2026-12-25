@@ -8,10 +8,11 @@ import { heldItem } from "@/components/library/drag";
 import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyTransition } from "@/components/studio/actions";
 import { audioLane, CaptionLane, overlayLane, SurfaceContext, TransitionLane, VideoLane, VoiceLane } from "@/components/timeline/blocks";
 import { BlockMenu } from "@/components/timeline/block-menu";
-import { HEADER_PX as HEADER, overlayTrackAt, snap, snapPoints, type DragSurface } from "@/components/timeline/drag";
+import { COMPACT_QUERY, headerWidth, overlayTrackAt, snap, snapPoints, type DragSurface } from "@/components/timeline/drag";
 import { LevelMeter } from "@/components/timeline/level-meter";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { useElementSize } from "@/hooks/use-element-size";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePlayhead } from "@/hooks/use-playhead";
 import { nearestCut, toggleHidden, toggleLocked, trackOf } from "@/lib/edl/edit";
 import { segmentAt } from "@/lib/edl/segments";
@@ -102,16 +103,16 @@ function TimelineBar() {
   );
 }
 
-function LaneHeader({ spec }: { spec: LaneSpec }) {
+function LaneHeader({ spec, width }: { spec: LaneSpec; width: number }) {
   const hidden = useProjectStore((state) => state.project!.hiddenLanes?.includes(spec.lane) ?? false);
   const locked = useProjectStore((state) => state.project!.lockedLanes?.includes(spec.lane) ?? false);
   const [On, Off] = spec.sound ? [Volume2, VolumeX] : [Eye, EyeOff];
   const verb = spec.sound ? (hidden ? "Unmute" : "Mute") : hidden ? "Show" : "Hide";
-  const small = "size-5 [&_svg:not([class*='size-'])]:size-3.5";
+  const small = "size-5 max-lg:hidden [&_svg:not([class*='size-'])]:size-3.5";
   return (
-    <div className="sticky left-0 z-40 flex shrink-0 items-center gap-1 border-r border-b border-b-black/40 bg-panel pr-1 pl-1.5" style={{ width: HEADER }}>
+    <div className="sticky left-0 z-40 flex shrink-0 items-center gap-1 border-r border-b border-b-black/40 bg-panel pr-1 pl-1.5" style={{ width }}>
       <span className={cn("flex h-5 w-6 shrink-0 items-center justify-center rounded-[3px] text-[11px] font-semibold", hidden ? "bg-[#333] text-muted-foreground" : "bg-blue/85 text-white")}>{spec.code}</span>
-      <span className={cn("min-w-0 flex-1 truncate text-xs", hidden && "text-muted-foreground line-through")} title={spec.name}>{spec.name}</span>
+      <span className={cn("min-w-0 flex-1 truncate text-xs max-lg:hidden", hidden && "text-muted-foreground line-through")} title={spec.name}>{spec.name}</span>
       {spec.lane === "voice" ? null : (
         <IconButton label={`${locked ? "Unlock" : "Lock"} ${spec.name}`} className={cn(small, locked ? "text-[#ffb84d]" : "text-[#7d7d7d]")} onClick={() => editProject((p) => toggleLocked(p, spec.lane))}>
           {locked ? <Lock /> : <LockOpen />}
@@ -131,6 +132,7 @@ function Lanes() {
   const pxPerSecond = useUiStore((state) => state.pxPerSecond);
   const dragPxPerSecond = useUiStore((state) => state.dragPxPerSecond);
   const tool = useUiStore((state) => state.tool);
+  const HEADER = headerWidth(useMediaQuery(COMPACT_QUERY));
 
   const scroller = useRef<HTMLDivElement>(null);
   const bench = useRef<HTMLDivElement>(null);
@@ -344,7 +346,7 @@ function Lanes() {
                 <SurfaceContext value={surface}>
                   {lanes.map((spec) => (
                     <div key={spec.lane} className="flex shrink-0" style={{ height: spec.height }}>
-                      <LaneHeader spec={spec} />
+                      <LaneHeader spec={spec} width={HEADER} />
                       <div
                         role="group"
                         aria-label={spec.name}
@@ -373,7 +375,7 @@ function Lanes() {
         </ContextMenuTrigger>
         <ContextMenuContent><BlockMenu /></ContextMenuContent>
       </ContextMenu>
-      <ZoomBar scroller={scroller} ppf={ppf} total={total} viewport={viewport} fit={fit / fps} max={max / fps} onZoom={(next, at) => zoomTo(next * fps, at)} />
+      <ZoomBar header={HEADER} scroller={scroller} ppf={ppf} total={total} viewport={viewport} fit={fit / fps} max={max / fps} onZoom={(next, at) => zoomTo(next * fps, at)} />
     </div>
   );
 }
@@ -405,7 +407,7 @@ function Ruler({ scale, seconds }: { scale: number; seconds: number }) {
 }
 
 /** Scrollbar and zoom in one: drag the middle to travel, drag either round end to zoom. */
-function ZoomBar({ scroller, ppf, total, viewport, fit, max, onZoom }: { scroller: RefObject<HTMLDivElement | null>; ppf: number; total: number; viewport: number; fit: number; max: number; onZoom: (ppf: number, at: { frame: number; x: number }) => void }) {
+function ZoomBar({ header, scroller, ppf, total, viewport, fit, max, onZoom }: { header: number; scroller: RefObject<HTMLDivElement | null>; ppf: number; total: number; viewport: number; fit: number; max: number; onZoom: (ppf: number, at: { frame: number; x: number }) => void }) {
   const track = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLDivElement>(null);
   const width = PAD_START + total * ppf + PAD_END;
@@ -450,7 +452,7 @@ function ZoomBar({ scroller, ppf, total, viewport, fit, max, onZoom }: { scrolle
 
   return (
     <div className="flex h-5 shrink-0 items-center border-t">
-      <div className="h-full shrink-0 border-r" style={{ width: HEADER }} />
+      <div className="h-full shrink-0 border-r" style={{ width: header }} />
       <div ref={track} className="relative mx-2 h-2.5 min-w-0 flex-1">
         <div ref={thumb} onPointerDown={drag("body")} title="Drag to scroll. Drag an end to zoom." className="absolute inset-y-0 min-w-7 touch-none rounded-full bg-[#4a4a4a] hover:bg-[#5a5a5a]">
           <span onPointerDown={drag("start")} className="absolute top-0 left-0 size-2.5 cursor-ew-resize touch-none rounded-full border-2 border-[#c9c9c9] bg-panel" />

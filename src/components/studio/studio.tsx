@@ -150,7 +150,7 @@ function WideBench() {
         </Group>
       </Pane>
       <Divider vertical />
-      <Pane id="timeline" defaultSize="352px" minSize="150px"><Timeline /></Pane>
+      <Pane id="timeline" defaultSize="384px" minSize="150px"><Timeline /></Pane>
     </Group>
   );
 }

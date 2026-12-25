@@ -50,7 +50,7 @@ export function LevelMeter() {
   );
 
   return (
-    <div role="img" aria-label="Sound level" className="flex w-11 shrink-0 gap-1 border-l px-1.5 py-2">
+    <div role="img" aria-label="Sound level" className="flex w-11 shrink-0 gap-1 border-l px-1.5 py-2 max-lg:hidden">
       <div className="relative w-2.5 overflow-hidden rounded-[2px] bg-black">
         <span ref={bar} className="absolute inset-0 bg-[linear-gradient(to_top,#2fae6b_0_62%,#d9c33a_82%,#ef4b3f_96%)]" style={{ clipPath: "inset(100% 0 0 0)" }} />
         <span ref={hold} className="absolute inset-x-0 h-0.5 bg-white opacity-0" />

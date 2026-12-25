@@ -149,10 +149,10 @@ export function Home() {
           router.push(`/editor#${entries[0].id}`);
         }}
       />
-      <main className={cn("grid min-h-0 flex-1 gap-1 px-1 pb-1", entries.length > 0 ? "lg:grid-cols-[270px_minmax(0,1fr)_330px]" : "lg:grid-cols-[minmax(0,1fr)_350px]")}>
-        {entries.length > 0 ? <div className="min-h-0 max-lg:order-3 max-lg:max-h-96"><RecentPanel entries={entries} now={now} onChange={refresh} /></div> : null}
-        <div className="min-h-0 max-lg:order-2 max-lg:h-[max(24rem,70vw)]"><PreviewMonitor clip={clip} presetId={presetId} aspect={settings.aspect} busy={job !== null} onPreset={setPresetId} /></div>
-        <div className="min-h-0 max-lg:order-1">
+      <main className={cn("grid min-h-0 flex-1 gap-1 px-1 pb-1 max-lg:grid-cols-[minmax(0,1fr)] max-lg:content-start", entries.length > 0 ? "lg:grid-cols-[290px_minmax(0,1fr)_330px]" : "lg:grid-cols-[minmax(0,1fr)_350px]")}>
+        {entries.length > 0 ? <div className="min-h-0 min-w-0 max-lg:order-3 max-lg:max-h-96"><RecentPanel entries={entries} now={now} onChange={refresh} /></div> : null}
+        <div className="min-h-0 min-w-0 max-lg:order-2 max-lg:h-[max(24rem,70vw)]"><PreviewMonitor clip={clip} presetId={presetId} aspect={settings.aspect} busy={job !== null} onPreset={setPresetId} /></div>
+        <div className="min-h-0 min-w-0 max-lg:order-1">
           <NewEditPanel clip={clip} reading={reading} settings={settings} job={job} onSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))} onFile={(file) => void addFile(file)} onSample={() => take(sampleClip)} onCreate={() => void create()} onCancel={() => { abort.current?.abort(); setJob(null); }} />
         </div>
       </main>

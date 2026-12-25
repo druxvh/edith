@@ -22,7 +22,7 @@ export const StudioLoader = dynamic(
           <div className="flex-1 rounded-lg bg-panel" />
           <div className="w-[310px] rounded-lg bg-panel max-lg:hidden" />
         </div>
-        <div className="h-[352px] shrink-0 rounded-lg bg-panel" />
+        <div className="h-[384px] shrink-0 rounded-lg bg-panel" />
       </div>
     ),
   },

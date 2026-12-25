@@ -1,5 +1,5 @@
 // Renders contact-sheet frames of everything in the library, to check it by eye.
-//   node scripts/gallery.mjs <outDir> transitions|graphics|looks|motion|captions [preset] [16:9|9:16|1:1|4:5]
+//   node scripts/gallery.mjs <outDir> transitions|graphics|looks|motion|captions [preset] [16:9|9:16|1:1|4:5] [only,these]
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderStill, selectComposition } from "@remotion/renderer";
 import { createReadStream, readFileSync, statSync } from "node:fs";
@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
-const [out, what = "transitions", preset = "editorial-dark", ratio = "16:9"] = process.argv.slice(2);
+const [out, what = "transitions", preset = "editorial-dark", ratio = "16:9", only = ""] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const file = path.join(root, "public/sample/maya-raw.mp4");
 const media = createServer((_, res) => {
@@ -65,7 +65,9 @@ if (what === "captions") {
   });
 }
 
-const queue = shots.entries();
+const names = only.split(",").filter(Boolean);
+const wanted = names.length > 0 ? shots.filter(([, , name]) => names.some((n) => name.includes(n))) : shots;
+const queue = wanted.entries();
 await Promise.all(
   Array.from({ length: 4 }, async () => {
     for (const [, [p, frame, name]] of queue) {
@@ -75,6 +77,6 @@ await Promise.all(
     }
   }),
 );
-console.log(`${shots.length} frames in ${out}`);
+console.log(`${wanted.length} frames in ${out}`);
 await browser.close({ silent: true });
 media.close();
