@@ -23,8 +23,8 @@ import type { ARollSegment, AudioBlock, Layer } from "@/types/timeline";
 
 export const SurfaceContext = createContext<() => DragSurface | null>(() => null);
 
-/** Narrower than this and the trim handles would leave nothing to grab. */
-const MIN_HANDLE_WIDTH = 26;
+/** Narrower than this, trim handles inside a block would leave nothing to move it by. */
+const ROOM_FOR_HANDLES = 36;
 
 /** Goes up each time an edit touches this block, which replays its glow. */
 const usePulse = (ref: BlockRef): number =>
@@ -56,7 +56,9 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
   const natural = frames * ppf - 1;
   const width = Math.max(minWidth, natural);
   const left = start * ppf - (width - natural) / 2;
-  const handles = !locked && (width >= MIN_HANDLE_WIDTH || selected);
+  // A short block keeps its whole body for moving, and wears its handles on the outside.
+  const tight = width < ROOM_FOR_HANDLES;
+  const handles = !locked && (!tight || selected);
 
   const drag = (mode: DragMode) => (event: React.PointerEvent<HTMLElement>) => {
     if (locked && useUiStore.getState().tool !== "select") return;
@@ -117,7 +119,7 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
               className={cn(
                 "absolute inset-y-0 w-2.5 cursor-ew-resize after:absolute after:inset-y-[18%] after:w-[3px] after:rounded-full after:bg-white after:opacity-0 group-hover/block:after:opacity-90",
                 selected && "after:opacity-90",
-                edge === "start" ? "-left-0.5 after:left-1" : "-right-0.5 after:right-1",
+                tight ? (edge === "start" ? "right-full after:right-1" : "left-full after:left-1") : edge === "start" ? "-left-0.5 after:left-1" : "-right-0.5 after:right-1",
               )}
             />
           ))

@@ -199,8 +199,7 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, { ref, mode, pp
   const group = inGroup && mode === "move" && ref.track !== "aroll" && ref.track !== "transition" ? movable : [ref];
   const duplicating = event.altKey && mode === "move" && (ref.track === "overlay" || ref.track === "audio");
 
-  const target = event.currentTarget;
-  target.setPointerCapture(event.pointerId);
+  const { pointerId } = event;
   const from = start;
   const apply = editFor(ref, group, mode, from, bounds);
   const points = snapPoints(start, new Set(group.map((r) => r.id)));
@@ -276,6 +275,9 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, { ref, mode, pp
     if (!moved) {
       if (Math.hypot(e.clientX - originX, changesRow ? e.clientY - event.clientY : 0) < CLICK_SLOP_PX) return;
       moved = true;
+      // Held by the scroller, not by the block: the block is made anew when it changes rows or
+      // passes a neighbour, and would drop the drag half way.
+      scroller.setPointerCapture(pointerId);
       pausePlayback();
       if (!inGroup) select(ref);
       useUiStore.setState({ dragPxPerSecond: ppf * from.fps });
@@ -286,9 +288,9 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, { ref, mode, pp
 
   const finish = (e: PointerEvent) => {
     cancelAnimationFrame(raf);
-    target.removeEventListener("pointermove", move);
-    target.removeEventListener("pointerup", finish);
-    target.removeEventListener("pointercancel", finish);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("pointercancel", finish);
     for (const element of [guide, insert, tip]) element.style.opacity = "0";
     bench.style.setProperty("--ripple", "0px");
     if (!moved) {
@@ -320,9 +322,9 @@ export function beginDrag(event: ReactPointerEvent<HTMLElement>, { ref, mode, pp
     }
   };
 
-  target.addEventListener("pointermove", move);
-  target.addEventListener("pointerup", finish);
-  target.addEventListener("pointercancel", finish);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
 }
 
 /** Slides copies that landed on their own originals to the nearest free spot. */

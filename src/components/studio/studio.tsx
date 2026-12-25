@@ -2,7 +2,7 @@
 
 import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Maximize2, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Separator, TabCloseButton, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
 import { IconButton } from "@/components/bench/icon-button";
 import { DirectorPanel } from "@/components/director/director-panel";
