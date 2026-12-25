@@ -40,7 +40,7 @@ const FACTS: [name: string, value: string][] = [
   ["Without AI", "Built-in rules place the graphics. Nothing to sign up for."],
   ["Your keys", "Kept in your browser, and sent only to the service they belong to."],
   ["Your footage", "Stays in the app’s own folder. MP4, MOV or WebM, up to 30 minutes."],
-  ["Shapes", "16:9, 9:16, 1:1 and 4:5, switched at any time."],
+  ["Shapes", "16:9, 9:16, 1:1 and 4:5, switched at any time. A cropped picture follows whoever is talking."],
   ["Export", "MP4 up to 4K, rendered on your computer."],
 ];
 

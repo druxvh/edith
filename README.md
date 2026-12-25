@@ -49,6 +49,7 @@ The default Claude model, `claude-opus-5-6`, needs 30-day data retention. With z
 - **Graphics.** 122 templates: titles, name straps, charts, quotes, timelines, browser and phone mockups, voice visualisers, dithered backdrops. Each has its own controls.
 - **Animation.** 33 entrances and exits, 18 loops, 8 easings, keyframes for position, scale, rotation and opacity.
 - **Transitions.** 76 presets from 63 effects, with direction, length, easing, intensity and colour.
+- **Any shape.** Crop to 9:16, 1:1 or 4:5 and the picture follows whoever is talking, shot by shot. Drag it to frame a clip yourself.
 - **Speaker layouts.** Slide the picture aside, frame it, or shrink it to a corner while a graphic is up.
 - **Clips.** Trim, split, reorder, change speed, reframe, grade with 18 looks, add 17 camera moves.
 - **Captions.** 21 styles, a colour per speaker, words at a time, emphasis on key words.
@@ -71,6 +72,7 @@ clip ─ listen ─ tighten ─ AI Director ─ sanitize ─ TimelineProject (JS
 - **Guardrails are pure functions.** `sanitizeTimeline.ts` keeps generated graphics in bounds, four seconds apart and never overlapping. Work done by hand may sit closer.
 - **Everything follows its words.** Cutting, speeding up or moving a clip carries its graphics, captions, sounds and markers along by tracing them through the source footage.
 - **A graphic describes its own controls.** Each motion graphic declares its settings once. The editor builds the form from that, and the renderer never sees a value outside the limits.
+- **Framing without a face model.** `src/lib/subject.ts` groups shots by camera, then looks for skin that moves and is not cut off by the edge. It runs on tiny pictures while the clip is being transcribed.
 - **One source for effects.** Transitions, animations and colour are plain functions in `src/remotion/fx`, shared by the preview, the export and the thumbnails.
 - **The playhead is separate.** Scrubbing writes to the page directly and never re-renders the panels.
 

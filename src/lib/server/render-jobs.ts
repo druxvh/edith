@@ -71,10 +71,10 @@ const ENCODING = {
   standard: { crf: 20, x264Preset: "veryfast" },
   high: { crf: 15, x264Preset: "medium" },
 } as const satisfies Record<RenderOptions["quality"], object>;
-/** Blur and colour are drawn on the graphics chip where one is sure to be there. */
-const chromiumOptions = process.platform === "darwin" ? { gl: "angle" as const } : {};
-/** Frames drawn at once: most of the processor, with a little over a gigabyte for each. */
-const concurrency = Math.max(1, Math.min(Math.ceil(cpus().length * 0.75), Math.floor(totalmem() / 1.25e9)));
+/** Frames drawn at once: most of the processor, with a gigabyte and a half for each. */
+const concurrency = Math.max(1, Math.min(Math.ceil(cpus().length * 0.75), Math.floor(totalmem() / 1.6e9)));
+/** Left alone, decoded footage fills half of the memory, and a long export slows to a crawl on a small computer. */
+const offthreadVideoCacheSizeInBytes = Math.round(Math.min(1e9, Math.max(2.5e8, totalmem() / 20)));
 
 /** H.264 needs even sides, so the size is nudged to the nearest scale that gives them. */
 function scaleFor(project: TimelineProject, shortSide: number): number {
@@ -92,8 +92,8 @@ export async function renderFrame(project: TimelineProject, frame: number, origi
   await ensureBrowser();
   const serveUrl = await bundleComposition();
   const inputProps = { project: withAbsoluteMedia(project, origin) };
-  const composition = await selectComposition({ serveUrl, id: "Main", inputProps, chromiumOptions });
-  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png", chromiumOptions });
+  const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
+  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png" });
   if (!buffer) throw new Error("The renderer returned no picture");
   return buffer;
 }
@@ -124,7 +124,7 @@ export function startRender(project: TimelineProject, origin: string, options: R
     const serveUrl = await bundleComposition();
     if (cancelled()) return;
     const inputProps = { project: withAbsoluteMedia(project, origin) };
-    const composition = await selectComposition({ serveUrl, id: "Main", inputProps, chromiumOptions });
+    const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
     if (cancelled()) return;
     job.status = "rendering";
     await renderMedia({
@@ -133,8 +133,8 @@ export function startRender(project: TimelineProject, origin: string, options: R
       inputProps,
       codec: "h264",
       ...ENCODING[options.quality],
-      chromiumOptions,
       concurrency,
+      offthreadVideoCacheSizeInBytes,
       scale: scaleFor(project, options.shortSide),
       outputLocation: job.file,
       cancelSignal,
