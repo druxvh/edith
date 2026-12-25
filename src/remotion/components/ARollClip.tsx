@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 import { AbsoluteFill, OffthreadVideo, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { framingAt } from "../../lib/edl/edit";
 import type { ARollSegment } from "../../types/timeline";
@@ -18,7 +18,11 @@ function indexAt(segments: ARollSegment[], local: number): number {
   return index;
 }
 
-export function ARollClip({ clip, src, muted }: { clip: Clip; src: string; muted: boolean }) {
+/**
+ * `contain` is the footage's own width over height when all of it should show, with the
+ * backdrop around it, or null to crop it to the frame.
+ */
+export function ARollClip({ clip, src, muted, contain, level }: { clip: Clip; src: string; muted: boolean; contain: number | null; level: number }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { palette, spring: config } = useTheme();
@@ -51,13 +55,24 @@ export function ARollClip({ clip, src, muted }: { clip: Clip; src: string; muted
       const into = f - head;
       if (into < 0 || into >= durationInFrames) return 0;
       const edge = Math.min(into + 1, durationInFrames - into);
-      return Math.min(1, edge / AUDIO_RAMP_FRAMES) * (segments[indexAt(segments, into)].volume ?? 1);
+      return Math.min(1, edge / AUDIO_RAMP_FRAMES) * (segments[indexAt(segments, into)].volume ?? 1) * level;
     },
-    [head, durationInFrames, segments],
+    [head, durationInFrames, segments, level],
   );
 
+  // The box takes the footage's own shape, so zooms, colour and vignettes stay inside the picture.
+  const frameAspect = width / height;
+  const box: CSSProperties =
+    contain === null
+      ? { background: palette.background }
+      : contain > frameAspect
+        ? { top: `${(1 - frameAspect / contain) * 50}%`, height: `${(frameAspect / contain) * 100}%`, bottom: "auto" }
+        : contain > 0
+          ? { left: `${(1 - contain / frameAspect) * 50}%`, width: `${(contain / frameAspect) * 100}%`, right: "auto" }
+          : {};
+
   return (
-    <AbsoluteFill style={{ background: palette.background, overflow: "hidden", isolation: "isolate" }}>
+    <AbsoluteFill style={{ ...box, overflow: "hidden", isolation: "isolate" }}>
       {src && !failed ? (
         <OffthreadVideo
           src={src}
@@ -65,13 +80,13 @@ export function ARollClip({ clip, src, muted }: { clip: Clip; src: string; muted
           playbackRate={speed}
           volume={volume}
           muted={muted}
-          useWebAudioApi={segments.some((s) => (s.volume ?? 1) > 1)}
+          useWebAudioApi={level * Math.max(...segments.map((s) => s.volume ?? 1)) > 1}
           pauseWhenBuffering
           onError={() => setFailed(true)}
           style={{
             width: "100%",
             height: "100%",
-            objectFit: "cover",
+            objectFit: contain === 0 ? "contain" : "cover",
             objectPosition: focus,
             transform: `translate(${pose.x * 100}%, ${pose.y * 100}%) scale(${scale * (segment.mirrored ? -1 : 1)}, ${scale}) rotate(${rotation}deg)`,
             transformOrigin: focus,

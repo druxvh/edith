@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Html5Audio, interpolate, Sequence } from "remotion";
-import type { AudioBlock, CaptionBlock } from "../../types/timeline";
+import type { AudioBlock, CaptionBlock, Layer } from "../../types/timeline";
 
 const DUCKED = 0.22;
 const DUCK_RAMP = 8;
@@ -19,14 +19,17 @@ function speechDistance(captions: CaptionBlock[]): (frame: number) => number {
   };
 }
 
-export function SoundTrack({ audio, captions, voiceMuted }: { audio: AudioBlock[]; captions: CaptionBlock[]; voiceMuted: boolean }) {
+export function SoundTrack({ audio, captions, layers, voiceMuted }: { audio: AudioBlock[]; captions: CaptionBlock[]; layers: Layer[]; voiceMuted: boolean }) {
   const distance = useMemo(() => speechDistance(captions), [captions]);
-  return audio.map((block) => (
+  const loudness = new Map(layers.map((layer) => [layer.id, layer.volume ?? 1]));
+  return audio.map((block) => {
+    const volume = block.volume * (loudness.get(block.layer) ?? 1);
+    return (
     <Sequence key={block.id} from={block.startFrame} durationInFrames={block.durationInFrames} name={block.name} layout="none">
       <Html5Audio
         src={block.src}
         trimBefore={block.sourceStartFrame}
-        useWebAudioApi={block.volume > 1}
+        useWebAudioApi={volume > 1}
         volume={(f) => {
           const last = block.durationInFrames - 1;
           const fadeIn = block.fadeInFrames > 0 ? Math.min(1, f / block.fadeInFrames) : 1;
@@ -35,9 +38,10 @@ export function SoundTrack({ audio, captions, voiceMuted }: { audio: AudioBlock[
             block.duck && !voiceMuted
               ? interpolate(distance(block.startFrame + f), [0, DUCK_RAMP], [DUCKED, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
               : 1;
-          return Math.max(0, block.volume * fadeIn * fadeOut * duck);
+          return Math.max(0, volume * fadeIn * fadeOut * duck);
         }}
       />
     </Sequence>
-  ));
+    );
+  });
 }

@@ -1,41 +1,80 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import type { OverlayBlock, OverlayType } from "../../types/timeline";
+import { stageCues, type StageCue } from "../../lib/edl/stage";
+import type { OverlayBlock, OverlayType, Stage, TimelineProject } from "../../types/timeline";
+import { isCardGraphic } from "../graphics/layout";
+import { mixPose, stagePose, type StagePose } from "../stage";
 import { useCanvas, useTheme } from "../theme";
-
-/** Share of a tall or square frame the picture keeps while a card is on screen. */
-export const SPLIT_PICTURE_SHARE = 0.48;
 
 /** Graphics that sit beside the speaker, and so need room made for them in a tall frame. */
 const CARDS = new Set<OverlayType>(["stat_counter", "bar_chart", "donut_chart", "progress_steps", "broll_card", "line_chart", "comparison", "checklist"]);
 export const isCard = (overlay: OverlayBlock) =>
-  CARDS.has(overlay.type) || (overlay.type === "media" && overlay.props.fit === "card");
+  CARDS.has(overlay.type) || (overlay.type === "media" && overlay.props.fit === "card") || (overlay.type === "motion" && isCardGraphic(overlay.props.kind));
+
+type Cue = Omit<StageCue, "stage"> & { stage: Stage | "split" };
 
 /**
- * In a tall frame the speaker fills the picture, so a card would sit on their face. While one
- * is showing, the picture springs up into the top half and leaves the lower half for it.
+ * In a tall frame the speaker fills the picture, so a card would sit on their face. Unless
+ * someone chose a layout, the picture moves up into the top half while a card is showing.
  */
-export function ARollStage({ overlays, children }: { overlays: OverlayBlock[]; children: ReactNode }) {
+function withSplits(cues: StageCue[], overlays: OverlayBlock[], fps: number): Cue[] {
+  const spans: { from: number; to: number }[] = [];
+  for (const card of overlays.filter((o) => isCard(o) && !o.stage).sort((a, b) => a.startFrame - b.startFrame)) {
+    const to = card.startFrame + card.durationInFrames - 8;
+    const last = spans.at(-1);
+    // Two cards close together share one move instead of bouncing the picture down and up.
+    if (last && card.startFrame - last.to < fps) last.to = Math.max(last.to, to);
+    else spans.push({ from: card.startFrame, to });
+  }
+  const edges = [...new Set([...cues.map((c) => c.startFrame), ...spans.flatMap((s) => [s.from, s.to])])].sort((a, b) => a - b);
+  const result: Cue[] = [];
+  for (const startFrame of edges) {
+    const chosen = cues.findLast((cue) => cue.startFrame <= startFrame)?.stage ?? "full";
+    const stage = chosen === "full" && spans.some((s) => startFrame >= s.from && startFrame < s.to) ? ("split" as const) : chosen;
+    if (result.at(-1)?.stage !== stage) result.push({ startFrame, stage });
+  }
+  return result;
+}
+
+/** Moves and shapes the speaker's picture. Everything inside keeps its own framing. */
+export function ARollStage({ project, overlays, children }: { project: Pick<TimelineProject, "overlays" | "aRollSegments" | "layers">; overlays: OverlayBlock[]; children: ReactNode }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const { portrait } = useCanvas();
-  const { spring: config } = useTheme();
+  const { width, height, unit, portrait } = useCanvas();
+  const { palette, spring: config } = useTheme();
+  const cues = useMemo(() => {
+    const chosen = stageCues(project);
+    return portrait ? withSplits(chosen, overlays, fps) : chosen;
+  }, [project, overlays, portrait, fps]);
 
-  let split = 0;
-  if (portrait) {
-    const settings = { fps, config: { ...config, overshootClamping: true } };
-    for (const overlay of overlays) {
-      const end = overlay.startFrame + overlay.durationInFrames;
-      if (!isCard(overlay) || frame < overlay.startFrame || frame > end + fps * 2) continue;
-      const enter = spring({ ...settings, frame: frame - overlay.startFrame });
-      const leave = spring({ ...settings, frame: frame - (end - 8) });
-      split = Math.max(split, enter - leave);
-    }
-  }
+  // Each move starts from wherever the one before it had got to, so quick changes never jump.
+  const poseAt = (index: number): StagePose => {
+    const target = stagePose(cues[index].stage, width, height);
+    if (index === 0) return target;
+    const t = spring({ frame: frame - cues[index].startFrame, fps, config: { ...config, overshootClamping: true }, durationInFrames: Math.round(fps * 0.6) });
+    return t >= 1 ? target : mixPose(poseAt(index - 1), target, t, width, height);
+  };
+  const current = cues.findLastIndex((cue) => cue.startFrame <= frame);
+  const pose = poseAt(Math.max(0, current));
+  const { x, y, w, h, radius, dim, blur, zoom, shadow } = pose;
 
   return (
-    <AbsoluteFill style={{ bottom: "auto", height: `${(1 - split * (1 - SPLIT_PICTURE_SHARE)) * 100}%`, overflow: "hidden" }}>
-      {children}
+    <AbsoluteFill
+      data-stage={cues[Math.max(0, current)].stage}
+      style={{
+        left: `${x * 100}%`,
+        top: `${y * 100}%`,
+        width: `${w * 100}%`,
+        height: `${h * 100}%`,
+        right: "auto",
+        bottom: "auto",
+        overflow: "hidden",
+        borderRadius: radius * unit,
+        boxShadow: shadow > 0.01 ? `0 ${40 * unit}px ${110 * unit}px rgba(0,0,0,${0.42 * shadow}), 0 0 0 ${2 * unit}px color-mix(in srgb, ${palette.text} ${(shadow * 16).toFixed(1)}%, transparent)` : undefined,
+      }}
+    >
+      <AbsoluteFill style={{ transform: zoom !== 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 40%", filter: blur > 0.2 ? `blur(${blur * unit}px)` : undefined }}>{children}</AbsoluteFill>
+      {dim > 0.005 ? <AbsoluteFill style={{ background: "#000", opacity: dim }} /> : null}
     </AbsoluteFill>
   );
 }

@@ -26,9 +26,11 @@ export function transitionSettings(transition: Pick<ResolvedTransition, "kind" |
 export function ARollTrack({
   project,
   muted,
+  volume = 1,
 }: {
-  project: Pick<TimelineProject, "aRollSegments" | "transitions" | "sourceDurationInFrames" | "aRollSrc">;
+  project: Pick<TimelineProject, "aRollSegments" | "transitions" | "sourceDurationInFrames" | "aRollSrc" | "fit" | "sourceAspect">;
   muted: boolean;
+  volume?: number;
 }) {
   const theme = useTheme();
   const { fps, width, height } = useVideoConfig();
@@ -54,7 +56,7 @@ export function ARollTrack({
             // Mount early so the next clip has already seeked when the cut arrives.
             premountFor={Math.round(fps * 1.5)}
           >
-            <ARollClip clip={clip} src={aRollSrc} muted={muted} />
+            <ARollClip clip={clip} src={aRollSrc} muted={muted} contain={project.fit === "fit" ? (project.sourceAspect ?? 0) : null} level={volume} />
           </TransitionSeries.Sequence>
         </Fragment>
       ))}

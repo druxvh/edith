@@ -66,6 +66,42 @@ export function motionLook(kind: MotionKind, t: number, easing: Ease, unit: numb
         clipPath: `inset(${pct(hash(step + 7) * 0.4 * (1 - t))} -20% ${pct(hash(step + 11) * 0.4 * (1 - t))} -20%)`,
       };
     }
+    case "unfold":
+      return { opacity: seen, transformOrigin: "50% 0%", transform: `perspective(${px(1000)}) rotateX(${(q * -100).toFixed(2)}deg) scaleY(${(0.6 + Math.min(1.08, p) * 0.4).toFixed(4)})` };
+    case "slam": {
+      // Falls from the camera, squashes as it lands, and shakes off the hit.
+      const hit = clamp01(t / 0.45);
+      const after = clamp01((t - 0.45) / 0.55);
+      const shake = Math.sin(after * 30) * (1 - after) ** 2 * (t > 0.45 ? 1 : 0);
+      return { opacity: clamp01(t * 8), transform: `translate(${px(shake * 16)}, ${px(shake * 9)}) scale(${(1 + (1 - ease("ease_in", hit)) * 2.4 - (1 - after) * (t > 0.45 ? 0.07 : 0)).toFixed(4)})`, filter: `blur(${px((1 - hit) * 16)})` };
+    }
+    case "spiral":
+      return { opacity: seen, transform: `rotate(${(q * -420).toFixed(2)}deg) scale(${Math.max(0, p).toFixed(4)})` };
+    case "skate":
+      return { opacity: seen, transform: `translateX(${px(q * 620)}) skewX(${(Math.min(1, q * 1.4) * -26).toFixed(2)}deg)`, filter: `blur(${px(Math.max(0, q) * 12)})` };
+    case "drift":
+      return { opacity: seen, transform: `translate(${px(q * -70)}, ${px(q * 46)}) scale(${1 + q * 0.12}) rotate(${(q * -4).toFixed(2)}deg)`, filter: `blur(${px(Math.max(0, q) * 9)})` };
+    case "jelly": {
+      const wobble = Math.sin(t * 19) * (1 - t) ** 1.6 * 0.34;
+      const size = ease("ease_out", clamp01(t * 2.6));
+      return { opacity: clamp01(t * 6), transform: `scale(${(size * (1 + wobble)).toFixed(4)}, ${(size * (1 - wobble)).toFixed(4)})` };
+    }
+    case "scan":
+      return { clipPath: `inset(-20% -20% ${pct(q * 1.2 - 0.2)} -20%)`, filter: `brightness(${(1 + q * 1.8).toFixed(3)}) contrast(${(1 + q * 0.5).toFixed(3)})` };
+    case "flicker": {
+      const step = Math.floor(t * 12);
+      return { opacity: hash(step + 21) < 0.25 + t * 0.85 ? 1 : 0.12, filter: `brightness(${(1 + (1 - t) * 0.9).toFixed(3)})` };
+    }
+    case "hinge":
+      return { opacity: seen, transformOrigin: "0% 0%", transform: `rotate(${(q * 82).toFixed(2)}deg)` };
+    case "diamond": {
+      const r = clamp01(p) * 1.35;
+      return { clipPath: `polygon(50% ${pct(0.5 - r)}, ${pct(0.5 + r)} 50%, 50% ${pct(0.5 + r)}, ${pct(0.5 - r)} 50%)` };
+    }
+    case "tilt_up":
+      return { opacity: seen, transformOrigin: "50% 100%", transform: `perspective(${px(900)}) translateY(${px(q * 120)}) rotateX(${(q * 62).toFixed(2)}deg)` };
+    case "whip":
+      return { opacity: seen, transform: `translateX(${px(q * -900)}) scaleX(${1 + Math.abs(q) * 0.5})`, filter: `blur(${px(Math.max(0, q) * 30)})` };
   }
 }
 
@@ -92,6 +128,18 @@ export const MOTION_DEFAULTS: Record<MotionKind, { ease: Ease; seconds: number }
   stamp: { ease: "ease_in", seconds: 0.3 },
   glitch: { ease: "linear", seconds: 0.45 },
   elastic_drop: { ease: "bounce", seconds: 0.8 },
+  unfold: { ease: "back", seconds: 0.6 },
+  slam: { ease: "linear", seconds: 0.6 },
+  spiral: { ease: "back", seconds: 0.75 },
+  skate: { ease: "back", seconds: 0.6 },
+  drift: { ease: "ease_out", seconds: 0.9 },
+  jelly: { ease: "linear", seconds: 0.8 },
+  scan: { ease: "smooth", seconds: 0.6 },
+  flicker: { ease: "linear", seconds: 0.6 },
+  hinge: { ease: "bounce", seconds: 0.9 },
+  diamond: { ease: "smooth", seconds: 0.55 },
+  tilt_up: { ease: "snappy", seconds: 0.7 },
+  whip: { ease: "snappy", seconds: 0.55 },
 };
 
 export const edgeFor = (kind: MotionKind, fps: number): MotionEdge => ({
@@ -129,6 +177,30 @@ export function loopLook(kind: LoopKind, frame: number, fps: number, amount: num
       return { transform: `rotate(${(t * 180 * amount * 2) % 360}deg)` };
     case "blink":
       return { opacity: wave(1.2) > 0 ? 1 : 1 - amount };
+    case "bob":
+      return { transform: `translateY(${px(-Math.abs(wave(0.8)) * 26)})` };
+    case "orbit":
+      return { transform: `translate(${px(wave(0.3) * 16)}, ${px(Math.cos(t * Math.PI * 0.6) * 12)})` };
+    case "heartbeat": {
+      const beat = (t * 1.1) % 1;
+      const thump = Math.exp(-(((beat - 0.08) * 14) ** 2)) + Math.exp(-(((beat - 0.3) * 14) ** 2)) * 0.65;
+      return { transform: `scale(${(1 + thump * 0.13 * amount * 2).toFixed(4)})` };
+    }
+    case "swing":
+      return { transformOrigin: "50% -30%", transform: `rotate(${deg(wave(0.55) * 5)})` };
+    case "glow": {
+      const lift = (wave(0.6) + 1) / 2;
+      return { filter: `brightness(${(1 + lift * 0.28 * amount * 2).toFixed(3)}) drop-shadow(0 0 ${px(lift * 22)} rgba(255,255,255,0.55))` };
+    }
+    case "flicker":
+      return { opacity: hash(Math.floor(frame / 3)) > 0.86 ? 1 - amount * 0.8 : 1 };
+    case "drift":
+      return { transform: `translate(${px(t * 9)}, ${px(t * -3)})` };
+    case "stutter": {
+      const step = Math.floor(t * 2.5);
+      const hop = hash(step) > 0.55 && t * 2.5 - step < 0.16;
+      return hop ? { transform: `translate(${px(jitter(step + 4) * 16)}, 0) skewX(${deg(jitter(step + 9) * 5)})` } : {};
+    }
   }
 }
 

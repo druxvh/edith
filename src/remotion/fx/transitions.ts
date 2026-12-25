@@ -3,6 +3,7 @@ import { ease } from "../../lib/edl/animate";
 import type { Direction, Ease, TransitionKind } from "../../types/timeline";
 import { coverScale } from "./camera";
 import { hash, jitter } from "./noise";
+import { drawnLook, type DrawnKind } from "./drawn-transitions";
 
 /**
  * Every transition as plain styles for a progress from 0 to 1. The video, the export and the
@@ -26,6 +27,24 @@ export interface TransitionLook {
   overlays: CSSProperties[];
   /** Pixels between the red and blue channel, when the look needs a channel split. */
   split?: number;
+  /** Paths that cut a scene out, in fractions of the frame. */
+  clip?: { incoming?: string; outgoing?: string };
+  /** Lines and fills drawn above both scenes, in a frame 1000 units tall. */
+  shapes?: DrawnShape[];
+  /** Markup for an SVG filter on a scene, for what CSS filters cannot do. */
+  svgFilter?: { incoming?: string; outgoing?: string };
+}
+export interface DrawnShape {
+  d: string;
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  opacity?: number;
+  /** Shading across the shape, from one point to another. Wins over `fill`. */
+  gradient?: { from: [number, number]; to: [number, number]; stops: [offset: number, color: string][] };
+  /** Spread of a glow around the shape. */
+  glow?: { color: string; size: number };
+  blend?: CSSProperties["mixBlendMode"];
 }
 
 const VECTOR: Record<Direction, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -63,8 +82,15 @@ const insetFrom = (direction: Direction, hidden: number) => {
   return { left: `inset(0 0 0 ${h})`, right: `inset(0 ${h} 0 0)`, up: `inset(${h} 0 0 0)`, down: `inset(0 0 ${h} 0)` }[direction];
 };
 
+const DRAWN: ReadonlySet<TransitionKind> = new Set<DrawnKind>([
+  "fold", "tumble", "carousel", "dither", "pixelate", "scanlines", "tiles", "slices", "datamosh", "ink", "liquid", "burn", "ripple", "smoke",
+  "circles", "hexagons", "star", "brush", "blocks", "crash_zoom", "dolly", "roll_through", "lens", "stretch", "film_roll", "tv_off", "strobe", "spotlight", "mirror",
+]);
+const isDrawn = (kind: TransitionKind): kind is DrawnKind => DRAWN.has(kind);
+
 export function transitionLook(kind: TransitionKind, progress: number, params: TransitionParams): TransitionLook {
   const p = clamp01(progress);
+  if (isDrawn(kind)) return drawnLook(kind, p, params);
   const e = ease(params.ease, p);
   const { direction, intensity, width, height, color, accents } = params;
   const [dx, dy] = VECTOR[direction];
@@ -358,9 +384,42 @@ export const TRANSITION_USES: Record<TransitionKind, { direction?: boolean; inte
   flip: { direction: true },
   doors: { direction: true, ease: true },
   swing: { direction: true, ease: true },
+  fold: { direction: true, ease: true, color: true },
+  tumble: { direction: true },
+  carousel: { direction: true, ease: true },
+  dither: { direction: true, intensity: true, color: true },
+  pixelate: { intensity: true },
+  scanlines: { intensity: true, color: true },
+  tiles: { direction: true, color: true },
+  slices: { direction: true, color: true, ease: true },
+  datamosh: { intensity: true },
+  ink: { intensity: true, color: true },
+  liquid: { direction: true, intensity: true },
+  burn: { intensity: true },
+  ripple: { intensity: true, color: true },
+  smoke: { direction: true, color: true },
+  circles: { direction: true, color: true },
+  hexagons: { color: true },
+  star: { ease: true },
+  brush: { direction: true, color: true },
+  blocks: { direction: true },
+  crash_zoom: { intensity: true },
+  dolly: { intensity: true, ease: true },
+  roll_through: { direction: true, intensity: true },
+  lens: { intensity: true, color: true },
+  stretch: { direction: true, intensity: true },
+  film_roll: { intensity: true },
+  tv_off: { color: true },
+  strobe: { intensity: true, color: true },
+  spotlight: { ease: true },
+  mirror: { direction: true, intensity: true },
 };
 
-const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right" };
+const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right" };
 export const defaultDirection = (kind: TransitionKind): Direction => DEFAULT_DIRECTION[kind] ?? "left";
-export const defaultColor = (kind: TransitionKind): string => (kind === "flash" ? "#FFFFFF" : "#000000");
+const DEFAULT_COLOR: Partial<Record<TransitionKind, string>> = {
+  flash: "#FFFFFF", fold: "#F4F1EA", dither: "#FFFFFF", scanlines: "#BFF3FF", tiles: "#FFFFFF", slices: "#FFFFFF", ink: "#0B0D12", ripple: "#FFFFFF",
+  smoke: "#E9EDF5", circles: "#FFFFFF", hexagons: "#7CC4FF", brush: "#FFFFFF", lens: "#FFFFFF", tv_off: "#E8F6FF",
+};
+export const defaultColor = (kind: TransitionKind): string => DEFAULT_COLOR[kind] ?? "#000000";
 export const DEFAULT_INTENSITY = 0.5;

@@ -47,6 +47,29 @@ export function cameraPose(kind: CameraMove, amount: number, frame: number, leng
       const force = Math.exp(-seconds * 5) * (0.01 + amount * 0.05);
       return { scale: 1 + force * 3, x: jitter(frame) * force, y: jitter(frame + 70) * force, rotation: jitter(frame + 140) * force * 40 };
     }
+    case "zoom_steps": {
+      // Three quick punches, evenly spread, the way fast talking-head edits build up to a point.
+      const step = Math.min(2, Math.floor(t * 3));
+      const into = (t * 3 - step) * (length / 3);
+      const reach = 0.05 + amount * 0.16;
+      return { ...STILL, scale: 1 + reach * (step + ease("snappy", into / (fps * 0.25))) };
+    }
+    case "dutch": {
+      const lean = (1.5 + amount * 5) * (0.5 + ease("smooth", t) * 0.5);
+      return { ...STILL, scale: 1 + t * amount * 0.08, rotation: -lean };
+    }
+    case "swing_in": {
+      const settle = 1 - ease("ease_out", frame / (fps * 0.8));
+      return { scale: 1 + settle * (0.12 + amount * 0.5), x: settle * -pan * 0.6, y: 0, rotation: settle * (3 + amount * 9) };
+    }
+    case "earthquake": {
+      const force = 0.004 + amount * 0.02;
+      return { scale: 1 + force * 4, x: jitter(frame) * force, y: jitter(frame + 31) * force, rotation: jitter(frame + 62) * force * 30 };
+    }
+    case "orbit": {
+      const angle = seconds * 0.9;
+      return { scale: 1 + pan * 2.2, x: Math.cos(angle) * pan * 0.8, y: Math.sin(angle) * pan * 0.6, rotation: Math.sin(angle * 0.7) * amount * 1.6 };
+    }
   }
 }
 

@@ -1,0 +1,77 @@
+import type { ComponentType } from "react";
+import type { Param } from "../../types/timeline";
+
+/**
+ * A motion graphic says what can be changed about it, with defaults and limits. The editor
+ * builds its form from that, the library shows the defaults, and the renderer never sees a
+ * value outside them, so adding a graphic takes one entry and no other code.
+ */
+interface Base {
+  label: string;
+}
+export type Field =
+  | (Base & { type: "text"; value: string; long?: boolean; max?: number })
+  | (Base & { type: "number"; value: number; min: number; max: number; step?: number; unit?: string })
+  /** A hex colour, or the name of one of the look's own colours, so it follows a change of look. */
+  | (Base & { type: "color"; value: string })
+  | (Base & { type: "choice"; value: string; options: readonly (readonly [value: string, name: string])[] })
+  | (Base & { type: "toggle"; value: boolean })
+  | (Base & { type: "list"; value: string[]; max: number; item: string })
+  | (Base & { type: "table"; value: { label: string; value: number }[]; max: number })
+  | (Base & { type: "image"; value: string })
+  | (Base & { type: "icon"; value: string });
+export type Fields = Record<string, Field>;
+export type Params<F extends Fields> = { [K in keyof F]: F[K]["value"] };
+
+export const field = {
+  text: (label: string, value: string, options: { long?: boolean; max?: number } = {}) => ({ type: "text" as const, label, value, ...options }),
+  number: (label: string, value: number, min: number, max: number, step?: number, unit?: string) => ({ type: "number" as const, label, value, min, max, step, unit }),
+  color: (label: string, value: string) => ({ type: "color" as const, label, value }),
+  choice: <const O extends readonly (readonly [string, string])[]>(label: string, value: O[number][0], options: O) => ({ type: "choice" as const, label, value: value as O[number][0], options }),
+  toggle: (label: string, value: boolean) => ({ type: "toggle" as const, label, value }),
+  list: (label: string, value: string[], max: number, item = "Item") => ({ type: "list" as const, label, value, max, item }),
+  table: (label: string, value: { label: string; value: number }[], max: number) => ({ type: "table" as const, label, value, max }),
+  image: (label: string) => ({ type: "image" as const, label, value: "" as string }),
+  icon: (label: string, value: string) => ({ type: "icon" as const, label, value }),
+};
+
+export const MOTION_CATEGORIES = ["Text effects", "Accents", "Story", "Mockups", "Camera", "Sound", "Social", "Backdrops"] as const;
+export type MotionCategory = (typeof MOTION_CATEGORIES)[number];
+
+/**
+ * `fill` paints the whole frame, `free` floats in the middle and can be dragged anywhere,
+ * `card` sits beside the speaker, and in a tall frame gets the lower half to itself.
+ */
+export type GraphicLayout = "fill" | "free" | "card";
+
+export interface GraphicDef<F extends Fields = Fields> {
+  name: string;
+  category: MotionCategory;
+  seconds: number;
+  layout: GraphicLayout;
+  fields: F;
+  Component: ComponentType<Params<F>>;
+}
+
+/** Ties a component's props to its fields, so a wrong default or a missing control cannot compile. */
+export const define = <const F extends Fields>(def: GraphicDef<F>): GraphicDef => def as unknown as GraphicDef;
+
+/** The value to draw with: what was set when it fits the field, the default otherwise. */
+export function resolveParam(spec: Field, value: Param | undefined): Param {
+  switch (spec.type) {
+    case "number":
+      return typeof value === "number" && Number.isFinite(value) ? Math.min(spec.max, Math.max(spec.min, value)) : spec.value;
+    case "toggle":
+      return typeof value === "boolean" ? value : spec.value;
+    case "choice":
+      return typeof value === "string" && spec.options.some(([option]) => option === value) ? value : spec.value;
+    case "list":
+      return Array.isArray(value) && value.every((item) => typeof item === "string") ? value.slice(0, spec.max) : spec.value;
+    case "table":
+      return Array.isArray(value) && value.every((item) => typeof item === "object") ? value.slice(0, spec.max) : spec.value;
+    default:
+      return typeof value === "string" ? value : spec.value;
+  }
+}
+export const resolveParams = (def: GraphicDef, params: Record<string, Param>): Record<string, Param> =>
+  Object.fromEntries(Object.entries(def.fields).map(([key, spec]) => [key, resolveParam(spec, params[key])]));

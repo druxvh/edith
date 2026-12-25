@@ -1,13 +1,19 @@
-import { memo, useMemo } from "react";
-import { AbsoluteFill, useCurrentFrame } from "remotion";
-import { isHidden, trackOf } from "../lib/edl/edit";
-import type { AudioBlock, CaptionBlock, CaptionOverride, Lane, OverlayBlock, TimelineProject } from "../types/timeline";
+import { memo, useMemo, type CSSProperties } from "react";
+import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { isLayerOn, isVoiceOn, layerById, videoLayer } from "../lib/edl/layers";
+import { timelineLevels } from "../lib/edl/loudness";
+import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
+import { coversFrame } from "../lib/edl/visibility";
+import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, Speaker, TimelineProject } from "../types/timeline";
+import { buildClips } from "./clips";
 import { ARollStage } from "./components/ARollStage";
 import { ARollTrack } from "./components/ARollTrack";
+import { Backdrop } from "./components/Backdrop";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { OverlayLayer } from "./components/OverlayLayer";
 import { SoundTrack } from "./components/SoundTrack";
 import "./fonts";
+import { LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
 import { ThemeProvider } from "./theme";
 
@@ -15,51 +21,85 @@ export type MainCompositionProps = { project: TimelineProject };
 
 const NO_AUDIO: AudioBlock[] = [];
 
-/** A full-frame statement already shows the spoken words, so captions step aside for it. */
-const coversCaptions = (overlay: OverlayBlock) =>
-  overlay.type === "kinetic_quote" ||
-  (overlay.type === "title_card" && (overlay.props.design ?? "center") !== "stack" && overlay.props.design !== "minimal" && overlay.props.design !== "outline");
-
-function CaptionLayer({ captions, overlays, style }: { captions: CaptionBlock[]; overlays: OverlayBlock[]; style?: CaptionOverride }) {
+function CaptionLayer({ captions, covering, style, speakers }: { captions: CaptionBlock[]; covering: OverlayBlock[]; style?: CaptionOverride; speakers?: Speaker[] }) {
   const frame = useCurrentFrame();
-  const covered = overlays.some((o) => coversCaptions(o) && frame >= o.startFrame && frame < o.startFrame + o.durationInFrames);
-  return covered ? null : <KineticCaptions captions={captions} override={style} />;
+  // A full-frame statement already shows the spoken words, so captions step aside for it.
+  const covered = covering.some((o) => frame >= o.startFrame && frame < o.startFrame + o.durationInFrames);
+  return covered ? null : <KineticCaptions captions={captions} override={style} speakers={speakers} />;
 }
+
+/** The same footage, soft and enlarged, filling what the picture leaves empty. */
+const BlurredFootage = memo(function BlurredFootage({ src, segments, sourceDurationInFrames }: { src: string; segments: TimelineProject["aRollSegments"]; sourceDurationInFrames: number }) {
+  const { width, fps } = useVideoConfig();
+  const clips = useMemo(() => buildClips({ aRollSegments: segments, transitions: [], sourceDurationInFrames }), [segments, sourceDurationInFrames]);
+  return (
+    <AbsoluteFill style={{ overflow: "hidden", background: "#000" }}>
+      <AbsoluteFill style={{ filter: `blur(${width * 0.028}px) brightness(0.62) saturate(1.2)`, transform: "scale(1.16)" }}>
+        {clips.map((clip) => (
+          <Sequence key={clip.key} from={clip.segments[0].startFrame} durationInFrames={clip.durationInFrames} premountFor={fps}>
+            <OffthreadVideo src={src} muted trimBefore={clip.sourceStartFrame} playbackRate={clip.speed} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          </Sequence>
+        ))}
+      </AbsoluteFill>
+    </AbsoluteFill>
+  );
+});
 
 const MemoARollTrack = memo(ARollTrack);
 const MemoOverlayLayer = memo(OverlayLayer);
 const MemoSoundTrack = memo(SoundTrack);
 
+/** Order comes from `zIndex`, not from the document, so moving a layer never reloads the video. */
+const layerStyle = (layer: Layer, depth: number): CSSProperties => ({
+  zIndex: 100 - depth,
+  pointerEvents: "none",
+  ...(layer.opacity !== undefined && layer.opacity < 1 && { opacity: layer.opacity }),
+  ...(layer.blend && layer.blend !== "normal" && { mixBlendMode: layer.blend }),
+});
+
 export function MainComposition({ project }: MainCompositionProps) {
   const theme = getPreset(project.activePresetId);
-  const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc, overlays, captions, hiddenLanes } = project;
+  const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc, overlays, captions, layers, fps, loudness } = project;
   const audio = project.audio ?? NO_AUDIO;
   // Editing a chart must not re-render the video track, and vice versa.
-  const showTransitions = !isHidden(project, "transitions");
-  const aRoll = useMemo(
-    () => ({ aRollSegments, transitions: showTransitions ? transitions : [], sourceDurationInFrames, aRollSrc }),
-    [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, showTransitions],
-  );
-  const visible = useMemo(() => {
-    const shown = (lane: Lane) => !hiddenLanes?.includes(lane);
-    // Higher tracks are drawn later, so they sit on top.
-    return overlays.filter((o) => shown(`overlay-${trackOf(o)}` as Lane)).sort((a, b) => trackOf(a) - trackOf(b));
-  }, [overlays, hiddenLanes]);
-  const audible = useMemo(() => audio.filter((a) => !hiddenLanes?.includes(`audio-${a.track}` as Lane)), [audio, hiddenLanes]);
-  const voiceMuted = isHidden(project, "voice");
+  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect]);
+  const on = useMemo(() => new Set(layers.filter((layer) => isLayerOn({ layers }, layer)).map((layer) => layer.id)), [layers]);
+  const visible = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
+  const byLayer = useMemo(() => new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id)])), [layers, visible]);
+  const covering = useMemo(() => visible.filter(coversFrame), [visible]);
+  const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
+  const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
+  const stage = useMemo(() => ({ overlays, aRollSegments, layers }), [overlays, aRollSegments, layers]);
+  // A second copy of the footage costs a second decoder, so it is only there when it can be seen.
+  const open = useMemo(() => project.fit === "fit" || stageCues(stage).some((cue) => FRAMED_STAGES.has(cue.stage)), [project.fit, stage]);
+  const footage = videoLayer(project);
+  const voiceMuted = !isVoiceOn(project);
+  const backdrop = project.backdrop ?? (project.fit === "fit" ? "blur" : "look");
 
   return (
     <ThemeProvider theme={theme}>
-      <AbsoluteFill style={{ background: theme.palette.background }}>
-        <ARollStage overlays={visible}>
-          <AbsoluteFill style={isHidden(project, "video") ? { visibility: "hidden" } : undefined}>
-            <MemoARollTrack project={aRoll} muted={voiceMuted} />
+      <LevelsProvider value={levels}>
+        <AbsoluteFill style={{ background: theme.palette.background, isolation: "isolate" }}>
+          {open || !on.has(footage.id) ? <AbsoluteFill style={{ zIndex: 0 }}>{backdrop === "blur" && aRollSrc && on.has(footage.id) ? <BlurredFootage src={aRollSrc} segments={aRollSegments} sourceDurationInFrames={sourceDurationInFrames} /> : <Backdrop kind={backdrop} />}</AbsoluteFill> : null}
+          <AbsoluteFill style={{ ...layerStyle(footage, layers.indexOf(footage)), ...(!on.has(footage.id) && { visibility: "hidden" }) }}>
+            <ARollStage project={stage} overlays={visible}>
+              <MemoARollTrack project={aRoll} muted={voiceMuted} volume={footage.volume ?? 1} />
+            </ARollStage>
           </AbsoluteFill>
-        </ARollStage>
-        <MemoOverlayLayer overlays={visible} />
-        {isHidden(project, "captions") ? null : <CaptionLayer captions={captions} overlays={visible} style={project.captionStyle} />}
-        <MemoSoundTrack audio={audible} captions={captions} voiceMuted={voiceMuted} />
-      </AbsoluteFill>
+          {/* Sorted by id: where a layer stands is up to its zIndex. */}
+          {[...byLayer].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, blocks]) =>
+            blocks.length > 0 ? (
+              <AbsoluteFill key={id} style={layerStyle(layerById(project, id)!, layers.findIndex((l) => l.id === id))}><MemoOverlayLayer overlays={blocks} /></AbsoluteFill>
+            ) : null,
+          )}
+          {layers.map((layer, depth) =>
+            layer.kind === "captions" && on.has(layer.id) ? (
+              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} /></AbsoluteFill>
+            ) : null,
+          )}
+          <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} />
+        </AbsoluteFill>
+      </LevelsProvider>
     </ThemeProvider>
   );
 }

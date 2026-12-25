@@ -1,14 +1,18 @@
-import { memo, type CSSProperties, type ReactNode } from "react";
+import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { IDENTITY, transformAt } from "../../lib/edl/edit";
-import type { OverlayBlock, Placement } from "../../types/timeline";
+import type { OverlayBlock, Param, Placement } from "../../types/timeline";
 import { motionStyles } from "../fx/motion";
+import { graphicDef, graphicParams } from "../graphics";
+import { BlockStartProvider } from "../graphics/kit";
+import { isFillGraphic } from "../graphics/layout";
 import { BlockMotionProvider, type BlockMotion } from "../motion";
 import { StyledTheme, UnitScale, useCanvas } from "../theme";
 import { AnimatedBarChart } from "./AnimatedBarChart";
 import { AnimatedDonutChart } from "./AnimatedDonutChart";
 import { Annotation, Callout, Media } from "./Annotation";
-import { isCard, SPLIT_PICTURE_SHARE } from "./ARollStage";
+import { SPLIT_PICTURE_SHARE } from "../stage";
+import { isCard } from "./ARollStage";
 import { BrollCard } from "./BrollCard";
 import { Checklist, Message, Social } from "./Checklist";
 import { Hit } from "./Hit";
@@ -61,6 +65,10 @@ function renderOverlay(overlay: OverlayBlock): ReactNode {
       return <Media {...overlay.props} />;
     case "annotation":
       return <Annotation {...overlay.props} />;
+    case "motion": {
+      const Graphic = graphicDef(overlay.props.kind)?.Component as ComponentType<Record<string, Param>> | undefined;
+      return Graphic ? <Graphic {...graphicParams(overlay.props.kind, overlay.props.params)} /> : null;
+    }
   }
 }
 
@@ -85,8 +93,8 @@ const PORTRAIT_SCALE: Partial<Record<OverlayBlock["type"], number>> = {
 };
 
 /** Graphics that lay themselves out over the whole frame. */
-const fillsFrame = (overlay: OverlayBlock) =>
-  overlay.type === "kinetic_quote" || overlay.type === "title_card" || (overlay.type === "media" && overlay.props.fit === "full");
+export const fillsFrame = (overlay: OverlayBlock) =>
+  overlay.type === "kinetic_quote" || overlay.type === "title_card" || (overlay.type === "media" && overlay.props.fit === "full") || (overlay.type === "motion" && isFillGraphic(overlay.props.kind));
 
 /** Beside the speaker in 16:9. In taller frames, inside the lower half that `ARollStage` clears. */
 function OverlaySlot({ overlay, children }: { overlay: OverlayBlock; children: ReactNode }) {
@@ -136,12 +144,16 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
   const content = renderOverlay(overlay);
   return (
     <BlockMotionProvider value={value}>
+      <BlockStartProvider value={overlay.startFrame}>
       <StyledTheme style={overlay.style}>
         {/* `data-overlay-id` lets the studio find a graphic on the canvas. */}
         <AbsoluteFill data-overlay-id={overlay.id} style={{ pointerEvents: "none" }}>
-          {fillsFrame(overlay) ? content : <OverlaySlot overlay={overlay}>{content}</OverlaySlot>}
+          {overlay.type === "motion" && isFillGraphic(overlay.props.kind) ? (
+            <Hit fill style={{ position: "absolute", inset: 0 }}>{content}</Hit>
+          ) : fillsFrame(overlay) ? content : <OverlaySlot overlay={overlay}>{content}</OverlaySlot>}
         </AbsoluteFill>
       </StyledTheme>
+      </BlockStartProvider>
     </BlockMotionProvider>
   );
 }

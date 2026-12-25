@@ -13,6 +13,7 @@ export const PREVIEW_STILL_FRAME = 62;
 const OVERLAYS: OverlayBlock[] = [
   {
     id: "chart",
+    layer: "preview",
     type: "bar_chart",
     startFrame: 4,
     durationInFrames: 98,
@@ -30,6 +31,7 @@ const OVERLAYS: OverlayBlock[] = [
   },
   {
     id: "stat",
+    layer: "preview",
     type: "stat_counter",
     startFrame: 110,
     durationInFrames: 96,

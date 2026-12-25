@@ -26,6 +26,12 @@ const RECIPES: Record<Look, Recipe> = {
   forest: { saturate: 0.92, contrast: 1.08, layers: [{ background: "#1f6b3a", blend: "soft-light", opacity: 0.5 }, { background: "#0b2413", blend: "lighten", opacity: 0.4 }] },
   dream: { brightness: 1.1, saturate: 1.12, contrast: 0.92, layers: [{ background: "radial-gradient(circle at 50% 35%, rgba(255,240,250,0.9), rgba(255,170,220,0.25) 60%, transparent)", blend: "screen", opacity: 0.32 }] },
   vhs: { contrast: 1.12, saturate: 1.45, brightness: 1.04, hue: -6, layers: [{ background: "repeating-linear-gradient(0deg, rgba(0,0,0,0.3) 0 0.11%, transparent 0.11% 0.33%)", blend: "multiply", opacity: 0.7 }, { background: "linear-gradient(90deg, #ff2f6d, transparent 30% 70%, #28d7ff)", blend: "soft-light", opacity: 0.55 }] },
+  golden_hour: { contrast: 1.08, saturate: 1.22, brightness: 1.04, sepia: 0.12, layers: [{ background: "linear-gradient(115deg, rgba(255,190,90,0.95), rgba(255,120,60,0.35) 45%, transparent 75%)", blend: "soft-light", opacity: 0.85 }, { background: "radial-gradient(ellipse at 8% 0%, rgba(255,214,140,0.75), transparent 48%)", blend: "screen", opacity: 0.5 }] },
+  neon_night: { contrast: 1.24, saturate: 1.3, brightness: 0.88, layers: [{ background: "linear-gradient(100deg, #ff1f8f, #5b2bff 50%, #00d0ff)", blend: "soft-light", opacity: 0.75 }, { background: "#120a3a", blend: "lighten", opacity: 0.6 }] },
+  clean: { contrast: 1.08, saturate: 1.1, brightness: 1.07 },
+  matte: { contrast: 0.9, saturate: 0.86, brightness: 1.03, layers: [{ background: "#232a36", blend: "lighten", opacity: 0.75 }, { background: "#ffe9cf", blend: "multiply", opacity: 0.3 }] },
+  bleach: { contrast: 1.5, saturate: 0.42, brightness: 1.06 },
+  duotone: { saturate: 0, contrast: 1.2, brightness: 1.05, layers: [{ background: "#ff6a4d", blend: "multiply", opacity: 1 }, { background: "#1b2a8a", blend: "lighten", opacity: 1 }] },
 };
 
 export const NO_GRADE = { filter: undefined, layers: [] as CSSProperties[] };

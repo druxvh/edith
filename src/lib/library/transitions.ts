@@ -11,7 +11,7 @@ export interface TransitionTemplate {
   color?: string;
   frames: number;
 }
-export const TRANSITION_CATEGORIES = ["Dissolve", "Slide", "Wipe", "Zoom", "Stylised", "3D"] as const;
+export const TRANSITION_CATEGORIES = ["Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
 export type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number];
 
 type Row = [name: string, kind: TransitionKind, frames: number, extra?: Partial<TransitionTemplate>];
@@ -19,6 +19,44 @@ const group = (category: TransitionCategory, rows: Row[]): TransitionTemplate[] 
   rows.map(([name, kind, frames, extra]) => ({ id: `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, category, kind, frames, ...extra }));
 
 export const TRANSITIONS: TransitionTemplate[] = [
+  ...group("Camera", [
+    ["Crash zoom", "crash_zoom", 16, { intensity: 0.6 }],
+    ["Mirror whip", "mirror", 16, { direction: "left", intensity: 0.6 }],
+    ["Mirror whip up", "mirror", 16, { direction: "up", intensity: 0.6 }],
+    ["Tilt roll", "roll_through", 18, { direction: "left", intensity: 0.5 }],
+    ["Stretch", "stretch", 16, { direction: "left", intensity: 0.5 }],
+    ["Look through", "dolly", 24],
+    ["Lens", "lens", 28],
+  ]),
+  ...group("Digital", [
+    ["Dither", "dither", 24, { direction: "right" }],
+    ["Coarse dither", "dither", 24, { direction: "up", intensity: 1 }],
+    ["Pixelate", "pixelate", 20, { intensity: 0.6 }],
+    ["Data mosh", "datamosh", 18, { intensity: 0.6 }],
+    ["Scan lines", "scanlines", 24],
+    ["Tiles", "tiles", 24, { direction: "right" }],
+    ["Slices", "slices", 22, { direction: "right" }],
+    ["Colour blocks", "blocks", 26, { direction: "right" }],
+  ]),
+  ...group("Organic", [
+    ["Burn", "burn", 34, { direction: "right" }],
+    ["Ink", "ink", 32],
+    ["Liquid", "liquid", 28, { direction: "left" }],
+    ["Smoke", "smoke", 32, { direction: "right" }],
+    ["Ripple", "ripple", 28],
+    ["Brush strokes", "brush", 34, { direction: "right" }],
+  ]),
+  ...group("Shapes", [
+    ["Halftone", "circles", 24, { direction: "right" }],
+    ["Hexagons", "hexagons", 28],
+    ["Star", "star", 24],
+  ]),
+  ...group("Film and light", [
+    ["Film roll", "film_roll", 20],
+    ["TV off", "tv_off", 24],
+    ["Spotlight", "spotlight", 40],
+    ["Flicker cut", "strobe", 16],
+  ]),
   ...group("Dissolve", [
     ["Cross dissolve", "fade", 18],
     ["Dip to black", "dip", 20, { color: "#000000" }],
@@ -70,6 +108,9 @@ export const TRANSITIONS: TransitionTemplate[] = [
     ["Side shutter", "shutter", 18, { direction: "left", color: "#000000" }],
   ]),
   ...group("3D", [
+    ["Page turn", "fold", 30, { direction: "left" }],
+    ["Tumble away", "tumble", 28, { direction: "right" }],
+    ["Carousel", "carousel", 26, { direction: "left" }],
     ["Cube left", "cube", 22, { direction: "left" }],
     ["Cube up", "cube", 22, { direction: "up" }],
     ["Flip", "flip", 20, { direction: "left" }],
@@ -84,5 +125,10 @@ export const TRANSITION_NAMES: Record<TransitionKind, string> = {
   wipe: "Wipe", soft_wipe: "Soft wipe", clock: "Clock", iris: "Iris", diamond: "Diamond", blinds: "Blinds", checker: "Checkerboard", zigzag: "Zigzag",
   push_cut: "Punch cut", zoom_in: "Zoom through", zoom_out: "Pull back", spin: "Spin", whip: "Whip pan",
   glitch: "Glitch", rgb_split: "RGB split", shake: "Shake", flash: "Flash", light_leak: "Light leak", color_panels: "Colour panels", shutter: "Shutter",
-  cube: "Cube", flip: "Flip", doors: "Open door", swing: "Swing in",
+  cube: "Cube", flip: "Flip", doors: "Open door", swing: "Swing in", fold: "Page turn", tumble: "Tumble away", carousel: "Carousel",
+  dither: "Dither", pixelate: "Pixelate", scanlines: "Scan lines", tiles: "Tiles", slices: "Slices", datamosh: "Data mosh",
+  ink: "Ink", liquid: "Liquid", burn: "Burn", ripple: "Ripple", smoke: "Smoke",
+  circles: "Halftone", hexagons: "Hexagons", star: "Star", brush: "Brush strokes", blocks: "Colour blocks",
+  crash_zoom: "Crash zoom", dolly: "Look through", roll_through: "Tilt roll", lens: "Lens", stretch: "Stretch",
+  film_roll: "Film roll", tv_off: "TV off", strobe: "Flicker cut", spotlight: "Spotlight", mirror: "Mirror whip",
 };

@@ -654,6 +654,8 @@ export const TimelineProjectSchema = z.object({
   /** `fill` crops the footage to the frame. `fit` shows all of it over the backdrop. */
   fit: z.enum(["fill", "fit"]).optional(),
   backdrop: BackdropSchema.optional(),
+  /** Width over height of the original footage, once it is known. */
+  sourceAspect: z.number().positive().optional(),
   /** Loudness of the original recording, one base64 byte per 1/30 s. Drives sound-reactive graphics. */
   loudness: z.string().optional(),
 });
