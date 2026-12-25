@@ -10,6 +10,8 @@ export const PREVIEW = { width: 1600, height: 1000, fps: 30, durationInFrames: 2
 /** A frame where everything is settled, used when motion is reduced. */
 export const PREVIEW_STILL_FRAME = 62;
 
+/** Drawn large, because the whole frame is only a couple of centimetres wide where it is shown. */
+const LARGE = { x: -190, y: -120, scale: 1.62, rotation: 0, opacity: 1 };
 /** From the sample itself, so nothing is put into anyone's mouth. */
 const OVERLAYS: OverlayBlock[] = [
   {
@@ -19,7 +21,8 @@ const OVERLAYS: OverlayBlock[] = [
     startFrame: 4,
     durationInFrames: 98,
     placement: "right",
-    props: { title: "The early web", steps: ["1993: images", "1994: cookies", "1995: scripts"], activeIndex: 1 },
+    transform: LARGE,
+    props: { title: "The early web", steps: ["1993: images", "1994: cookies"], activeIndex: 1 },
   },
   {
     id: "stat",
@@ -28,7 +31,8 @@ const OVERLAYS: OverlayBlock[] = [
     startFrame: 110,
     durationInFrames: 96,
     placement: "right",
-    props: { value: 3, label: "Years that shaped it", sublabel: "1993 to 1995" },
+    transform: LARGE,
+    props: { value: 3, label: "Years that shaped it" },
   },
 ];
 
@@ -43,7 +47,7 @@ const phrase = (id: string, startFrame: number, text: string, step: number): Cap
 };
 const CAPTIONS = [
   phrase("one", 6, "Loved it, always had the sidebar", 14),
-  phrase("two", 112, "because you could drag it.", 14),
+  phrase("two", 112, "because you could drag it.", 18),
 ];
 
 /** The gallery card: the real components, playing a short loop over a still. */
@@ -59,7 +63,7 @@ export function PresetPreview({ presetId }: { presetId: PresetId }) {
           style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "12% 40%", transform: `scale(${scale})`, transformOrigin: "100% 40%" }}
         />
         <OverlayLayer overlays={OVERLAYS} />
-        <KineticCaptions captions={CAPTIONS} />
+        <KineticCaptions captions={CAPTIONS} override={{ scale: 1.7, maxWords: 3 }} />
       </AbsoluteFill>
     </ThemeProvider>
   );

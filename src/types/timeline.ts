@@ -693,6 +693,11 @@ export const AiBeatSchema = z.discriminatedUnion("type", [
   z.object({ ...beatBase, type: z.literal("title_card"), props: TitleCardPropsSchema.omit({ design: true }) }),
   z.object({
     ...beatBase,
+    type: z.literal("key_phrase"),
+    props: z.object({ text: z.string().describe("Two to six words, exactly as spoken."), highlight: z.string().optional().describe("The word or two in it to mark.") }),
+  }),
+  z.object({
+    ...beatBase,
     type: z.literal("timeline"),
     props: z.object({
       title: z.string(),

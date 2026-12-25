@@ -130,6 +130,16 @@ type Drawn = Pick<OverlayBlock, "type" | "props"> & Partial<Pick<OverlayBlock, "
 function drawBeat(beat: GraphicBeat): Drawn | null {
   const motion = (kind: string, params: Record<string, string | number | boolean | string[]>, extra: Partial<Drawn> = {}): Drawn => ({ type: "motion", props: { kind, params }, ...extra }) as Drawn;
   switch (beat.type) {
+    case "stat_counter": {
+      const { value, prefix, suffix, label } = beat.props;
+      // "1,993" is a quantity. A year is written without the comma, and rolls into place.
+      const year = !prefix && !suffix && Number.isInteger(value) && value >= 1800 && value <= 2100;
+      return year ? motion("rolling_number", { value: String(value), label: short(label, 48), size: 300 }, { placement: "center", transform: { x: 0, y: -60, scale: 1, rotation: 0, opacity: 1 }, stage: "dim" }) : { type: beat.type, props: beat.props };
+    }
+    case "key_phrase": {
+      const text = short(beat.props.text, 60);
+      return text ? motion("highlighter", { text, highlight: short(beat.props.highlight ?? "", 40), size: 96 }, { placement: "center", transform: { x: 0, y: 236, scale: 1, rotation: 0, opacity: 1 } }) : null;
+    }
     case "timeline": {
       const events = beat.props.events.filter((e) => e.when.trim() && e.what.trim()).slice(0, 5).map((e) => `${short(e.when.replace(/:/g, "."), 12)}: ${short(e.what, 44)}`);
       return events.length < 2 ? null : motion("timeline", { title: short(beat.props.title, 48), events, active: clamp(Math.round(beat.props.active), 0, events.length) }, { placement: "center", transform: { x: 0, y: 236, scale: 0.94, rotation: 0, opacity: 1 } });

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { IconButton } from "@/components/bench/icon-button";
 import { readClip, sampleClip, type Clip } from "@/components/home/clip";
 import { NewEditPanel, type EditSettings, type Job, type Stage } from "@/components/home/new-edit-panel";
-import { EditPreview, LookPicker } from "@/components/home/preview";
+import { EditPreview, StylePicker, type Style } from "@/components/home/preview";
 import { RecentEdits } from "@/components/home/recent";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { TopBar } from "@/components/shell/top-bar";
@@ -16,15 +16,17 @@ import { previewProject } from "@/data/preview-project";
 import { SAMPLE_CREDIT } from "@/data/sample";
 import { SAMPLE_STILL_FRAME, sampleProject } from "@/data/sample-project";
 import { captureThumb, requestEdit, transcribe, uploadFile } from "@/lib/client/api";
-import { ASPECTS, setAspect, type AspectRatio } from "@/lib/edl/edit";
+import { setAspect, type AspectRatio } from "@/lib/edl/edit";
 import { FPS } from "@/lib/edl/time";
+import { RECIPES } from "@/lib/library/recipes";
+import { newId } from "@/lib/utils";
 import { DEFAULT_PRESET_ID } from "@/remotion/presets";
 import { listProjects, openProject, saveProject, type ProjectEntry } from "@/store/project-store";
 import { deepgramKey, directorRequest, useSettings } from "@/store/settings-store";
 import { setUi } from "@/store/ui-store";
-import type { PresetId } from "@/types/timeline";
 
 const shapeOf = ({ width, height }: Clip): AspectRatio => (height > width * 1.4 ? "9:16" : height > width ? "4:5" : height === width ? "1:1" : "16:9");
+const recipeOf = (style: Style) => RECIPES.find((r) => r.id === style.recipe);
 const blank: EditSettings = { title: "", aspect: "16:9", graphics: true, notes: "" };
 
 export function Home() {
@@ -32,7 +34,7 @@ export function Home() {
   const [entries, setEntries] = useState<ProjectEntry[]>(listProjects);
   const [now, setNow] = useState(Date.now);
   const [clip, setClip] = useState<Clip | null>(null);
-  const [presetId, setPresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
+  const [style, setStyle] = useState<Style>({ look: DEFAULT_PRESET_ID });
   const [settings, setSettings] = useState<EditSettings>(blank);
   const [reading, setReading] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
@@ -64,6 +66,14 @@ export function Home() {
       return next;
     });
     setSettings((s) => ({ ...s, title: next.title, aspect: shapeOf(next) }));
+  };
+  const chooseStyle = (next: Style) => {
+    const wanted = recipeOf(next)?.aspect;
+    const before = recipeOf(style)?.aspect;
+    // A style made for one shape brings it along, and hands the clip its own shape back afterwards.
+    if (wanted) setSettings((s) => ({ ...s, aspect: wanted }));
+    else if (before && clip) setSettings((s) => (s.aspect === before ? { ...s, aspect: shapeOf(clip) } : s));
+    setStyle(next);
   };
   const addFile = async (file: File) => {
     setReading(true);
@@ -103,7 +113,7 @@ export function Home() {
       const result = await requestEdit(
         {
           transcript,
-          activePresetId: presetId,
+          activePresetId: style.look,
           durationInFrames: Math.max(1, Math.floor(clip.durationInSeconds * FPS)),
           aRollSrc: src,
           title: settings.title.trim() || clip.title,
@@ -118,7 +128,7 @@ export function Home() {
       );
       if (signal.aborted) return;
       patch({ stage: "open" });
-      const project = setAspect(result.project, settings.aspect);
+      const project = setAspect(recipeOf(style)?.apply(result.project, newId) ?? result.project, settings.aspect);
       openProject(project, { transcript: source, director: result.director, model: result.model, stats: result.stats, notes: result.notes, words: transcript });
       saveProject(thumb);
       router.push(`/editor#${project.id}`);
@@ -165,8 +175,8 @@ export function Home() {
         }}
       />
       {clip ? (
-        <Setup clip={clip} presetId={presetId} onPreset={setPresetId} aspect={settings.aspect}>
-          <NewEditPanel clip={clip} settings={settings} job={job} onSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))} onBack={() => setClip(null)} onCreate={() => void create()} onCancel={() => { abort.current?.abort(); setJob(null); }} />
+        <Setup clip={clip} style={style} onStyle={chooseStyle} aspect={settings.aspect}>
+          <NewEditPanel clip={clip} settings={settings} job={job} picker={<StylePicker value={style} onChange={chooseStyle} />} onSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))} onBack={() => setClip(null)} onCreate={() => void create()} onCancel={() => { abort.current?.abort(); setJob(null); }} />
         </Setup>
       ) : (
         <Start entries={entries} now={now} reading={reading} onChoose={() => input.current?.click()} onSample={() => take(sampleClip)} onChange={refresh} />
@@ -187,7 +197,7 @@ function Start({ entries, now, reading, onChoose, onSample, onChange }: { entrie
           <section aria-labelledby="new-edit" className="flex flex-col rounded-2xl bg-panel p-6">
             <h1 id="new-edit" className="text-[26px] leading-[1.1] font-semibold tracking-[-0.02em] text-balance text-white">Start with someone talking</h1>
             <p className="mt-2.5 text-pretty text-muted-foreground">A podcast, an interview, a lesson. Edith makes the first cut and hands you every piece of it.</p>
-            <ul className="mt-5 space-y-2 text-foreground/80 max-md:hidden">
+            <ul className="mt-5 space-y-2 text-foreground/80 max-lg:hidden">
               <li className="flex items-center gap-2.5"><Scissors className="size-4 text-muted-foreground" aria-hidden="true" />Pauses and ums cut out</li>
               <li className="flex items-center gap-2.5"><Captions className="size-4 text-muted-foreground" aria-hidden="true" />Captions timed to every word</li>
               <li className="flex items-center gap-2.5"><Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />Graphics where the facts are</li>
@@ -210,18 +220,19 @@ function Start({ entries, now, reading, onChoose, onSample, onChange }: { entrie
   );
 }
 
-/** A clip has been chosen: try looks on it and set the few things that matter before the first cut. */
-function Setup({ clip, presetId, aspect, onPreset, children }: { clip: Clip; presetId: PresetId; aspect: AspectRatio; onPreset: (id: PresetId) => void; children: React.ReactNode }) {
+/** A clip has been chosen: try styles on it and set the few things that matter before the first cut. */
+function Setup({ clip, style, aspect, onStyle, children }: { clip: Clip; style: Style; aspect: AspectRatio; onStyle: (style: Style) => void; children: React.ReactNode }) {
   const own = clip.kind === "upload";
-  const project = useMemo(
-    () => (own ? previewProject(clip.previewUrl, clip.durationInSeconds, presetId, aspect) : { ...sampleProject(presetId), ...ASPECTS[aspect] }),
-    [own, clip.previewUrl, clip.durationInSeconds, presetId, aspect],
-  );
+  const project = useMemo(() => {
+    let n = 0;
+    const base = own ? previewProject(clip.previewUrl, clip.durationInSeconds, style.look, aspect) : sampleProject(style.look);
+    return setAspect(recipeOf(style)?.apply(base, (prefix) => `${prefix}-preview-${n++}`) ?? base, aspect);
+  }, [own, clip.previewUrl, clip.durationInSeconds, style, aspect]);
   return (
     <main className="grid min-h-0 flex-1 gap-2 px-2 pb-2 max-md:grid-rows-[minmax(0,2fr)_minmax(0,3fr)] md:grid-cols-[minmax(0,1fr)_340px]">
       <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-col gap-3 rounded-2xl bg-panel p-3">
         <EditPreview key={`${clip.previewUrl}-${aspect}`} project={project} still={own ? 60 : SAMPLE_STILL_FRAME} label={own ? "a preview on your clip" : "the sample edit"} className="flex-1" />
-        <div className="max-md:hidden"><LookPicker value={presetId} onChange={onPreset} /></div>
+        <div className="max-md:hidden"><StylePicker value={style} onChange={onStyle} /></div>
       </section>
       {children}
     </main>

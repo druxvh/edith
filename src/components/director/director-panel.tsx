@@ -102,7 +102,7 @@ export function DirectorPanel() {
         ) : (
           <Button onClick={() => setUi({ dialog: "settings" })}>Connect a model</Button>
         )}
-        {busy ? <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button> : <Button variant="outline" onClick={() => apply(directWithRules(words), { director: "rules" })}>Use built-in rules</Button>}
+        {busy ? <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button> : <Button variant="outline" onClick={() => apply(directWithRules(words, undefined, amount), { director: "rules" })}>Use built-in rules</Button>}
       </div>
     </div>
   );

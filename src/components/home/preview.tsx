@@ -2,12 +2,16 @@
 
 import { Player, type PlayerRef } from "@remotion/player";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Segmented } from "@/components/bench/fields";
 import { PresetThumb } from "@/components/library/preset-thumb";
+import { RecipeThumb } from "@/components/library/thumbs";
+import { sampleProject } from "@/data/sample-project";
 import { useElementSize } from "@/hooks/use-element-size";
+import { RECIPES } from "@/lib/library/recipes";
 import { cn } from "@/lib/utils";
 import { MainComposition } from "@/remotion/MainComposition";
-import { PRESETS } from "@/remotion/presets";
+import { DEFAULT_PRESET_ID, PRESETS } from "@/remotion/presets";
 import type { PresetId, TimelineProject } from "@/types/timeline";
 
 /**
@@ -76,19 +80,43 @@ export function EditPreview({ project, still, className, label }: { project: Tim
   );
 }
 
-export function LookPicker({ value, onChange }: { value: PresetId; onChange: (id: PresetId) => void }) {
+/** How an edit is dressed: one of the looks alone, or a finished style built on one. */
+export interface Style {
+  look: PresetId;
+  recipe?: string;
+}
+
+/** Looks change type, cards and colour. Finished styles add captions, camera, transitions and sound. */
+export function StylePicker({ value, onChange }: { value: Style; onChange: (style: Style) => void }) {
+  const [group, setGroup] = useState<"looks" | "styles">(value.recipe ? "styles" : "looks");
+  const recipe = RECIPES.find((r) => r.id === value.recipe);
+  const about = recipe ? recipe.does.join(", ") : PRESETS.find((p) => p.id === value.look)!.description;
   return (
-    <div role="radiogroup" aria-label="Look" className="grid shrink-0 auto-cols-[minmax(7.4rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
-      {PRESETS.map((preset) => <LookTile key={preset.id} presetId={preset.id} name={preset.name} active={preset.id === value} onChoose={() => onChange(preset.id)} />)}
+    <div className="shrink-0">
+      <div className="mb-2 flex items-center gap-3 px-1">
+        <Segmented label="Kind of style" value={group} onChange={setGroup} className="w-56 shrink-0" options={[{ value: "looks", label: "Looks" }, { value: "styles", label: "Finished styles" }]} />
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground max-lg:hidden" title={about}>{about}</p>
+      </div>
+      <div role="radiogroup" aria-label="Style" className="grid auto-cols-[minmax(7.6rem,1fr)] grid-flow-col gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
+        {group === "looks"
+          ? PRESETS.map((preset) => <StyleTile key={preset.id} name={preset.name} active={!recipe && preset.id === value.look} onChoose={() => onChange({ look: preset.id })}>{(playing) => <PresetThumb presetId={preset.id} playing={playing} />}</StyleTile>)
+          : STYLES.map(({ recipe: r, result }) => <StyleTile key={r.id} name={r.name} active={r.id === value.recipe} onChoose={() => onChange({ look: result.activePresetId, recipe: r.id })}>{(playing) => <span className="absolute inset-0 flex scale-[1.13] items-center"><span className="relative block aspect-video w-full"><RecipeThumb presetId={result.activePresetId} style={result.captionStyle} grade={result.aRollSegments[0]?.grade} playing={playing} /></span></span>}</StyleTile>)}
+      </div>
     </div>
   );
 }
 
-function LookTile({ presetId, name, active, onChoose }: { presetId: PresetId; name: string; active: boolean; onChoose: () => void }) {
+/** "Bare" takes things off an edit that has them, so it means nothing before there is one. */
+const STYLES = (() => {
+  const plain = { ...sampleProject(DEFAULT_PRESET_ID), overlays: [], transitions: [], audio: [] };
+  return RECIPES.filter((r) => r.id !== "clean").map((recipe) => ({ recipe, result: recipe.apply(plain, (prefix) => `${prefix}-tile`) }));
+})();
+
+function StyleTile({ name, active, onChoose, children }: { name: string; active: boolean; onChoose: () => void; children: (playing: boolean) => ReactNode }) {
   const [pointed, setPointed] = useState(false);
   return (
     <button type="button" role="radio" aria-checked={active} onClick={onChoose} onPointerEnter={(event) => event.pointerType === "mouse" && setPointed(true)} onPointerLeave={() => setPointed(false)} className="min-w-0 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className={cn("relative block aspect-[16/9.5] overflow-hidden rounded-lg bg-black ring-1 ring-white/12 hover:ring-white/45", active && "ring-2 ring-white hover:ring-white")}><PresetThumb presetId={presetId} playing={pointed} /></span>
+      <span className={cn("relative block aspect-[16/9.9] overflow-hidden rounded-lg bg-black ring-1 ring-white/12 hover:ring-white/45", active && "ring-2 ring-white hover:ring-white")}>{children(pointed)}</span>
       <span className={cn("mt-1.5 block truncate px-0.5 text-xs", active ? "text-white" : "text-muted-foreground")}>{name}</span>
     </button>
   );

@@ -40,7 +40,7 @@ const STAGE_NAMES: Record<Stage, string> = {
 };
 
 /** Choices for a new edit, beside its preview. Every one of them can be changed later. */
-export function NewEditPanel({ clip, settings, job, onSettings, onBack, onCreate, onCancel }: { clip: Clip; settings: EditSettings; job: Job | null; onSettings: (patch: Partial<EditSettings>) => void; onBack: () => void; onCreate: () => void; onCancel: () => void }) {
+export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, onCreate, onCancel }: { clip: Clip; settings: EditSettings; job: Job | null; /** The style picker, for screens too narrow to show it under the preview. */ picker: ReactNode; onSettings: (patch: Partial<EditSettings>) => void; onBack: () => void; onCreate: () => void; onCancel: () => void }) {
   const cut = useSettings((s) => s.cut);
   const brief = useSettings((s) => s.brief);
   const director = useDirector();
@@ -53,7 +53,8 @@ export function NewEditPanel({ clip, settings, job, onSettings, onBack, onCreate
         <span className="w-2" />
       </div>
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">
-        <fieldset disabled={job !== null} className="space-y-4 p-4 disabled:opacity-50">
+        <fieldset disabled={job !== null} className="min-w-0 space-y-4 p-4 disabled:opacity-50">
+          <div className="-mx-1 md:hidden">{picker}</div>
           <Field label="Name" htmlFor={ids.title}><Input id={ids.title} value={settings.title} maxLength={80} placeholder="Untitled edit" onChange={(event) => onSettings({ title: event.target.value })} /></Field>
           <Field label="Shape">
             <Segmented label="Shape of the video" value={settings.aspect} onChange={(aspect) => onSettings({ aspect })} options={(Object.keys(ASPECTS) as AspectRatio[]).map((value) => ({ value, label: value }))} />

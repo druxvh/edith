@@ -16,6 +16,8 @@ export interface Recipe {
   description: string;
   /** What it changes, in a few words each, shown before someone commits to it. */
   does: string[];
+  /** The shape it is made for, when it only works in one. */
+  aspect?: AspectRatio;
   apply: (project: TimelineProject, newId: (prefix: string) => string) => TimelineProject;
 }
 
@@ -80,6 +82,7 @@ export const RECIPES: Recipe[] = [
     id: "viral-short",
     name: "Viral short",
     description: "Vertical, loud captions, a punch on every line.",
+    aspect: "9:16",
     does: ["9:16 frame", "Yellow pop captions", "Step zooms", "Crash zooms and whips", "Whoosh sounds", "Progress bar"],
     apply: cook({
       look: "high-energy-creator",

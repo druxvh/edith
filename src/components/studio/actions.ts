@@ -9,6 +9,7 @@ import type { GraphicTemplate } from "@/lib/library/graphics";
 import { shorten } from "@/lib/library/names";
 import { RECIPES } from "@/lib/library/recipes";
 import type { TransitionTemplate } from "@/lib/library/transitions";
+import { newId } from "@/lib/utils";
 import { edgeFor } from "@/remotion/fx/motion";
 import { showPanel, useLayout, type PanelId } from "@/store/layout-store";
 import { currentFrame, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
@@ -18,7 +19,7 @@ import type { CameraMove, Look, LoopKind, MotionKind, OverlayBlock, PresetId, St
 
 /** Commands shared by the library, the timeline, the canvas, the properties panel and the keyboard. */
 
-export const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+export { newId };
 const project = () => useProjectStore.getState().project;
 const selection = () => useUiStore.getState().selection;
 const autoPreview = () => useLayout.getState().autoPreview;

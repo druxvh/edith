@@ -24,12 +24,12 @@ function matchesSample(transcript: TranscriptWord[]): boolean {
   );
 }
 
-function withoutModel(transcript: TranscriptWord[], title: string | undefined, notes: string[]): Direction {
+function withoutModel(transcript: TranscriptWord[], title: string | undefined, density: Brief["density"], notes: string[]): Direction {
   if (matchesSample(transcript)) {
     const beats = SAMPLE_PLAN.beats.filter((beat) => beat.anchorWord < transcript.length);
     return { plan: { ...SAMPLE_PLAN, beats }, director: "sample", notes };
   }
-  return { plan: directWithRules(transcript, title), director: "rules", notes };
+  return { plan: directWithRules(transcript, title, density), director: "rules", notes };
 }
 
 /**
@@ -43,13 +43,13 @@ export async function directEdit(
   const request = options.request ?? directorFromEnv();
   if (!request || transcript.length === 0) {
     if (options.strict) throw new ProviderError("Choose a model in Settings first.");
-    return withoutModel(transcript, options.title, []);
+    return withoutModel(transcript, options.title, options.brief.density, []);
   }
   try {
     const { plan, dropped } = await askForPlan(request, directorSystemPrompt(options.brief), directorPrompt(transcript, options.brief.notes), options.signal);
     return { plan, director: "model", model: request.model, notes: dropped > 0 ? [`Skipped ${dropped} ${dropped === 1 ? "idea" : "ideas"} the model wrote incorrectly.`] : [] };
   } catch (error) {
     if (options.signal?.aborted || options.strict || !(error instanceof ProviderError)) throw error;
-    return withoutModel(transcript, options.title, [`${error.message} Built-in rules placed the graphics instead.`]);
+    return withoutModel(transcript, options.title, options.brief.density, [`${error.message} Built-in rules placed the graphics instead.`]);
   }
 }
