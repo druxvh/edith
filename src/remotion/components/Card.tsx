@@ -18,7 +18,7 @@ export function Card({
   children: ReactNode;
 }) {
   const { card, palette } = useTheme();
-  const { u } = useCanvas();
+  const { u, width: canvasWidth, portrait } = useCanvas();
   const enter = useThemeSpring();
   const exit = useExit();
 
@@ -42,7 +42,8 @@ export function Card({
   return (
     <div
       style={{
-        width: u(width),
+        // 9:16 cards all span the frame; in 16:9 each keeps the width it was designed for.
+        width: portrait ? canvasWidth * 0.86 : u(width),
         maxWidth: "100%",
         boxSizing: "border-box",
         padding: u(padding),

@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame } from "remotion";
 import type { OverlayBlock, TimelineProject } from "../types/timeline";
+import { ARollStage } from "./components/ARollStage";
 import { ARollTrack } from "./components/ARollTrack";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { OverlayLayer } from "./components/OverlayLayer";
@@ -37,7 +38,9 @@ export function MainComposition({ project }: MainCompositionProps) {
   return (
     <ThemeProvider theme={theme}>
       <AbsoluteFill style={{ background: theme.palette.background }}>
-        <MemoARollTrack project={aRoll} />
+        <ARollStage overlays={project.overlays}>
+          <MemoARollTrack project={aRoll} />
+        </ARollStage>
         <MemoOverlayLayer overlays={project.overlays} />
         <CaptionLayer project={project} />
       </AbsoluteFill>

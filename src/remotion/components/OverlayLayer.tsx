@@ -4,6 +4,7 @@ import type { OverlayBlock, Placement } from "../../types/timeline";
 import { UnitScale, useCanvas } from "../theme";
 import { AnimatedBarChart } from "./AnimatedBarChart";
 import { AnimatedDonutChart } from "./AnimatedDonutChart";
+import { SPLIT_PICTURE_SHARE } from "./ARollStage";
 import { BrollCard } from "./BrollCard";
 import { KineticQuote } from "./KineticQuote";
 import { LowerThird } from "./LowerThird";
@@ -36,25 +37,40 @@ const HORIZONTAL: Record<Placement, CSSProperties["alignItems"]> = {
   right: "flex-end",
 };
 
-/** Keeps graphics beside the speaker in 16:9 and below their face in 9:16. */
+/** How much each card grows in 9:16, limited by how tall it is. */
+const PORTRAIT_SCALE: Partial<Record<OverlayBlock["type"], number>> = {
+  donut_chart: 1.42,
+  stat_counter: 1.28,
+  progress_steps: 1.28,
+  broll_card: 1.1,
+  bar_chart: 1.08,
+  lower_third: 1.3,
+};
+
+/** Beside the speaker in 16:9. In 9:16, inside the lower half that `ARollStage` clears. */
 function OverlaySlot({ overlay, children }: { overlay: OverlayBlock; children: ReactNode }) {
   const { u, portrait } = useCanvas();
   const isLowerThird = overlay.type === "lower_third";
-  const style: CSSProperties = portrait
-    ? {
-        justifyContent: "flex-end",
-        alignItems: isLowerThird ? HORIZONTAL[overlay.placement] : "center",
-        padding: `0 ${u(70)}px ${u(560)}px`,
-      }
-    : {
-        justifyContent: isLowerThird ? "flex-end" : "center",
-        alignItems: HORIZONTAL[overlay.placement],
-        padding: isLowerThird ? `0 ${u(96)}px ${u(196)}px` : `0 ${u(64)}px ${u(150)}px`,
-      };
+  let style: CSSProperties;
+  if (isLowerThird) {
+    style = {
+      justifyContent: "flex-end",
+      alignItems: HORIZONTAL[overlay.placement],
+      padding: portrait ? `0 ${u(60)}px ${u(430)}px` : `0 ${u(96)}px ${u(196)}px`,
+    };
+  } else if (portrait) {
+    style = { top: `${SPLIT_PICTURE_SHARE * 100}%`, alignItems: "center", justifyContent: "center", paddingBottom: u(340) };
+  } else {
+    style = {
+      justifyContent: "center",
+      alignItems: HORIZONTAL[overlay.placement],
+      padding: `0 ${u(64)}px ${u(150)}px`,
+    };
+  }
   return (
-    <AbsoluteFill style={{ ...style, pointerEvents: "none" }}>
+    <AbsoluteFill style={{ height: "auto", ...style, pointerEvents: "none" }}>
       <div data-hit style={{ maxWidth: "100%" }}>
-        <UnitScale value={portrait ? 1.4 : 1}>{children}</UnitScale>
+        <UnitScale value={portrait ? (PORTRAIT_SCALE[overlay.type] ?? 1) : 1}>{children}</UnitScale>
       </div>
     </AbsoluteFill>
   );

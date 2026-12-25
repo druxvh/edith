@@ -14,7 +14,7 @@ export function useTheme(): PresetTheme {
   return theme;
 }
 
-/** Phones are held closer but are much smaller, so 9:16 cards are drawn larger. */
+/** Lets the layout enlarge a card for 9:16, where the same pixels end up much smaller. */
 const UnitScaleContext = createContext(1);
 export const UnitScale = UnitScaleContext.Provider;
 

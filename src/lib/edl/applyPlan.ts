@@ -4,7 +4,6 @@ import type {
   ARollSegment,
   OverlayBlock,
   PresetId,
-  TimelineProject,
   TranscriptWord,
   TransitionBlock,
 } from "../../types/timeline";

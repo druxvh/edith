@@ -64,9 +64,11 @@ export function KineticCaptions({ captions }: { captions: CaptionBlock[] }) {
   return (
     <AbsoluteFill
       style={{
-        justifyContent: "flex-end",
         alignItems: "center",
-        paddingBottom: u(portrait ? 300 : 74),
+        // 9:16 hangs from a fixed line below the cards, so a second line grows away from them.
+        ...(portrait
+          ? { justifyContent: "flex-start", paddingTop: u(1585) }
+          : { justifyContent: "flex-end", paddingBottom: u(74) }),
         pointerEvents: "none",
       }}
     >
