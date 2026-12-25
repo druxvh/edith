@@ -23,19 +23,25 @@ const store = globalThis as typeof globalThis & {
 };
 const jobs = (store.__edithJobs ??= new Map());
 
-/** The Remotion bundle takes seconds to build, so production reuses one per process. */
-async function bundleComposition(): Promise<string> {
-  if (process.env.NODE_ENV === "production" && store.__edithBundle) return store.__edithBundle;
-  const { bundle } = await import("@remotion/bundler");
-  const pending = bundle({
-    entryPoint: path.join(process.cwd(), "src/remotion/index.ts"),
-    // The composition loads media over HTTP; copying public/ into the bundle would be wasted work.
-    publicDir: null,
-  });
-  store.__edithBundle = pending;
-  pending.catch(() => {
+/**
+ * The Remotion bundle takes seconds to build, so production keeps one per process. In development
+ * it is only shared while it is being made, and the next export sees the latest code. Two at once
+ * would write the same cache and damage it, which makes every export after that start slowly.
+ */
+function bundleComposition(): Promise<string> {
+  if (store.__edithBundle) return store.__edithBundle;
+  const forget = () => {
     store.__edithBundle = undefined;
-  });
+  };
+  const pending = import("@remotion/bundler").then(({ bundle }) =>
+    bundle({
+      entryPoint: path.join(process.cwd(), "src/remotion/index.ts"),
+      // The composition loads media over HTTP; copying public/ into the bundle would be wasted work.
+      publicDir: null,
+    }),
+  );
+  store.__edithBundle = pending;
+  pending.then(process.env.NODE_ENV === "production" ? () => undefined : forget, forget);
   return pending;
 }
 
