@@ -10,15 +10,16 @@ import { IconButton } from "@/components/bench/icon-button";
 import { KeyframeRow, type KeyedProperty } from "@/components/bench/keyframe-row";
 import { ContentForm } from "@/components/properties/content-form";
 import { SequencePanel } from "@/components/properties/sequence-panel";
-import { applyFix, applyLoop, applyMotion, applyMove, applyStage, applyTransitionEverywhere, bringForward, deleteSelection, duplicateSelection, openLibrary, previewEdge, removeLayer, replay } from "@/components/studio/actions";
+import { applyFix, applyLoop, applyMotion, applyMove, applyStage, applyTransitionEverywhere, bringForward, deleteSelection, duplicateSelection, foldLayer, openLibrary, previewEdge, removeLayer, replay } from "@/components/studio/actions";
 import { overlayIcon } from "@/components/studio/overlay-meta";
-import { LABEL_NAMES, LAYER_ICONS } from "@/components/timeline/layer-header";
+import { LABEL_NAMES } from "@/components/timeline/layer-header";
+import { DRAWN_ROLES, HEARD_ROLES, LayerIcon, ROLE_HINTS } from "@/components/timeline/layer-meta";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePlayhead } from "@/hooks/use-playhead";
 import * as edit from "@/lib/edl/edit";
 import { followsSpeaker } from "@/lib/edl/subject";
-import { canDeleteLayer, labelOf, layerItems, layersOf, renameLayer, updateLayer } from "@/lib/edl/layers";
+import { canDeleteLayer, labelOf, layerItems, layersOf, renameLayer, ROLE_NAMES, updateLayer } from "@/lib/edl/layers";
 import { retimeCaptionText } from "@/lib/edl/captions";
 import { sourceEnd, speedOf } from "@/lib/edl/segments";
 import { STAGE_NAMES } from "@/lib/edl/stage";
@@ -34,7 +35,7 @@ import { getPreset } from "@/remotion/presets";
 import { currentFrame } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { select, setUi, useUiStore } from "@/store/ui-store";
-import { BLENDS, CAMERA_MOVES, EASES, LABELS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Layer, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
+import { BLENDS, CAMERA_MOVES, EASES, LABELS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Layer, type LayerRole, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
 
 const EASE_OPTIONS = EASES.map((value) => ({ value, label: EASE_NAMES[value] }));
 const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", screen: "Screen", lighten: "Lighten", multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light", difference: "Difference" };
@@ -156,7 +157,6 @@ const LAYER_KIND_NAMES: Record<Layer["kind"], string> = { graphics: "Graphics la
 
 function LayerProperties({ layer, project }: { layer: Layer; project: TimelineProject }) {
   const { id, kind } = layer;
-  const Icon = LAYER_ICONS[kind];
   const set = (patch: Partial<Layer>, field: string) => editProject((p) => updateLayer(p, id, patch), { mergeKey: `${id}:${field}` });
   const items = layerItems(project, layer).length;
   const sound = kind === "sound";
@@ -164,11 +164,11 @@ function LayerProperties({ layer, project }: { layer: Layer; project: TimelinePr
     <>
       <div className="border-b px-3 pt-2 pb-2.5">
         <div className="flex items-center gap-1.5">
-          <span data-label={labelOf(layer)} className="flex size-6 shrink-0 items-center justify-center rounded-md bg-label text-label-ink"><Icon className="size-3.5" aria-hidden="true" /></span>
+          <span data-label={labelOf(layer)} className="flex size-6 shrink-0 items-center justify-center rounded-md bg-label text-label-ink"><LayerIcon layer={layer} className="size-3.5" /></span>
           <input value={layer.name} aria-label="Layer name" maxLength={60} onChange={(event) => { const { value } = event.target; editProject((p) => renameLayer(p, id, value), { mergeKey: `${id}:name` }); }} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 font-semibold text-white outline-none hover:bg-white/7 focus:bg-field focus:ring-1 focus:ring-ring" />
           {canDeleteLayer(layer) ? <IconButton label="Delete layer" onClick={() => removeLayer(id)}><Trash2 /></IconButton> : null}
         </div>
-        <p className="mt-1 pl-7.5 text-xs text-muted-foreground">{LAYER_KIND_NAMES[kind]}, {items === 1 ? "1 item" : `${items} items`}</p>
+        <p className="mt-1 pl-7.5 text-xs text-muted-foreground">{layer.role ? `${ROLE_NAMES[layer.role]} layer` : LAYER_KIND_NAMES[kind]}, {items === 1 ? "1 item" : `${items} items`}</p>
       </div>
       <Section title="Layer">
         <Row label="Colour">
@@ -186,7 +186,12 @@ function LayerProperties({ layer, project }: { layer: Layer; project: TimelinePr
         {kind === "video" ? <Switch label="Voice" hint="The sound that was recorded with the picture" checked={!layer.muted} onChange={(on) => set({ muted: on ? undefined : true }, "muted")} /> : <Switch label={sound ? "Hear only this" : "Show only this"} hint={sound ? "Other sounds and the voice go quiet" : "Other graphics and captions step aside while you work"} checked={layer.solo ?? false} onChange={(solo) => set({ solo: solo || undefined }, "solo")} />}
         <Switch label="Locked" hint="Nothing on it can be moved or changed" checked={layer.locked ?? false} onChange={(locked) => set({ locked: locked || undefined }, "locked")} />
       </Section>
-      {kind === "graphics" ? <p className="px-3 py-3 text-xs text-pretty text-muted-foreground">While this layer is selected, whatever you add from the library goes here.</p> : null}
+      <Section title="In the timeline">
+        {canDeleteLayer(layer) ? <SelectRow<LayerRole> label="Made for" value={layer.role ?? (sound ? "sound" : "graphics")} options={(sound ? HEARD_ROLES : DRAWN_ROLES).map((value) => ({ value, label: ROLE_NAMES[value] }))} onChange={(role) => set({ role: role === "graphics" || role === "sound" ? undefined : role }, "role")} /> : null}
+        <Switch label="Folded" hint="Shown as a thin strip, to save room" checked={layer.folded ?? false} onChange={(folded) => foldLayer(id, folded)} />
+        {layer.role ? <p className="text-xs text-pretty text-muted-foreground">{ROLE_HINTS[layer.role]}. That is a hint for you: anything can still be put here.</p> : null}
+        {canDeleteLayer(layer) ? <p className="text-xs text-pretty text-muted-foreground">While this layer is selected, what you add from the library goes here.</p> : null}
+      </Section>
     </>
   );
 }

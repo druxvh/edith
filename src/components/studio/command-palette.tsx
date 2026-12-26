@@ -2,20 +2,22 @@
 
 import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { addGraphic, addMarker, applyRecipe, applyTransition, deleteSelection, duplicateSelection, jumpToEdit, newLayer, openLibrary, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
+import { addGraphic, addMarker, applyRecipe, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, jumpToEdit, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
 import { applyEffect } from "@/components/studio/effect-actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ROLE_NAMES } from "@/lib/edl/layers";
 import { EFFECT_TEMPLATES } from "@/lib/library/effects";
 import { GRAPHICS } from "@/lib/library/graphics";
 import { MOTION_TEMPLATES } from "@/lib/library/motion";
 import { RECIPES } from "@/lib/library/recipes";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
-import { openWorkspace, PANEL_IDS, PANELS, resetWorkspace, showPanel, WORKSPACES } from "@/store/layout-store";
+import { openWorkspace, PANEL_IDS, PANELS, resetWorkspace, setPreference, showPanel, WORKSPACES } from "@/store/layout-store";
 import { togglePlayback } from "@/store/playback-store";
 import { redo, undo } from "@/store/project-store";
 import { setUi, useUiStore } from "@/store/ui-store";
+import { LAYER_ROLES } from "@/types/timeline";
 
 interface Command {
   name: string;
@@ -36,8 +38,13 @@ const ACTIONS: Command[] = [
   { name: "Select every graphic and sound", group: "Edit", keys: "⌘A", run: selectAll },
   { name: "Undo", group: "Edit", keys: "⌘Z", run: undo },
   { name: "Redo", group: "Edit", keys: "⇧⌘Z", run: redo },
-  { name: "Add a graphics layer", group: "Layers", run: () => newLayer("graphics") },
-  { name: "Add a sound layer", group: "Layers", run: () => newLayer("sound") },
+  ...LAYER_ROLES.map((role): Command => ({ name: `Add a layer: ${ROLE_NAMES[role]}`, group: "Layers", ...(role === "graphics" && { keys: "N" }), run: () => newLayers(role) })),
+  { name: "Add a layer behind the video", group: "Layers", run: () => newLayers("graphics", { place: "behind" }) },
+  { name: "Fold all layers but the video", group: "Layers", run: () => foldEveryLayer(true) },
+  { name: "Unfold all layers", group: "Layers", run: () => foldEveryLayer(false) },
+  { name: "Remove empty layers", group: "Layers", run: removeEmpty },
+  ...(["small", "medium", "large"] as const).map((rows): Command => ({ name: `Timeline rows: ${rows}`, group: "Layers", run: () => setPreference({ rows }) })),
+  { name: "Record a voice-over", group: "Sound", run: () => setUi({ recorder: true }) },
   { name: "Add or remove a marker", group: "Edit", keys: "M", run: addMarker },
   { name: "Reframe the clip", group: "Preview", run: () => setUi({ reframing: true }) },
   { name: "Show safe margins", group: "Preview", run: () => setUi({ safeMargins: !useUiStore.getState().safeMargins }) },

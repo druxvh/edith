@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { addGraphic, addMarker, copySelection, deleteSelection, duplicateSelection, jumpToEdit, nudgeSelection, paste, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
+import { addGraphic, addMarker, copySelection, deleteSelection, duplicateSelection, jumpToEdit, newLayers, nudgeSelection, paste, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { GRAPHICS } from "@/lib/library/graphics";
 import { seekTo, stepBy, togglePlayback, usePlaybackStore } from "@/store/playback-store";
@@ -79,6 +79,7 @@ export function useShortcuts(): void {
         t: () => addGraphic(TEXT),
         s: () => setUi({ snapping: !useUiStore.getState().snapping }),
         m: addMarker,
+        n: () => newLayers("graphics"),
         q: () => rippleTrim("previous"),
         w: () => rippleTrim("next"),
         "+": () => zoomTimeline("in"),

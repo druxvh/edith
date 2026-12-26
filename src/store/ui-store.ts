@@ -42,6 +42,8 @@ interface UiState {
   zoom: number | null;
   safeMargins: boolean;
   dialog: "settings" | "shortcuts" | "commands" | null;
+  /** The voice-over recorder, which floats over the editor. */
+  recorder: boolean;
   /** Opens Settings on a certain page, when something sent the person there. */
   settingsPage: string | null;
   /** The layer whose name is being typed. */
@@ -66,6 +68,7 @@ const initial: UiState = {
   zoom: null,
   safeMargins: false,
   dialog: null,
+  recorder: false,
   settingsPage: null,
   renaming: null,
 };
@@ -104,4 +107,4 @@ export const setHover = (hover: BlockRef | null) => {
 };
 export const setTimelineScale = (pxPerSecond: number | null) => useUiStore.setState({ pxPerSecond });
 /** Per-edit state goes back to its start when another project opens. */
-export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, extra: [], hover: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null });
+export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, extra: [], hover: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null, recorder: false });

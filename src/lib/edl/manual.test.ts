@@ -419,3 +419,77 @@ describe("captions", () => {
     expectValid(merged);
   });
 });
+
+describe("layers as people like them", () => {
+  const p = base;
+  const kinds = (q: TimelineProject) => q.layers.map((l) => l.kind);
+
+  it("adds several of a sort, in front, above the selected one or behind the video", () => {
+    const front = layers.addLayers(p, "text", ["a", "b"]);
+    const video = front.layers.findIndex((l) => l.kind === "video");
+    expect(front.layers.findIndex((l) => l.id === "b")).toBeLessThan(front.layers.findIndex((l) => l.id === "a"));
+    expect(front.layers.findIndex((l) => l.id === "a")).toBeLessThan(video);
+    expect(front.layers.filter((l) => l.role === "text").map((l) => l.name).sort()).toEqual(["Text", "Text 2"]);
+    const behind = layers.addLayers(p, "graphics", ["a", "b"], "behind");
+    expect(behind.layers.findIndex((l) => l.id === "a")).toBeGreaterThan(behind.layers.findIndex((l) => l.kind === "video"));
+    const chosen = p.layers.findLast((l) => l.kind === "graphics")!.id;
+    const above = layers.addLayers(p, "media", ["a"], "above", chosen);
+    expect(above.layers.findIndex((l) => l.id === "a")).toBe(above.layers.findIndex((l) => l.id === chosen) - 1);
+    const sound = layers.addLayers(p, "voice", ["a"], "behind");
+    expect(sound.layers.at(-1)?.id).toBe("a");
+    for (const q of [front, behind, above, sound]) expect(kinds(q).lastIndexOf("graphics")).toBeLessThan(kinds(q).indexOf("sound") === -1 ? Infinity : kinds(q).indexOf("sound"));
+  });
+
+  it("keeps new graphics behind the effects, and new effects in front", () => {
+    const fx = layers.addLayers(p, "effects", ["fx"]);
+    const next = layers.addLayers(fx, "graphics", ["g"]);
+    expect(next.layers.findIndex((l) => l.id === "fx")).toBeLessThan(next.layers.findIndex((l) => l.id === "g"));
+  });
+
+  it("merges what fits and says what is left", () => {
+    let q = layers.addLayers(p, "graphics", ["one", "two"]);
+    q = edit.addOverlay(q, "text", 0, "x", { layer: "one", durationInFrames: 60 })!;
+    q = edit.addOverlay(q, "text", 100, "y", { layer: "one", durationInFrames: 60 })!;
+    q = edit.addOverlay(q, "text", 30, "z", { layer: "two", durationInFrames: 40 })!;
+    const partly = layers.mergeLayers(q, "one", "two");
+    expect(partly.overlays.find((o) => o.id === "y")!.layer).toBe("two");
+    expect(partly.overlays.find((o) => o.id === "x")!.layer).toBe("one");
+    expect(partly.layers.some((l) => l.id === "one")).toBe(true);
+    const whole = layers.mergeLayers(q, "two", layers.addLayers(q, "text", ["three"]).layers[0].id);
+    expect(whole).toBe(q);
+    const empty = layers.addLayers(q, "text", ["three"]);
+    const moved = layers.mergeLayers(empty, "one", "three");
+    expect(moved.layers.some((l) => l.id === "one")).toBe(false);
+    expect(moved.overlays.filter((o) => o.layer === "three").map((o) => o.id).sort()).toEqual(["x", "y"]);
+    expect(layers.mergeLayers(layers.updateLayer(empty, "three", { locked: true }), "one", "three").overlays.some((o) => o.layer === "three")).toBe(false);
+  });
+
+  it("removes only the empty ones, and never the video or the captions", () => {
+    const q = layers.removeEmptyLayers({ ...layers.addLayers(p, "sound", ["a", "b", "c"]), captions: [] });
+    expect(q.layers.some((l) => ["a", "b", "c"].includes(l.id))).toBe(false);
+    expect(q.layers.some((l) => l.kind === "captions") && q.layers.some((l) => l.kind === "video")).toBe(true);
+    expect(layers.removeEmptyLayers(q)).toBe(q);
+  });
+
+  it("sends a layer across the video and back", () => {
+    const q = layers.addLayers(p, "graphics", ["a"]);
+    const video = (r: TimelineProject) => r.layers.findIndex((l) => l.kind === "video");
+    const at = (r: TimelineProject) => r.layers.findIndex((l) => l.id === "a");
+    const behind = layers.sendLayer(q, "a", "behind");
+    expect(at(behind)).toBe(video(behind) + 1);
+    const ahead = layers.sendLayer(behind, "a", "ahead");
+    expect(at(ahead)).toBe(video(ahead) - 1);
+    expect(at(layers.sendLayer(q, "a", "front"))).toBe(0);
+  });
+
+  it("puts a recording exactly at the playhead, on a voice-over layer", () => {
+    const sound = { name: "Voice-over 1", src: "/x.wav", sourceDurationInFrames: 90 };
+    const one = edit.addVoice(p, sound, 40, { block: "v1", layer: "l1" })!;
+    expect(one.audio!.find((a) => a.id === "v1")).toMatchObject({ startFrame: 40, layer: "l1" });
+    const two = edit.addVoice(one, sound, 60, { block: "v2", layer: "l2" })!;
+    expect(two.audio!.find((a) => a.id === "v2")).toMatchObject({ startFrame: 60, layer: "l2" });
+    const three = edit.addVoice(two, sound, 200, { block: "v3", layer: "l3" })!;
+    expect(["l1", "l2"]).toContain(three.audio!.find((a) => a.id === "v3")!.layer);
+    expect(() => TimelineProjectSchema.parse(three)).not.toThrow();
+  });
+});

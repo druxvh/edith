@@ -1,6 +1,6 @@
 "use client";
 
-import { Captions, ChefHat, Clapperboard, LayoutTemplate, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
+import { Captions, ChefHat, Clapperboard, LayoutTemplate, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
@@ -430,6 +430,11 @@ function SoundsSection() {
         <p className="mt-0.5 mb-2.5 text-xs text-pretty text-muted-foreground">Goes under the whole video, fades at both ends and dips while someone is speaking.</p>
         <Button variant="secondary" size="sm" onClick={() => input.current?.click()}><Upload aria-hidden="true" />Add a track</Button>
         <input ref={input} type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" tabIndex={-1} aria-label="Add music" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) addFile(file, { atFrame: 0 }); }} />
+      </div>
+      <div className="mb-3 rounded-xl bg-white/5 p-3">
+        <p className="font-semibold">Voice-over</p>
+        <p className="mt-0.5 mb-2.5 text-xs text-pretty text-muted-foreground">Speak while the video plays. The recording lands at the playhead, on a layer of its own.</p>
+        <Button variant="secondary" size="sm" onClick={() => setUi({ recorder: true })}><Mic aria-hidden="true" />Record</Button>
       </div>
       <h3 className="mb-1 px-1 text-xs text-muted-foreground">Sound effects</h3>
       <ul>{SOUNDS.map((sound) => <SoundRow key={sound.id} sound={sound} />)}</ul>

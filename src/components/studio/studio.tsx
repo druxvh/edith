@@ -18,6 +18,7 @@ import { HistoryPanel } from "@/components/studio/history-panel";
 import { LayoutMenu } from "@/components/studio/layout-menu";
 import { StatusBar } from "@/components/studio/status-bar";
 import { useShortcuts } from "@/components/studio/use-shortcuts";
+import { VoiceRecorder } from "@/components/studio/voice-recorder";
 import { Timeline } from "@/components/timeline/timeline";
 import { TranscriptPanel } from "@/components/transcript/transcript-panel";
 import { Button } from "@/components/ui/button";
@@ -104,6 +105,7 @@ function Bench({ projectId }: { projectId: string }) {
       {mode === "edit" && !phone ? <StatusBar /> : null}
       <SettingsDialog />
       <CommandPalette />
+      {mode === "edit" ? <VoiceRecorder /> : null}
     </div>
   );
 }

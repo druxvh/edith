@@ -1,6 +1,7 @@
 import { normalizeWorkspaceModel, type WorkspaceImperativeHandle, type WorkspaceModel, type WorkspaceModelInput, type WorkspaceNodeInput } from "react-resizable-panels";
 import { create } from "zustand";
 import { z } from "zod";
+import { LAYER_PLACES, type LayerPlace } from "@/lib/edl/layers";
 
 /** Every panel of the studio. Any of them can be moved, floated, closed and brought back. */
 export const PANELS = {
@@ -82,7 +83,12 @@ const StoredSchema = z.object({
   headers: z.number().min(44).max(320).default(172),
   /** Plays the moment around something that was just added, so its effect is seen at once. */
   autoPreview: z.boolean().default(true),
+  /** How tall the rows of the timeline are, unless one was given a height of its own. */
+  rows: z.enum(["small", "medium", "large"]).catch("medium").default("medium"),
+  /** Where the next new layer goes. */
+  layerPlace: z.enum(LAYER_PLACES).catch("front").default("front"),
 });
+export type RowSize = "small" | "medium" | "large";
 
 interface SavedWorkspace {
   id: string;
@@ -98,6 +104,8 @@ interface LayoutState {
   saved: SavedWorkspace[];
   headers: number;
   autoPreview: boolean;
+  rows: RowSize;
+  layerPlace: LayerPlace;
   /** Changes when a whole arrangement is replaced, which rebuilds the bench. */
   version: number;
 }
@@ -139,7 +147,7 @@ function change(patch: Partial<LayoutState>): void {
   }
 }
 
-export const setPreference = (patch: Partial<Pick<LayoutState, "headers" | "autoPreview">>) => change(patch);
+export const setPreference = (patch: Partial<Pick<LayoutState, "headers" | "autoPreview" | "rows" | "layerPlace">>) => change(patch);
 export const keepModel = (size: Size, next: LayoutModel) => change({ [size]: next });
 
 /** What to show for a size: the arrangement in use, else the active workspace's own. */

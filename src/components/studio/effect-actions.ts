@@ -96,16 +96,25 @@ export function addEffectBlock(template: Pick<EffectTemplate, "seeds" | "area"> 
   return true;
 }
 
+const selectedEffectsLayer = (p: TimelineProject): string | undefined => {
+  const { selection } = useUiStore.getState();
+  const layer = selection?.track === "layer" ? layerById(p, selection.id) : undefined;
+  return layer?.role === "effects" && !layer.locked ? layer.id : undefined;
+};
+
 /** Uses an effect from the library. Without a place it goes on what is selected, and otherwise on a block of its own. */
 export function applyEffect(template: EffectTemplate, place: EffectPlace = useUiStore.getState().effectPlace, targets?: edit.EffectTarget[]): void {
   const p = project();
   if (!p) return;
-  if (template.area) return void addEffectBlock(template);
+  if (template.area) return void addEffectBlock(template, { layer: selectedEffectsLayer(p) });
   if (targets && onTargets(targets, template)) return;
   if (place === "video") {
     if (!onTargets([{ on: "layer", id: videoLayer(p).id }], template)) toast("That effect is made for graphics. Select one first.");
     return;
   }
+  // A layer made for effects takes blocks of them, and not an effect on the layer itself.
+  const holder = place === "selected" ? selectedEffectsLayer(p) : undefined;
+  if (holder && template.on.includes("area")) return void addEffectBlock(template, { layer: holder });
   if (place === "selected" && onTargets(selectedTargets(), template)) return;
   if (template.on.includes("area")) return void addEffectBlock(template);
   // Movement cannot be put behind a block, so it goes on the clip that is showing.

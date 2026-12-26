@@ -106,6 +106,26 @@ export function editProject(
   if (merges) history.resume();
 }
 
+/** Changes how the timeline looks and nothing in the video. It is saved with the project, but there is nothing to undo. */
+export function adjustView(edit: (project: TimelineProject) => TimelineProject): void {
+  const { project } = useProjectStore.getState();
+  const next = project && edit(project);
+  if (!next || next === project) return;
+  const history = useProjectStore.temporal.getState();
+  history.pause();
+  useProjectStore.setState({ project: next });
+  history.resume();
+}
+
+/** Rows stay folded and sized as they are now, whatever step the video goes back to. */
+const withViewOf = (project: TimelineProject, now: TimelineProject): TimelineProject => {
+  const layers = project.layers.map((layer) => {
+    const seen = now.layers.find((l) => l.id === layer.id);
+    return !seen || (seen.folded === layer.folded && seen.height === layer.height) ? layer : { ...layer, folded: seen.folded, height: seen.height };
+  });
+  return layers.every((layer, i) => layer === project.layers[i]) ? project : { ...project, layers };
+};
+
 /** Steps back or forward through the history. Negative goes back. */
 export function travel(steps: number): void {
   lastEdit = null;
@@ -116,6 +136,7 @@ export function travel(steps: number): void {
   const { action, project } = useProjectStore.getState();
   if (steps < 0) history.undo(count);
   else history.redo(count);
+  if (project) adjustView((restored) => withViewOf(restored, project));
   const now = useProjectStore.getState();
   const refs = project && now.project ? describeChange(project, now.project).refs : [];
   const label = steps < 0 ? (count === 1 ? action : `${count} steps`) : count === 1 ? now.action : `${count} steps`;

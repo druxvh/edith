@@ -13,7 +13,7 @@ export const GRAPHICS_LAYER = "graphics";
 export const MUSIC_LAYER = "music";
 export const EFFECTS_LAYER = "effects";
 
-export const MAX_LAYERS = 40;
+export const MAX_LAYERS = 80;
 
 export const defaultLayers = (): Layer[] => [
   { id: CAPTIONS_LAYER, kind: "captions", name: "Captions" },
@@ -66,6 +66,18 @@ export function freshName(project: WithLayers, base: string): string {
 
 const withLayers = (project: TimelineProject, layers: Layer[]): TimelineProject => ({ ...project, layers });
 
+/** Where new layers go: in front of the other graphics, right above the selected layer, or behind the video. */
+export const LAYER_PLACES = ["front", "above", "behind"] as const;
+export type LayerPlace = (typeof LAYER_PLACES)[number];
+
+/** The front of what is drawn: behind the captions and behind blocks of effects, which should cover what is added later. */
+function homeOf(project: WithLayers, kind: "graphics" | "sound", role?: LayerRole): number {
+  if (kind === "sound") return project.layers.length;
+  const video = project.layers.findIndex((l) => l.kind === "video");
+  const first = project.layers.findIndex((l, i) => i < video && l.kind === "graphics" && (role === "effects" || l.role !== "effects"));
+  return first === -1 ? video : first;
+}
+
 /**
  * Adds an empty layer: graphics in front of the other graphics but behind the captions, sound
  * at the end. `index` puts it somewhere else.
@@ -74,11 +86,19 @@ export function addLayer(project: TimelineProject, kind: "graphics" | "sound", i
   if (project.layers.length >= MAX_LAYERS || layerById(project, id)) return project;
   const role = options.role;
   const layer: Layer = { id, kind, name: freshName(project, options.name ?? (role ? ROLE_NAMES[role] : kind === "sound" ? "Sound" : "Graphics")), ...(role && role !== "graphics" && role !== "sound" && { role }), ...(options.label && { label: options.label }) };
-  const firstGraphics = project.layers.findIndex((l) => l.kind === "graphics");
-  const home = kind === "sound" ? project.layers.length : firstGraphics === -1 ? project.layers.findIndex((l) => l.kind === "video") : firstGraphics;
   const next = [...project.layers];
-  next.splice(clampIndex(project, kind, options.index ?? home, true), 0, layer);
+  next.splice(clampIndex(project, kind, options.index ?? homeOf(project, kind, role), true), 0, layer);
   return withLayers(project, next);
+}
+
+/** Adds empty layers of one sort. The first of several is the furthest back, so they count upwards. */
+export function addLayers(project: TimelineProject, role: LayerRole, ids: string[], place: LayerPlace = "front", selected?: string): TimelineProject {
+  const kind = kindOfRole(role);
+  return ids.reduce((next, id) => {
+    const chosen = selected === undefined ? undefined : layerById(next, selected);
+    const above = place === "above" && chosen && (chosen.kind === "sound") === (kind === "sound") ? depthOf(next, chosen.id) : undefined;
+    return addLayer(next, kind, id, { role, index: place === "behind" && kind === "graphics" ? depthOf(next, videoLayer(next).id) + 1 : above });
+  }, project);
 }
 
 /** Keeps sound after everything that is drawn. */
@@ -108,6 +128,54 @@ export function moveLayer(project: TimelineProject, id: string, toIndex: number)
   const next = [...project.layers];
   next.splice(to, 0, ...next.splice(from, 1));
   return withLayers(project, next);
+}
+
+export type LayerMove = "front" | "back" | "behind" | "ahead";
+/** Where a layer would land. `behind` and `ahead` cross the video, the other two go all the way. */
+export function layerTarget(project: WithLayers, id: string, where: LayerMove): number {
+  const layer = layerById(project, id);
+  const video = depthOf(project, videoLayer(project).id);
+  const sound = layer?.kind === "sound";
+  if (where === "front") return sound ? video + 1 : 0;
+  if (where === "back") return project.layers.length - 1;
+  // Leaving its old place first moves everything after it up by one.
+  return where === "behind" ? video : depthOf(project, id) > video ? video : video - 1;
+}
+export const sendLayer = (project: TimelineProject, id: string, where: LayerMove): TimelineProject => moveLayer(project, id, layerTarget(project, id, where));
+
+/** Layers whose contents another could take over. */
+export const mergeTargets = (project: WithLayers, id: string): Layer[] => {
+  const layer = layerById(project, id);
+  return layer && canDeleteLayer(layer) && !layer.locked ? project.layers.filter((l) => l.id !== id && l.kind === layer.kind && !l.locked) : [];
+};
+
+/**
+ * Moves what is on one layer to another, at the times it already has. Whatever would overlap
+ * stays where it is, and a layer that ends up empty is removed.
+ */
+export function mergeLayers(project: TimelineProject, from: string, into: string): TimelineProject {
+  if (!mergeTargets(project, from).some((l) => l.id === into)) return project;
+  const move = <T extends { layer: string; startFrame: number; durationInFrames: number }>(items: T[]): T[] => {
+    const there = items.filter((item) => item.layer === into);
+    return items.map((item) => (item.layer !== from || there.some((o) => o.startFrame < item.startFrame + item.durationInFrames && item.startFrame < o.startFrame + o.durationInFrames) ? item : { ...item, layer: into }));
+  };
+  const next = { ...project, overlays: move(project.overlays), ...(project.audio && { audio: move(project.audio) }) };
+  const left = [...next.overlays, ...(next.audio ?? [])].filter((item) => item.layer === from).length;
+  const before = [...project.overlays, ...(project.audio ?? [])].filter((item) => item.layer === from).length;
+  if (left === 0) return withLayers(next, next.layers.filter((l) => l.id !== from));
+  return left === before ? project : next;
+}
+
+/** Removes layers with nothing on them. */
+export function removeEmptyLayers(project: TimelineProject): TimelineProject {
+  const layers = project.layers.filter((layer) => !canDeleteLayer(layer) || layerItems(project, layer).length > 0);
+  return layers.length === project.layers.length ? project : withLayers(project, layers);
+}
+
+/** The same change on every layer it makes sense for, such as folding or unlocking all of them. */
+export function updateLayers(project: TimelineProject, patch: Partial<Pick<Layer, "folded" | "hidden" | "locked" | "solo" | "height">>, only: (layer: Layer) => boolean = () => true): TimelineProject {
+  const layers = project.layers.map((layer) => (only(layer) && Object.entries(patch).some(([key, value]) => layer[key as keyof Layer] !== value) ? { ...layer, ...patch } : layer));
+  return layers.every((layer, i) => layer === project.layers[i]) ? project : withLayers(project, layers);
 }
 
 export const canDeleteLayer = (layer: Layer): boolean => layer.kind === "graphics" || layer.kind === "sound";

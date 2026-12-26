@@ -90,7 +90,7 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
         reveal(ref);
       }}
       className={cn(
-        "group/block absolute inset-y-0.5 touch-none rounded-[5px] text-left outline-none select-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
+        "group/block absolute inset-y-0.5 touch-none rounded-[5px] in-data-folded:rounded-[3px] text-left outline-none select-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
         "bg-label",
         locked ? "cursor-default opacity-55" : "cursor-grab active:cursor-grabbing",
         selected ? "z-10 ring-2 ring-white" : hovered && "z-10 ring-1 ring-white/70",
@@ -102,7 +102,7 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
       <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[5px]">
         {children}
         {width > 18 && (label || icon) ? (
-          <span className={cn("absolute inset-x-0 top-0 flex items-center gap-1 px-1.5 text-[11px] leading-none text-white", track === "aroll" ? "h-[18px] bg-black/45" : "h-full")}>
+          <span className={cn("absolute inset-x-0 top-0 flex items-center in-data-folded:hidden gap-1 px-1.5 text-[11px] leading-none text-white", track === "aroll" ? "h-[18px] bg-black/45" : "h-full")}>
             {icon ? <span className="shrink-0 text-label-ink [&_svg]:size-3">{icon}</span> : null}
             {width > 34 ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
             {badges && width > 84 ? <span className="shrink-0 text-[10px] text-label-ink">{badges}</span> : null}
@@ -154,11 +154,11 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
   const sourceFrames = useProjectStore((state) => state.project!.sourceDurationInFrames);
   const strip = useFilmstrip(src);
   const peaks = useWaveform(src);
-  const room = height - TRANSITION_STRIP;
+  const room = layer.folded ? height : height - TRANSITION_STRIP;
   const wave = Math.round(room * 0.38);
   return (
     <>
-      <div className="absolute inset-x-0 top-0" style={{ height: TRANSITION_STRIP }}><Transitions ppf={ppf} /></div>
+      {layer.folded ? null : <div className="absolute inset-x-0 top-0" style={{ height: TRANSITION_STRIP }}><Transitions ppf={ppf} /></div>}
       <div className="absolute inset-x-0 bottom-0" style={{ height: room }}>
         {segments.map((segment, i) => {
           const speed = speedOf(segment);
@@ -177,7 +177,7 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
               description={`${segment.name ?? `Clip ${i + 1}`}, starts at ${formatTimecode(segment.startFrame, fps)}`}
             >
               {strip ? <Thumbs segment={segment} strip={strip} ppf={ppf} sourceFrames={sourceFrames} /> : null}
-              {peaks ? (
+              {peaks && !layer.folded ? (
                 <span className={cn("absolute inset-x-0 bottom-0 bg-black/55", layer.muted && "opacity-30")} style={{ height: wave }}>
                   <Wave peaks={peaks} from={segment.sourceStartFrame / fps} span={(segment.durationInFrames * speed) / fps} width={segment.durationInFrames * ppf} height={wave} gain={(segment.volume ?? 1) * (layer.volume ?? 1)} color="#8fe3f5" />
                 </span>

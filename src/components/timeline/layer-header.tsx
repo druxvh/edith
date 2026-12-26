@@ -1,17 +1,18 @@
 "use client";
 
-import { Captions, Copy, Eye, EyeOff, Film, Headphones, Lock, LockOpen, Mic, MicOff, Music, Pencil, Shapes, Trash2, Volume2, VolumeX } from "lucide-react";
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { newId, newLayer, removeLayer, shiftLayer } from "@/components/studio/actions";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, Copy, Eye, EyeOff, Headphones, Lock, LockOpen, Mic, MicOff, Pencil, Plus, Trash2, Volume2, VolumeX, WandSparkles } from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { foldLayer, mergeLayer, newId, newLayer, openLibrary, removeLayer, selectContents, sendLayerTo, shiftLayer } from "@/components/studio/actions";
+import { copyEffects, pasteEffects } from "@/components/studio/effect-actions";
+import { LayerIcon } from "@/components/timeline/layer-meta";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { canDeleteLayer, depthOf, duplicateLayer, isLayerOn, labelOf, moveLayer, renameLayer, updateLayer } from "@/lib/edl/layers";
+import { canDeleteLayer, depthOf, duplicateLayer, isLayerOn, mergeTargets, moveLayer, renameLayer, updateLayer, videoLayer } from "@/lib/edl/layers";
 import { cn } from "@/lib/utils";
-import { editProject, useProjectStore } from "@/store/project-store";
+import { adjustView, editProject, useProjectStore } from "@/store/project-store";
 import { select, setUi, useUiStore } from "@/store/ui-store";
-import { LABELS, type Label, type Layer, type LayerKind } from "@/types/timeline";
+import { LABELS, type Label, type Layer } from "@/types/timeline";
 
-export const LAYER_ICONS: Record<LayerKind, typeof Film> = { graphics: Shapes, captions: Captions, video: Film, sound: Music };
 export const LABEL_NAMES: Record<Label, string> = { violet: "Violet", blue: "Blue", cyan: "Cyan", green: "Green", amber: "Amber", orange: "Orange", rose: "Rose", grey: "Grey" };
 
 /** A small switch in a layer's row. It stays quiet until it is on or the row is pointed at. */
@@ -43,9 +44,10 @@ export function LayerToggle({ label, on, warn, onClick, children }: { label: str
 
 /** What is switched on, always in view. Pointing at the row covers it with the switches themselves. */
 function LayerState({ layer }: { layer: Layer }) {
+  const treated = layer.effects?.some((effect) => !effect.off) ?? false;
   const marks = [layer.muted ? MicOff : null, layer.solo ? Headphones : null, layer.locked ? Lock : null, layer.hidden ? (layer.kind === "sound" ? VolumeX : EyeOff) : null].filter((mark) => mark !== null);
-  if (marks.length === 0) return null;
-  return <span className="flex shrink-0 items-center gap-1 pr-1 text-[#ffc56b] group-focus-within/layer:invisible group-hover/layer:invisible">{marks.map((Mark, i) => <Mark key={i} className="size-3" aria-hidden="true" />)}</span>;
+  if (marks.length === 0 && !treated) return null;
+  return <span className="flex shrink-0 items-center gap-1 pr-1 text-[#ffc56b] group-focus-within/layer:invisible group-hover/layer:invisible">{treated ? <WandSparkles className="size-3 text-label-ink" aria-hidden="true" /> : null}{marks.map((Mark, i) => <Mark key={i} className="size-3" aria-hidden="true" />)}</span>;
 }
 
 /** The switches every layer has: solo, lock, and shown or heard. They wait at the right edge until the row is pointed at. */
@@ -115,13 +117,18 @@ export function LayerName({ layer, className }: { layer: Layer; className?: stri
 
 export function LayerMenu({ layer }: { layer: Layer }) {
   const project = useProjectStore((state) => state.project)!;
+  const clipboard = useUiStore((state) => state.effectClipboard);
   const { id } = layer;
   const at = depthOf(project, id);
+  const video = depthOf(project, videoLayer(project).id);
   const fixed = !canDeleteLayer(layer);
-  const kind = layer.kind === "sound" ? "sound" : "graphics";
+  const sound = layer.kind === "sound";
+  const kind = sound ? "sound" : "graphics";
+  const others = mergeTargets(project, id);
+  const target = { on: "layer" as const, id };
   return (
     <>
-      <ContextMenuItem onSelect={() => setTimeout(() => setUi({ renaming: id }))}><Pencil />Rename</ContextMenuItem>
+      <ContextMenuItem shortcut="F2" onSelect={() => setTimeout(() => setUi({ renaming: id }))}><Pencil />Rename</ContextMenuItem>
       <ContextMenuSub label="Colour">
         {LABELS.map((label) => (
           <ContextMenuItem key={label} onSelect={() => editProject((p) => updateLayer(p, id, { label }))}>
@@ -129,10 +136,30 @@ export function LayerMenu({ layer }: { layer: Layer }) {
           </ContextMenuItem>
         ))}
       </ContextMenuSub>
+      <ContextMenuItem onSelect={() => foldLayer(id, !layer.folded)}>{layer.folded ? <ChevronsUpDown /> : <ChevronsDownUp />}{layer.folded ? "Unfold" : "Fold"}</ContextMenuItem>
+      <ContextMenuItem onSelect={() => selectContents(id)}>Select everything on it</ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem disabled={at === 0} onSelect={() => shiftLayer(id, -1)}>Move up</ContextMenuItem>
-      <ContextMenuItem disabled={at === project.layers.length - 1} onSelect={() => shiftLayer(id, 1)}>Move down</ContextMenuItem>
-      <ContextMenuItem onSelect={() => newLayer(kind, at)}>Add a layer above</ContextMenuItem>
+      <ContextMenuItem onSelect={() => newLayer(kind, at)}><Plus />Add a layer above</ContextMenuItem>
+      <ContextMenuItem onSelect={() => newLayer(kind, at + 1)}>Add a layer below</ContextMenuItem>
+      <ContextMenuSub label="Move">
+        <ContextMenuItem disabled={at === (sound ? video + 1 : 0)} onSelect={() => sendLayerTo(id, "front")}>{sound ? "To the top" : "To the very front"}</ContextMenuItem>
+        <ContextMenuItem disabled={at === 0} onSelect={() => shiftLayer(id, -1)}>Up one</ContextMenuItem>
+        <ContextMenuItem disabled={at === project.layers.length - 1} onSelect={() => shiftLayer(id, 1)}>Down one</ContextMenuItem>
+        {layer.kind === "graphics" ? <ContextMenuItem onSelect={() => sendLayerTo(id, at < video ? "behind" : "ahead")}>{at < video ? "Behind the video" : "In front of the video"}</ContextMenuItem> : null}
+      </ContextMenuSub>
+      {others.length > 0 ? (
+        <ContextMenuSub label="Merge into">
+          {others.map((other) => <ContextMenuItem key={other.id} onSelect={() => mergeLayer(id, other.id)}>{other.name}</ContextMenuItem>)}
+        </ContextMenuSub>
+      ) : null}
+      {sound ? null : (
+        <>
+          <ContextMenuSeparator />
+          {layer.effects ? <ContextMenuItem onSelect={() => copyEffects(target)}><WandSparkles />Copy its effects</ContextMenuItem> : null}
+          {clipboard ? <ContextMenuItem onSelect={() => pasteEffects([target])}><ClipboardPaste />Paste effects</ContextMenuItem> : null}
+          <ContextMenuItem onSelect={() => { select({ track: "layer", id }); openLibrary("effects"); }}>{layer.effects ? null : <WandSparkles />}{layer.role === "effects" ? "Add an effect to it" : "Put an effect on all of it"}</ContextMenuItem>
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem disabled={fixed} onSelect={() => editProject((p) => duplicateLayer(p, id, newId("layer"), () => newId("copy")))}><Copy />Duplicate with contents</ContextMenuItem>
       <ContextMenuItem disabled={fixed} onSelect={() => removeLayer(id)}><Trash2 />Delete layer</ContextMenuItem>
@@ -179,9 +206,14 @@ const MAX_ROW = 160;
 export function LayerHeader({ layer, width, height, container, onLine }: { layer: Layer; width: number; height: number; container: () => HTMLElement | null; onLine: (y: number | null) => void }) {
   const selected = useUiStore((state) => state.selection?.track === "layer" && state.selection.id === layer.id);
   const [resizing, setResizing] = useState(false);
-  const Icon = LAYER_ICONS[layer.kind];
   const narrow = width < 110;
+  const { folded = false, name, id } = layer;
   const on = useProjectStore((state) => isLayerOn(state.project!, layer));
+  const header = useRef<HTMLDivElement>(null);
+  // A layer that was just added, or picked in the Layers panel, may be below what fits.
+  useEffect(() => {
+    if (selected) header.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected]);
 
   const resize = (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
@@ -190,7 +222,7 @@ export function LayerHeader({ layer, width, height, container, onLine }: { layer
     const from = { y: event.clientY, height };
     target.setPointerCapture(event.pointerId);
     setResizing(true);
-    const move = (e: globalThis.PointerEvent) => editProject((p) => updateLayer(p, layer.id, { height: Math.round(Math.min(MAX_ROW, Math.max(MIN_ROW, from.height + e.clientY - from.y))) }), { mergeKey: `row:${layer.id}`, mergeWindow: Infinity });
+    const move = (e: globalThis.PointerEvent) => adjustView((p) => updateLayer(p, id, { height: Math.round(Math.min(MAX_ROW, Math.max(MIN_ROW, from.height + e.clientY - from.y))), folded: undefined }));
     const stop = () => {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", stop);
@@ -204,27 +236,51 @@ export function LayerHeader({ layer, width, height, container, onLine }: { layer
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild onContextMenu={() => select({ track: "layer", id: layer.id })}>
+      <ContextMenuTrigger asChild onContextMenu={() => select({ track: "layer", id })}>
         <div
-          data-layer-header={layer.id}
+          ref={header}
+          data-layer-header={id}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
-            select({ track: "layer", id: layer.id });
-            dragLayer(event, layer.id, container(), onLine);
+            select({ track: "layer", id });
+            dragLayer(event, id, container(), onLine);
           }}
-          onDoubleClick={(event) => !(event.target as Element).closest("button") && setUi({ renaming: layer.id })}
-          className={cn("group/layer sticky left-0 z-40 flex shrink-0 cursor-grab touch-none items-center gap-1.5 border-r border-b border-b-black/50 pr-1 pl-2 select-none active:cursor-grabbing", selected ? "bg-[#26262b]" : "bg-panel hover:bg-raised")}
+          onDoubleClick={(event) => !(event.target as Element).closest("button") && setUi({ renaming: id })}
+          className={cn("group/layer sticky left-0 z-40 flex shrink-0 scroll-my-8 cursor-grab touch-none items-center gap-1 border-r border-b border-b-black/50 pr-1 pl-1.5 select-none active:cursor-grabbing", selected ? "bg-[#26262b]" : "bg-panel hover:bg-raised")}
           style={{ width }}
         >
           <span className="absolute inset-y-0 left-0 w-[3px] bg-label" />
-          <Icon className={cn("size-3.5 shrink-0", on ? "text-label-ink" : "text-muted-foreground")} aria-hidden="true" />
-          {narrow ? <span className="sr-only">{layer.name}</span> : <LayerName layer={layer} />}
-          {narrow ? null : <LayerSwitches layer={layer} />}
-          <span onPointerDown={resize} title="Drag to change the row height" className={cn("absolute inset-x-0 -bottom-[3px] z-10 h-1.5 cursor-row-resize touch-none", resizing && "bg-value/60")} />
+          {/* The icon turns into the switch that folds the row, once the row is pointed at. */}
+          <button
+            type="button"
+            aria-label={folded ? `Unfold ${name}` : `Fold ${name}`}
+            title={folded ? "Unfold" : "Fold to a thin strip"}
+            aria-expanded={!folded}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => foldLayer(id, !folded)}
+            className={cn("group/fold flex shrink-0 items-center justify-center rounded-[5px] outline-none hover:bg-white/12 hover:text-white focus-visible:ring-2 focus-visible:ring-ring", folded ? "h-3.5 w-5 [&_svg]:size-3" : "size-5 [&_svg]:size-3.5", on ? "text-label-ink" : "text-muted-foreground")}
+          >
+            <LayerIcon layer={layer} className={narrow ? undefined : "group-focus-visible/fold:hidden group-hover/layer:hidden"} />
+            {narrow ? null : <ChevronDown className={cn("hidden transition-transform group-focus-visible/fold:block group-hover/layer:block", folded && "-rotate-90")} aria-hidden="true" />}
+          </button>
+          {narrow ? <span className="sr-only">{name}</span> : <LayerName layer={layer} className={folded ? "text-[10.5px] leading-none text-muted-foreground" : undefined} />}
+          {narrow || folded ? null : <LayerSwitches layer={layer} />}
+          {/* It reaches over the row above, so it takes no clicks until it can be seen. */}
+          <button
+            type="button"
+            aria-label={`Add a layer above ${name}`}
+            title="Add a layer here"
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={() => newLayer(layer.kind === "sound" ? "sound" : "graphics", depthOf(useProjectStore.getState().project!, id))}
+            className={cn("pointer-events-none absolute -top-[7px] left-1/2 z-20 flex size-3.5 -translate-x-1/2 items-center justify-center rounded-full bg-white text-black opacity-0 outline-none hover:scale-130 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring", !folded && "group-hover/layer:pointer-events-auto group-hover/layer:opacity-100")}
+          >
+            <Plus className="size-2.5" strokeWidth={3.4} aria-hidden="true" />
+          </button>
+          {folded ? null : <span onPointerDown={resize} onDoubleClick={(event) => { event.stopPropagation(); adjustView((p) => updateLayer(p, id, { height: undefined })); }} title="Drag to change the row height. Double-click for the usual height" className={cn("absolute inset-x-0 -bottom-[3px] z-10 h-1.5 cursor-row-resize touch-none", resizing && "bg-value/60")} />}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent><LayerMenu layer={layer} /></ContextMenuContent>
     </ContextMenu>
   );
 }
-export const layerLabel = labelOf;

@@ -1,23 +1,25 @@
 "use client";
 
-import { Copy, Layers2, Magnet, MapPin, Maximize2, Minus, MousePointer2, Music, Plus, Scissors, Shapes, Slice, Trash2, Type } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, Layers2, LockOpen, Magnet, MapPin, Maximize2, Minus, MousePointer2, Plus, Rows3, Scissors, Slice, Trash2, Type } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
 import { IconButton } from "@/components/bench/icon-button";
 import { heldItem } from "@/components/library/drag";
-import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyStage, applyTransition, deleteSelection, duplicateSelection, newId, newLayer, splitAtPlayhead } from "@/components/studio/actions";
+import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyStage, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, newId, removeEmpty, splitAtPlayhead } from "@/components/studio/actions";
 import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
+import { AddLayer } from "@/components/timeline/add-layer";
 import { BlockMenu } from "@/components/timeline/block-menu";
 import { clock, rowAt, snap, SNAP_PX, snapPoints, type DragSurface, type RowTarget } from "@/components/timeline/drag";
+import { EmptyRow } from "@/components/timeline/empty-row";
 import { LayerHeader } from "@/components/timeline/layer-header";
 import { LevelMeter } from "@/components/timeline/level-meter";
 import { CaptionsRow, GraphicsRow, SoundRow, SurfaceContext, VideoRow } from "@/components/timeline/rows";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useElementSize } from "@/hooks/use-element-size";
 import { usePlayhead } from "@/hooks/use-playhead";
 import { nearestCut, type BlockRef } from "@/lib/edl/edit";
-import { addLayer, isLayerOn, labelOf } from "@/lib/edl/layers";
+import { addLayer, isLayerOn, labelOf, layerItems, updateLayers } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
 import { clamp, formatClock, formatTimecode } from "@/lib/edl/time";
 import { SOUNDS } from "@/lib/library/animations";
@@ -27,14 +29,20 @@ import { MOTION_TEMPLATES } from "@/lib/library/motion";
 import { blockLabel } from "@/lib/library/names";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
-import { setPreference, useLayout } from "@/store/layout-store";
+import { setPreference, useLayout, type RowSize } from "@/store/layout-store";
 import { currentFrame, pausePlayback, seekTo, togglePlayback, usePlaybackStore } from "@/store/playback-store";
-import { editProject, useProjectStore } from "@/store/project-store";
+import { adjustView, editProject, useProjectStore } from "@/store/project-store";
 import { MAX_PX_PER_SECOND, select, selectedRefs, setTimelineScale, setUi, useUiStore, type TrackId } from "@/store/ui-store";
 import type { Layer, LayerKind } from "@/types/timeline";
 
-const ROW_HEIGHT: Record<LayerKind, number> = { captions: 28, graphics: 32, video: 82, sound: 34 };
-export const rowHeight = (layer: Layer) => layer.height ?? ROW_HEIGHT[layer.kind];
+const ROW_HEIGHT: Record<RowSize, Record<LayerKind, number>> = {
+  small: { captions: 24, graphics: 24, video: 62, sound: 26 },
+  medium: { captions: 28, graphics: 32, video: 82, sound: 34 },
+  large: { captions: 38, graphics: 48, video: 124, sound: 58 },
+};
+/** Thin enough to stack a dozen, tall enough to still show what is where and to be unfolded. */
+const FOLDED: Record<LayerKind, number> = { captions: 14, graphics: 14, video: 20, sound: 14 };
+export const rowHeight = (layer: Layer, size: RowSize) => (layer.folded ? FOLDED[layer.kind] : (layer.height ?? ROW_HEIGHT[size][layer.kind]));
 
 /** Room before 0:00 for the playhead's handle, and after the end for dragging. */
 const PAD_START = 12;
@@ -108,13 +116,32 @@ function TimelineBar() {
   );
 }
 
-function AddLayer({ children }: { children: React.ReactNode }) {
+const ROW_SIZES: { value: RowSize; label: string }[] = [{ value: "small", label: "Small rows" }, { value: "medium", label: "Medium rows" }, { value: "large", label: "Large rows" }];
+
+/** What can be done to all of the rows at once, behind the word "Layers". */
+function LayersMenu({ narrow }: { narrow: boolean }) {
+  const rows = useLayout((state) => state.rows);
+  const layers = useProjectStore((state) => state.project!.layers);
+  const some = (test: (layer: Layer) => unknown) => layers.some(test);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
-        <DropdownMenuItem onSelect={() => newLayer("graphics")}><Shapes />Graphics layer</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => newLayer("sound")}><Music />Sound layer</DropdownMenuItem>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label="Row size, folding and more" title="Row size, folding and more" onPointerDown={(event) => event.stopPropagation()} className={cn("flex h-5 min-w-0 items-center gap-1 rounded-[5px] outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring", narrow ? "px-0.5" : "px-1")}>
+          {narrow ? <Rows3 className="size-3.5" aria-hidden="true" /> : <>Layers<ChevronDown className="size-3" aria-hidden="true" /></>}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-52">
+        <DropdownMenuRadioGroup value={rows} onValueChange={(next) => setPreference({ rows: next as RowSize })}>
+          {ROW_SIZES.map(({ value, label }) => <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuItem disabled={!some((l) => l.height)} onSelect={() => adjustView((p) => updateLayers(p, { height: undefined }))}>Forget heights set by hand</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={!some((l) => !l.folded && l.kind !== "video")} onSelect={() => foldEveryLayer(true)}><ChevronsDownUp />Fold all but the video</DropdownMenuItem>
+        <DropdownMenuItem disabled={!some((l) => l.folded)} onSelect={() => foldEveryLayer(false)}><ChevronsUpDown />Unfold all</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={!some((l) => l.hidden)} onSelect={() => editProject((p) => updateLayers(p, { hidden: undefined }), { label: "Showed every layer" })}><Eye />Show every layer</DropdownMenuItem>
+        <DropdownMenuItem disabled={!some((l) => l.locked)} onSelect={() => editProject((p) => updateLayers(p, { locked: undefined }), { label: "Unlocked every layer" })}><LockOpen />Unlock every layer</DropdownMenuItem>
+        <DropdownMenuItem onSelect={removeEmpty}><Eraser />Remove empty layers</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -125,13 +152,16 @@ function AddLayer({ children }: { children: React.ReactNode }) {
 /* ------------------------------------------------------------------ */
 
 function Row({ layer, ppf, total, headers, dropping, container, onLine }: { layer: Layer; ppf: number; total: number; headers: number; dropping: boolean; container: () => HTMLElement | null; onLine: (y: number | null) => void }) {
-  const height = rowHeight(layer);
+  const size = useLayout((state) => state.rows);
+  const height = rowHeight(layer, size);
   const on = useProjectStore((state) => isLayerOn(state.project!, layer));
+  const empty = useProjectStore((state) => (layer.kind === "graphics" || layer.kind === "sound") && layerItems(state.project!, layer).length === 0);
   const selected = useUiStore((state) => state.selection?.track === "layer" && state.selection.id === layer.id);
   return (
-    <div className="flex shrink-0" data-layer={layer.id} data-kind={layer.kind} data-label={labelOf(layer)} style={{ height }}>
+    <div className="flex shrink-0" data-layer={layer.id} data-kind={layer.kind} data-label={labelOf(layer)} data-folded={layer.folded || undefined} style={{ height }}>
       <LayerHeader layer={layer} width={headers} height={height} container={container} onLine={onLine} />
       <div role="group" aria-label={layer.name} className={cn("relative flex-1 border-b border-black/50", dropping ? "bg-value/20" : selected ? "bg-[#17171b]" : "bg-lane")}>
+        {empty && !layer.folded && !layer.locked && !dropping ? <span className="absolute inset-0" style={{ paddingLeft: PAD_START }}><EmptyRow layer={layer} left={headers} /></span> : null}
         <div className={cn("absolute inset-y-0 transition-opacity", !on && "opacity-35", layer.locked && "[background-image:repeating-linear-gradient(135deg,rgb(255_255_255/0.05)_0_4px,transparent_4px_9px)]")} style={{ left: PAD_START, width: total * ppf, transform: "translateX(var(--ripple))" }}>
           {layer.kind === "video" ? <VideoRow layer={layer} ppf={ppf} height={height - 1} /> : layer.kind === "captions" ? <CaptionsRow ppf={ppf} /> : layer.kind === "sound" ? <SoundRow layer={layer} ppf={ppf} height={height - 1} /> : <GraphicsRow layer={layer} ppf={ppf} />}
         </div>
@@ -282,6 +312,8 @@ function Lanes() {
   /** On empty timeline a click moves the playhead there and a drag draws a box that selects. */
   const press = (event: PointerEvent<HTMLDivElement>) => {
     const element = scroller.current!;
+    // Menus opened from a row are drawn elsewhere, but React still passes their clicks up to here.
+    if (!element.contains(event.target as Node)) return;
     if (event.button === 1) return pan(event);
     if (event.button !== 0) return;
     const box = element.getBoundingClientRect();
@@ -480,8 +512,9 @@ function Lanes() {
           >
             <div ref={bench} className="relative flex min-h-full flex-col touch-none" style={{ width: headers + PAD_START + total * ppf + PAD_END, "--ripple": "0px" } as React.CSSProperties}>
               <div className="sticky top-0 z-50 flex shrink-0 border-b border-black/50 bg-panel" style={{ height: RULER }}>
-                <div className="sticky left-0 z-50 flex shrink-0 items-center border-r bg-panel pl-2 text-[11px] text-muted-foreground" style={{ width: headers }}>
-                  {headers > NARROW_HEADERS ? <span className="flex-1">Layers</span> : null}
+                <div className={cn("sticky left-0 z-50 flex shrink-0 items-center border-r bg-panel text-[11px] text-muted-foreground", headers > NARROW_HEADERS ? "pl-1.5" : "pl-0.5")} style={{ width: headers }}>
+                  <LayersMenu narrow={headers <= NARROW_HEADERS} />
+                  <span className="flex-1" />
                   <AddLayer><button type="button" aria-label="Add a layer" title="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="mr-1.5 flex size-5 items-center justify-center rounded-[5px] outline-none hover:bg-white/12 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3.5" aria-hidden="true" /></button></AddLayer>
                   {headers > NARROW_HEADERS ? <span onPointerDown={resizeHeaders} title="Drag to change the width of the names" className="absolute inset-y-0 -right-[3px] w-1.5 cursor-col-resize touch-none hover:bg-value/60" /> : null}
                 </div>
@@ -490,7 +523,13 @@ function Lanes() {
               {size ? (
                 <SurfaceContext value={surface}>
                   {layers.map((layer) => <Row key={layer.id} layer={layer} ppf={ppf} total={total} headers={headers} dropping={dropping === layer.id} container={() => bench.current} onLine={line} />)}
-                  <div className="flex min-h-6 flex-1"><div className="sticky left-0 z-40 shrink-0 border-r bg-panel" style={{ width: headers }} /></div>
+                  <div className="flex min-h-9 flex-1">
+                    <div className="sticky left-0 z-40 shrink-0 border-r bg-panel p-1" style={{ width: headers }}>
+                      <AddLayer side="top">
+                        <button type="button" aria-label="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="flex h-6 w-full items-center justify-center gap-1 rounded-md border border-dashed border-input text-[11px] text-muted-foreground outline-none hover:border-[#5e5e66] hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3" aria-hidden="true" />{headers > NARROW_HEADERS ? "Add layer" : null}</button>
+                      </AddLayer>
+                    </div>
+                  </div>
                 </SurfaceContext>
               ) : null}
               <div ref={origin} className="pointer-events-none absolute inset-y-0 z-[45] w-0" style={{ left: headers + PAD_START }} aria-hidden="true">

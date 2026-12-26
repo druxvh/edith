@@ -71,6 +71,14 @@ export const pausePlayback = () => {
   player?.pause();
 };
 
+/** Silences the preview for a while, as during a recording. Returns what gives the sound back. */
+export function hushPlayback(): () => void {
+  const quiet = player;
+  if (!quiet || quiet.isMuted()) return () => {};
+  quiet.mute();
+  return () => quiet.unmute();
+}
+
 /** Plays a stretch once, with sound, then rests on a frame that shows the result. Anything the person does in between wins. */
 export function playRange(from: number, to: number, rest: number): void {
   if (!player) return;

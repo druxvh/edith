@@ -15,7 +15,9 @@ function layerFor(project: TimelineProject, kind: "music" | "effect", from: numb
   const free = (layer: Layer) => !layer.locked && isLayerOn(project, layer) && !onLayer(project, layer.id).some((a) => overlaps(a, from, to));
   const home = layerById(project, kind === "music" ? MUSIC_LAYER : EFFECTS_LAYER);
   if (home && free(home)) return home;
-  return layersOf(project, "sound").find((layer) => layer.id !== MUSIC_LAYER && layer.id !== EFFECTS_LAYER && free(layer));
+  const wanted = kind === "music" ? "music" : "sound";
+  const others = layersOf(project, "sound").filter((layer) => layer.id !== MUSIC_LAYER && layer.id !== EFFECTS_LAYER && free(layer));
+  return others.find((layer) => layer.role === wanted) ?? others.find((layer) => layer.role === undefined);
 }
 
 export interface AddSoundOptions {
@@ -45,6 +47,16 @@ export function addAudio(project: TimelineProject, sound: NewSound, atFrame: num
   const newLayer = options.newLayer ?? `layer-${id}`;
   const grown = addLayer(project, "sound", newLayer, { name: undefined });
   return grown === project ? null : place(grown, newLayer, spot);
+}
+
+/** Puts a recorded voice on a voice-over layer with room at exactly that time, and makes one when there is none. */
+export function addVoice(project: TimelineProject, sound: NewSound, atFrame: number, ids: { block: string; layer: string }, preferred?: string): TimelineProject | null {
+  const end = atFrame + (sound.durationInFrames ?? sound.sourceDurationInFrames);
+  const voices = layersOf(project, "sound").filter((layer) => layer.role === "voice" && !layer.locked && isLayerOn(project, layer) && !onLayer(project, layer.id).some((a) => overlaps(a, atFrame, end)));
+  const home = voices.find((layer) => layer.id === preferred) ?? voices[0];
+  if (home) return addAudio(project, sound, atFrame, ids.block, { layer: home.id });
+  const grown = addLayer(project, "sound", ids.layer, { role: "voice" });
+  return grown === project ? null : addAudio(grown, sound, atFrame, ids.block, { layer: ids.layer });
 }
 
 export const updateAudio = (project: TimelineProject, id: string, patch: Partial<Pick<AudioBlock, "volume" | "fadeInFrames" | "fadeOutFrames" | "duck" | "name">>): TimelineProject => ({

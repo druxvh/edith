@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { readAudioSeconds, uploadFile } from "@/lib/client/api";
 import * as edit from "@/lib/edl/edit";
-import { addLayer, canDeleteLayer, deleteLayer, depthOf, duplicateLayer, isLocked, layerById, moveLayer, updateLayer, videoLayer } from "@/lib/edl/layers";
+import { addLayer, addLayers, canDeleteLayer, deleteLayer, depthOf, duplicateLayer, isLocked, layerById, layerItems, MAX_LAYERS, mergeLayers, moveLayer, removeEmptyLayers, sendLayer, updateLayer, updateLayers, videoLayer, type LayerMove, type LayerPlace } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
 import { bestFrame, spanOf, visibilityOf, type VisibilityFix } from "@/lib/edl/visibility";
 import type { CaptionTemplate, SoundTemplate } from "@/lib/library/animations";
@@ -13,9 +13,9 @@ import { newId } from "@/lib/utils";
 import { edgeFor } from "@/remotion/fx/motion";
 import { showPanel, useLayout, type PanelId } from "@/store/layout-store";
 import { currentFrame, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
-import { editProject, updateOrigin, useProjectStore } from "@/store/project-store";
+import { adjustView, editProject, updateOrigin, useProjectStore } from "@/store/project-store";
 import { select, selectedRefs, setUi, useUiStore, type LibrarySection } from "@/store/ui-store";
-import type { CameraMove, Look, LoopKind, MotionKind, OverlayBlock, PresetId, Stage, TimelineProject } from "@/types/timeline";
+import type { CameraMove, LayerRole, Look, LoopKind, MotionKind, OverlayBlock, PresetId, Stage, TimelineProject } from "@/types/timeline";
 
 /** Commands shared by the library, the timeline, the canvas, the properties panel and the keyboard. */
 
@@ -237,16 +237,69 @@ export function duplicateSelection(): void {
 /* Layers                                                              */
 /* ------------------------------------------------------------------ */
 
-/** Adds a layer and opens its name for typing. It lands in front of the selected layer, when there is one. */
+/** The selected layer, when it is one that new layers can go next to. */
+const selectedLayer = (): string | undefined => {
+  const current = selection();
+  const p = project();
+  if (!p || !current) return undefined;
+  return current.track === "layer" ? current.id : edit.layerIdOf(p, current);
+};
+
+const full = () => toast(`That is the most layers an edit can hold (${MAX_LAYERS}). Remove an empty one first.`);
+
+/** Adds one or more layers of a sort, and opens the name of a single one for typing. */
+export function newLayers(role: LayerRole, { count = 1, place = useLayout.getState().layerPlace }: { count?: number; place?: LayerPlace } = {}): void {
+  const p = project();
+  if (!p) return;
+  const ids = Array.from({ length: count }, () => newId("layer"));
+  editProject((q) => addLayers(q, role, ids, place, selectedLayer()), count > 1 ? { label: `Added ${count} layers` } : undefined);
+  const last = ids.findLast((id) => layerById(project()!, id));
+  if (!last) return void full();
+  select({ track: "layer", id: last });
+  if (count === 1) setUi({ renaming: last });
+}
+
+/** Adds a layer at a place in the stack and opens its name for typing. */
 export function newLayer(kind: "graphics" | "sound", index?: number): void {
   const p = project();
   if (!p) return;
   const id = newId("layer");
-  const current = selection();
-  const chosen = current?.track === "layer" ? layerById(p, current.id) : undefined;
-  editProject((q) => addLayer(q, kind, id, { index: index ?? (chosen && (chosen.kind === "sound") === (kind === "sound") ? depthOf(q, chosen.id) : undefined) }));
+  editProject((q) => addLayer(q, kind, id, { index }));
+  if (!layerById(project()!, id)) return void full();
   select({ track: "layer", id });
   setUi({ renaming: id });
+}
+
+export function mergeLayer(from: string, into: string): void {
+  const before = project();
+  const names = before && [layerById(before, from)?.name, layerById(before, into)?.name];
+  if (!before || !names) return;
+  editProject((p) => mergeLayers(p, from, into), { label: `Merged “${shorten(names[0] ?? "", 24)}” into “${shorten(names[1] ?? "", 24)}”` });
+  const after = project()!;
+  if (after === before) toast(`There is no room on “${names[1]}” at the times these items play.`);
+  else if (layerById(after, from)) toast(`Some items stayed on “${names[0]}”, because “${names[1]}” has something else at that time.`);
+  else select({ track: "layer", id: into });
+}
+
+export const foldLayer = (id: string, folded: boolean) => adjustView((p) => updateLayer(p, id, { folded: folded || undefined }));
+export const foldEveryLayer = (folded: boolean) => adjustView((p) => updateLayers(p, { folded: folded || undefined }, (layer) => !folded || layer.kind !== "video"));
+
+export function removeEmpty(): void {
+  const before = project();
+  editProject(removeEmptyLayers, { label: "Removed empty layers" });
+  const gone = (before?.layers.length ?? 0) - (project()?.layers.length ?? 0);
+  toast(gone === 0 ? "Every layer has something on it." : gone === 1 ? "Removed 1 empty layer" : `Removed ${gone} empty layers`);
+}
+
+/** Selects everything a layer holds, to move, copy or delete it together. */
+export function selectContents(id: string): void {
+  const p = project();
+  const layer = p && layerById(p, id);
+  if (!p || !layer) return;
+  const track = ({ graphics: "overlay", sound: "audio", captions: "caption", video: "aroll" } as const)[layer.kind];
+  const refs = layerItems(p, layer).map((item): edit.BlockRef => ({ track, id: item.id }));
+  if (refs.length === 0) toast("There is nothing on this layer yet.");
+  else select(refs[0], refs.slice(1));
 }
 
 export function removeLayer(id: string): void {
@@ -262,6 +315,7 @@ export function removeLayer(id: string): void {
 }
 
 export const shiftLayer = (id: string, by: 1 | -1) => editProject((p) => moveLayer(p, id, depthOf(p, id) + by));
+export const sendLayerTo = (id: string, where: LayerMove) => editProject((p) => sendLayer(p, id, where));
 
 /* ------------------------------------------------------------------ */
 /* Library                                                             */
@@ -425,8 +479,10 @@ function place(sound: edit.NewSound, atFrame: number, layer?: string): void {
   const p = project();
   if (!p) return;
   const id = newId("audio");
-  const usable = layer !== undefined && layerById(p, layer)?.kind === "sound" && !isLocked(p, layer);
-  const next = (usable && edit.addAudio(p, sound, atFrame, id, { layer })) || edit.addAudio(p, sound, atFrame, id, { newLayer: newId("layer") });
+  const current = selection();
+  const target = layer ?? (current?.track === "layer" ? current.id : undefined);
+  const usable = target !== undefined && layerById(p, target)?.kind === "sound" && !isLocked(p, target);
+  const next = (usable && edit.addAudio(p, sound, atFrame, id, { layer: target })) || edit.addAudio(p, sound, atFrame, id, { newLayer: newId("layer") });
   if (!next) {
     toast("There is no room for another sound. Trim or delete one first.");
     return;
@@ -450,6 +506,24 @@ export async function addAudioFile(file: File, music: boolean, atFrame = music ?
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Puts a recorded voice on the timeline and says where it went. */
+export async function addRecording(file: File, seconds: number, atFrame: number): Promise<string> {
+  const before = project();
+  if (!before) throw new Error("No edit is open.");
+  const taken = new Set((before.audio ?? []).map((a) => a.name));
+  let n = 1;
+  while (taken.has(`Voice-over ${n}`)) n += 1;
+  const src = await uploadFile(file);
+  const p = project()!;
+  const id = newId("audio");
+  const current = selection();
+  const next = edit.addVoice(p, { name: `Voice-over ${n}`, src, sourceDurationInFrames: Math.max(1, Math.floor(seconds * p.fps)), volume: 1 }, atFrame, { block: id, layer: newId("layer") }, current?.track === "layer" ? current.id : undefined);
+  if (!next) throw new Error("There is no room for another recording here.");
+  editProject(() => next);
+  select({ track: "audio", id });
+  return `Added “Voice-over ${n}” at ${(atFrame / p.fps).toFixed(1)} s. Record again for another take.`;
 }
 
 export async function addMediaFile(file: File, placing: Placing = {}): Promise<void> {
