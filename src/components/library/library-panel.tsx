@@ -112,7 +112,7 @@ export function LibraryPanel() {
 }
 
 const Grid = ({ children, single }: { children: ReactNode; single?: boolean }) => (
-  <div className={cn("grid gap-x-2 gap-y-2.5", single ? "grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(6.6rem,1fr))]")}>{children}</div>
+  <div className={cn("grid gap-x-2 gap-y-2.5", single ? "grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))]" : "grid-cols-[repeat(auto-fill,minmax(6.6rem,1fr))]")}>{children}</div>
 );
 
 function Chips<T extends string>({ label, options, value, onChange }: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void }) {

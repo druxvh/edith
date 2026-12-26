@@ -1,6 +1,6 @@
 # Edith
 
-A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 300 transitions, motion graphics, caption styles and effects.
+A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 400 transitions, motion graphics, caption styles and effects.
 
 ## Run it
 
@@ -46,16 +46,17 @@ The default Claude model, `claude-opus-5-6`, needs 30-day data retention. With z
 - **Layers.** Add, name, colour, reorder, lock, hide and solo them. Graphics can go behind the video, too.
 - **See what happened.** Every change is named in the status bar and in History, where you can jump back to any step. New transitions and graphics play once when you add them, and if something is not on screen Edith says why and offers the fix.
 - **Your layout.** Drag panels anywhere, make them tabs, switch between workspaces, save your own.
-- **Graphics.** 122 templates: titles, name straps, charts, quotes, timelines, browser and phone mockups, voice visualisers, dithered backdrops. Each has its own controls.
-- **Animation.** 33 entrances and exits, 18 loops, 8 easings, keyframes for position, scale, rotation and opacity.
-- **Transitions.** 76 presets from 63 effects, with direction, length, easing, intensity and colour.
+- **Graphics.** 179 templates: launch-film headlines, liquid glass panels, glowing charts, a dotted globe, hand-drawn marks and torn paper, article highlights, timelines, browser and phone mockups, voice visualisers, moving backdrops. Each has its own controls, and any of 18 typefaces.
+- **Animation.** 45 entrances and exits, 24 loops, 12 easings, keyframes for position, scale, rotation and opacity.
+- **Transitions.** 97 presets from 80 effects, with direction, length, easing, intensity and colour.
 - **Any shape.** Crop to 9:16, 1:1 or 4:5 and the picture follows whoever is talking, shot by shot. Drag it to frame a clip yourself.
 - **Speaker layouts.** Slide the picture aside, frame it, or shrink it to a corner while a graphic is up.
 - **Clips.** Trim, split, reorder, change speed, reframe, grade with 18 looks, add 17 camera moves.
-- **Captions.** 21 styles, a colour per speaker, words at a time, emphasis on key words.
+- **Captions.** 36 ready-made styles from 23 effects. Set the typeface, weight, spacing, place, tilt, backing, outline, glow, how phrases arrive and leave, a colour per speaker, and emphasis on key words. Drag them on the picture.
+- **Looks.** Nine: fonts, colours, card material and springs that go together, from Keynote and Liquid Glass to Paper and Broadcast.
 - **Transcript.** Select words to cut them from the video, bring cut words back, remove repeats, say who is talking.
 - **Sound.** Voice level per clip, music that dips under speech, 12 effects, fades.
-- **Finished styles.** Viral short, podcast clip, documentary, explainer and camcorder change the whole look in one click and leave your cuts alone.
+- **Finished styles.** Viral short, launch film, liquid glass, paper cut, podcast clip, documentary, explainer and camcorder change the whole look in one click and leave your cuts alone.
 - **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT subtitles, or the edit as JSON.
 
 Press `/` for every command by name, and `?` for the shortcuts.
@@ -108,6 +109,7 @@ npm run build
 ## Credits and licences
 
 - **Sample podcast.** [“Cross-origin fetches – HTTP 203”](https://commons.wikimedia.org/wiki/File:Cross-origin_fetches_-_HTTP_203_(vfAHa5GBLio).webm) by Chrome for Developers, with Jake Archibald and Surma, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Shortened and edited here. Keep the credit if you share anything made from it. It does not mean they endorse Edith.
+- **Globe.** Land outlines from [Natural Earth](https://www.naturalearthdata.com), public domain.
 - **Speech models.** Parakeet TDT 0.6B v3 and Parakeet TDT-CTC 110M by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, whose runtime is Apache 2.0.
 - **Remotion.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
 - **Wordmark.** Drawn from Bodoni Moda Italic, SIL Open Font License.

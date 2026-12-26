@@ -76,7 +76,7 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       const drift = 0.18 + intensity * 0.32;
       const edge: Polygon = [at(0, 0), at(e, 0), at(e, 1), at(0, 1)];
       return look(
-        { transform: `${shift(-(1 - e) * drift)} scale(1.001)`, filter: `brightness(${1 + (1 - e) * 0.18})` },
+        { transform: shift(-(1 - e) * drift), filter: `brightness(${1 + (1 - e) * 0.18})` },
         { transform: shift(e * drift), filter: `brightness(${1 - e * 0.55})` },
         { clip: { incoming: e > 0.001 ? toPath([edge]) : "M0 0Z" }, shapes: [{ d: drawn([[at(e - 0.0015, -0.1), at(e + 0.0015, -0.1), at(e + 0.0015, 1.1), at(e - 0.0015, 1.1)]]), fill: "#fff", opacity: peak * 0.7, glow: { color: "rgba(0,0,0,0.8)", size: 60 } }] },
       );
@@ -133,7 +133,7 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
         { d: drawn([ball(radius)]), stroke: "#fff", strokeWidth: 5, opacity: lit * 0.75 },
       ] : [];
       return look(
-        { transform: `translateY(${pct((cy - 0.5) * 0.5)}) scale(${(1.02 + (1 - open) * (0.16 + intensity * 0.5)).toFixed(4)})`, filter: `saturate(${(1 + lit * 0.3).toFixed(3)}) brightness(${(1 + lit * 0.12).toFixed(3)})` },
+        { transform: `translateY(${pct((cy - 0.5) * 0.5)}) scale(${(1 + (1 - open) * (0.18 + intensity * 0.5)).toFixed(4)})`, filter: `saturate(${(1 + lit * 0.3).toFixed(3)}) brightness(${(1 + lit * 0.12).toFixed(3)})` },
         { transform: `scale(${(1 + e * 0.08).toFixed(4)})`, filter: `brightness(${(1 - ease("smooth", between(p, 0, 0.6)) * 0.35).toFixed(3)}) blur(${px(ease("smooth", between(p, 0, 0.7)) * 9)})` },
         { clip: { incoming: open > 0.995 ? undefined : radius > 0.002 ? toPath([ball(radius)]) : "M0 0Z" }, shapes },
       );
@@ -151,7 +151,7 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
         {
           clip: { incoming: toPath([inside]) },
           shapes: [
-            { d: drawn([line(-0.34, 0.34)]), gradient: { from: [at(front - 0.34, 0.5)[0] * 1000 * aspect, at(front - 0.34, 0.5)[1] * 1000], to: [at(front, 0.5)[0] * 1000 * aspect, at(front, 0.5)[1] * 1000], stops: [[0, "rgba(255,255,255,0)"], [0.7, mix(color, "#ffffff", 0.3)], [1, "#ffffff"]] }, opacity: heat * 0.55, blend: "screen" },
+            { d: drawn([line(-0.34, 0.34)]), gradient: { from: [at(front - 0.34, 0.5)[0] * 1000 * aspect, at(front - 0.34, 0.5)[1] * 1000], to: [at(front, 0.5)[0] * 1000 * aspect, at(front, 0.5)[1] * 1000], stops: [[0, "rgba(255,255,255,0)"], [0.7, mix(color, "#ffffff", 0.3)], [1, "#ffffff"]] }, opacity: heat * 0.55 * Math.min(1, (1 - p) * 5), blend: "screen" },
             { d: drawn([line(-0.006, 0.012)]), fill: "#fff", opacity: 1, glow: { color, size: 90 } },
             { d: drawn([line(-0.003, 0.006)]), fill: "#fff", glow: { color: "#fff", size: 26 } },
           ],
@@ -166,7 +166,7 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       const first = front(0, bulge);
       const next = front(0.13, bulge);
       const last = front(0.3, bulge);
-      const [incoming, outgoing] = [{ transform: `${shift(-(1 - ease("swift", between(p, 0.36, 1))) * 0.12)} scale(1.001)` }, { transform: shift(ease("ease_in", between(p, 0, 0.7)) * 0.14), filter: `brightness(${(1 - between(p, 0, 0.6) * 0.35).toFixed(3)})` }];
+      const [incoming, outgoing] = [{ transform: shift(-(1 - ease("swift", between(p, 0.36, 1))) * 0.12) }, { transform: shift(ease("ease_in", between(p, 0, 0.7)) * 0.14), filter: `brightness(${(1 - between(p, 0, 0.6) * 0.35).toFixed(3)})` }];
       const between2 = (a: Point[], b: Point[]): Polygon => [...a, ...[...b].reverse()];
       return look(incoming, outgoing, {
         clip: { incoming: toPath([sheet(last)]) },
@@ -211,7 +211,7 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       const jolt = Math.floor(p * 34);
       const quake = `translate(${px(jitter(jolt) * 26 * force)}, ${px(jitter(jolt + 7) * 26 * force)})`;
       return look(
-        { transform: `${quake} scale(${(1.02 + (1 - t) * (0.25 + intensity * 0.6)).toFixed(4)})`, filter: `brightness(${(1 + (1 - t) * 0.5).toFixed(3)})` },
+        { transform: `${quake} scale(${(1 + (1 - t) * (0.27 + intensity * 0.6)).toFixed(4)})`, filter: `brightness(${(1 + (1 - t) * 0.5).toFixed(3)})` },
         { transform: `${quake} scale(${(1 + t * 0.16).toFixed(4)})`, filter: `blur(${px(t * 12)}) brightness(${(1 - t * 0.35).toFixed(3)})` },
         {
           clip: { incoming: radius >= reach - 0.03 ? undefined : toPath([regular(0.5, 0.5, Math.max(0.001, radius), 80, aspect)]) },
@@ -301,8 +301,8 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       const fibre = rip(0.03 + intensity * 0.03, 60, 0.019);
       const nudge = jitter(step + 3) * peak;
       return look(
-        { transform: `scale(${(1.03 + Math.abs(nudge) * 0.01).toFixed(4)}) rotate(${(nudge * 0.35).toFixed(3)}deg)` },
-        { transform: `${shift(0.012 * step * peak)} rotate(${(jitter(step + 11) * 0.6 * peak).toFixed(3)}deg) scale(1.03)`, filter: `contrast(1.04) saturate(${(1 - peak * 0.25).toFixed(3)})` },
+        step >= stages ? {} : { transform: `scale(${(1.03 + Math.abs(nudge) * 0.01).toFixed(4)}) rotate(${(nudge * 0.35).toFixed(3)}deg)` },
+        step === 0 ? {} : { transform: `${shift(0.012 * step * peak)} rotate(${(jitter(step + 11) * 0.6 * peak).toFixed(3)}deg) scale(1.03)`, filter: `contrast(1.04) saturate(${(1 - peak * 0.25).toFixed(3)})` },
         {
           clip: { incoming: step === 0 ? "M0 0Z" : step >= stages ? undefined : toPath([[at(-0.5, -0.04), ...edge, at(-0.5, 1.04)]]) },
           shapes: step === 0 || step >= stages ? [] : [

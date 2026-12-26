@@ -273,7 +273,7 @@ export const barRace = define({
                   <span style={{ ...body, position: "absolute", left: u(20), top: 0, bottom: 0, display: "flex", alignItems: "center", fontSize: u(30), whiteSpace: "nowrap", color: lead > 0.5 ? inkOn(palette, color) : palette.text, fontWeight: 600 }}>{row.label}</span>
                 </div>
                 {/* The number stays clear of a name that is longer than its bar. */}
-                <span style={{ ...numeric, fontSize: u(38), marginLeft: row.value / most < 0.36 && row.label.length > 6 ? u(row.label.length * 13) : 0, opacity: enter }}>{written(row.value, row.decimals)}{suffix}</span>
+                <span style={{ ...numeric, fontSize: u(38), marginLeft: u(Math.max(0, row.label.length * 17 + 34 - (row.value / most) * 0.8 * enter * 764)), opacity: enter }}>{written(row.value, row.decimals)}{suffix}</span>
               </div>
             );
           })}

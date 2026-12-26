@@ -96,7 +96,7 @@ function cropFor({ block, category }: Pick<GraphicTemplate, "block"> & { categor
     const { x = 0, y = 0 } = block.transform ?? {};
     if (x === 0 && y === 0) return { transform: "scale(1.14)" };
     // Small ones are shown up close, where they sit.
-    return { transform: "scale(1.6)", transformOrigin: `${50 + (x / 1920) * 145}% ${50 + (y / 1080) * 150}%` };
+    return { transform: `scale(${x === 0 && Math.abs(y) < 300 ? 1.22 : 1.6})`, transformOrigin: `${50 + (x / 1920) * 145}% ${50 + (y / 1080) * 150}%` };
   }
   const side = "placement" in block && block.placement === "left" ? "2%" : "98%";
   if (category === "Lower thirds") return { transform: "scale(2)", transformOrigin: `${block.placement === "center" ? "50%" : "3%"} 84%` };
@@ -137,7 +137,7 @@ export function GraphicThumb({ template, presetId, playing }: { template: Omit<G
 const CAPTION_WORDS = "Make every word count".split(" ").map((text, i) => ({ text, from: i * 12, to: i * 12 + 11 }));
 
 /** How much each style is enlarged for its tile. Wide and tall ones less, so that all of the words fit. */
-const CAPTION_SCALE: Partial<Record<CaptionMode, number>> = { karaoke: 2, gradient: 2.1, bounce: 1.5, scatter: 1.9, stack: 1.35, word: 1.7, blur_in: 2.2, glass: 2.3, serif_mix: 1.9, spotlight: 2.1, roll: 1.9, chips: 2, magnet: 1.9, block: 1.8 };
+const CAPTION_SCALE: Partial<Record<CaptionMode, number>> = { karaoke: 2, gradient: 2.1, bounce: 1.5, scatter: 1.9, stack: 1.35, word: 1.7, blur_in: 2.2, glass: 2.3, serif_mix: 1.9, spotlight: 2.1, roll: 1.9, chips: 2, magnet: 1.6, block: 1.45, pop: 2.4 };
 /** Styles that bring words in one by one rest near the end, when they are all there. */
 const ONE_BY_ONE = new Set<CaptionMode | undefined>(["bounce", "scatter", "stack", "typed", "blur_in", "serif_mix", "roll", "chips", "block"]);
 
@@ -150,7 +150,7 @@ export function CaptionThumb({ template, presetId, playing }: { template: Captio
     [presetId, template],
   );
   return (
-    <span className="absolute inset-0" style={{ transform: `scale(${template.style?.scale ? 1.7 : (mode && CAPTION_SCALE[mode]) ?? 2.7})` }}>
+    <span className="absolute inset-0" style={{ transform: `scale(${Math.min(2.9, ((mode && CAPTION_SCALE[mode]) ?? 2.7) / (template.style?.scale ?? 1)).toFixed(2)})` }}>
       <Thumbnail component={LibraryPreview} inputProps={inputProps} compositionWidth={1920} compositionHeight={1080} durationInFrames={length} fps={PREVIEW_FPS} frameToDisplay={Math.floor(progress * (length - 1))} style={{ width: "100%", height: "100%" }} />
     </span>
   );

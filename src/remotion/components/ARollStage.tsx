@@ -76,7 +76,8 @@ export function ARollStage({ project, overlays, children }: { project: Pick<Time
         boxShadow: shadow > 0.01 ? `0 ${40 * unit}px ${110 * unit}px rgba(0,0,0,${0.42 * shadow}), 0 0 0 ${2 * unit}px color-mix(in srgb, ${palette.text} ${(shadow * 16).toFixed(1)}%, transparent)` : undefined,
       }}
     >
-      <AbsoluteFill style={{ transform: zoom !== 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 40%", filter: blur > 0.2 ? `blur(${blur * unit}px)` : undefined }}><WindowAspect value={(w * width) / (h * height)}>{children}</WindowAspect></AbsoluteFill>
+      {/* Kept to itself, or a scene that a transition lifts to the front would rise above the dimming too. */}
+      <AbsoluteFill style={{ isolation: "isolate", transform: zoom !== 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 40%", filter: blur > 0.2 ? `blur(${blur * unit}px)` : undefined }}><WindowAspect value={(w * width) / (h * height)}>{children}</WindowAspect></AbsoluteFill>
       {dim > 0.005 ? <AbsoluteFill style={{ background: "#000", opacity: dim }} /> : null}
     </AbsoluteFill>
   );

@@ -401,7 +401,7 @@ export const TRANSITION_USES: Record<TransitionKind, { direction?: boolean; inte
   datamosh: { intensity: true },
   ink: { intensity: true, color: true },
   liquid: { direction: true, intensity: true },
-  burn: { intensity: true },
+  burn: { direction: true, intensity: true },
   ripple: { intensity: true, color: true },
   smoke: { direction: true, color: true },
   circles: { direction: true, color: true },
@@ -438,7 +438,7 @@ export const TRANSITION_USES: Record<TransitionKind, { direction?: boolean; inte
   paper_tear: { direction: true, intensity: true, color: true },
 };
 
-const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right", feed_swipe: "up", light_edge: "right", curve: "up", stairs: "up", gradient_wash: "right", paper_tear: "right" };
+const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { burn: "right", wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right", feed_swipe: "up", light_edge: "right", curve: "up", stairs: "up", gradient_wash: "right", paper_tear: "right" };
 export const defaultDirection = (kind: TransitionKind): Direction => DEFAULT_DIRECTION[kind] ?? "left";
 const DEFAULT_COLOR: Partial<Record<TransitionKind, string>> = {
   flash: "#FFFFFF", fold: "#F4F1EA", dither: "#FFFFFF", scanlines: "#BFF3FF", tiles: "#FFFFFF", slices: "#FFFFFF", ink: "#0B0D12", ripple: "#FFFFFF",

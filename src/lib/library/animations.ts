@@ -58,7 +58,7 @@ export const CAPTION_TEMPLATES: CaptionTemplate[] = [
     ["Side column", { mode: "blur_in", typeface: "instrument-serif", color: "#FFFFFF", align: "left", width: 0.36, offset: -0.26, position: 0.62, scale: 1.5, maxWords: 8, tracking: -0.02, lineHeight: 1.04 }],
     ["Handwritten", { mode: "roll", typeface: "caveat", weight: 700, color: "#FFFFFF", highlight: "#FFE27A", scale: 1.25, tilt: -2 }],
     ["Quiet", { mode: "plain", typeface: "geist", weight: 500, color: "#FFFFFF", highlight: "#FFFFFF", scale: 0.82, maxWords: 9, upcoming: 0.45, enter: "blur", leave: "fade" }],
-    ["Neon outline", { mode: "magnet", typeface: "unbounded", weight: 800, color: "#FFFFFF", highlight: "#7DF9FF", glow: 0.8, outline: 0, shadow: 0.5, scale: 0.72, maxWords: 3 }],
+    ["Neon magnet", { mode: "magnet", typeface: "unbounded", weight: 800, color: "#FFFFFF", highlight: "#7DF9FF", glow: 0.8, outline: 0, shadow: 0.5, scale: 0.72, maxWords: 3 }],
     ["Underline", { mode: "underline" }],
     ["Pill", { mode: "pill" }],
     ["Pop", { mode: "pop", uppercase: true, maxWords: 3 }],

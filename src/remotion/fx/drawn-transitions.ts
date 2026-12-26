@@ -194,7 +194,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       const step = Math.floor(p * 16);
       const force = peak * (90 + intensity * 260) * unit;
       const smear = `<feTurbulence type="fractalNoise" baseFrequency="${(0.004 / unit).toFixed(5)} ${(0.022 / unit).toFixed(5)}" numOctaves="1" seed="${step + 3}" result="n"/><feComponentTransfer in="n" result="b"><feFuncR type="discrete" tableValues="0 0.2 0.35 0.5 0.65 0.8 1"/><feFuncG type="discrete" tableValues="0.3 0.5 0.7"/></feComponentTransfer><feDisplacementMap in="SourceGraphic" in2="b" scale="${force.toFixed(1)}" xChannelSelector="R" yChannelSelector="G"/>`;
-      const style: CSSProperties = { filter: `saturate(${1 + peak * 1.4}) contrast(${1 + peak * 0.25}) hue-rotate(${(jitter(step) * 24 * peak).toFixed(1)}deg)`, transform: `scale(${1.02 + peak * 0.1})` };
+      const style: CSSProperties = { filter: `saturate(${1 + peak * 1.4}) contrast(${1 + peak * 0.25}) hue-rotate(${(jitter(step) * 24 * peak).toFixed(1)}deg)`, transform: `scale(${1 + 0.02 * Math.min(1, peak * 3) + peak * 0.1})` };
       const settled = peak < 0.05 ? undefined : smear;
       const blocks = cells(16, 9, (c, r) => hash(c * 7 + r * 31 + 5) < between(p, 0.2, 0.8) * 1.15);
       return blocks.length === 0
@@ -281,9 +281,11 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
         if (t < 1) lines.push(regular(0.5, 0.5, inner + step * t, 48, aspect));
       }
       const wobble = Math.sin(p * Math.PI * 4) * peak * (0.02 + intensity * 0.05);
+      // Spare picture round the edges for the wobble, eased in and out so neither end jumps.
+      const room = 0.04 * Math.min(1, peak * 2.5);
       return reveal(polygons, false, [
         { d: drawn(lines), stroke: color, strokeWidth: 4, opacity: 0.85 * clamp01(peak * 2), glow: { color, size: 22 } },
-      ], { transform: `scale(${1.04 + wobble})` }, { transform: `scale(${1.04 - wobble})`, filter: `brightness(${1 + peak * 0.1})` });
+      ], { transform: `scale(${1 + room + wobble})` }, { transform: `scale(${1 + room - wobble})`, filter: `brightness(${1 + peak * 0.1})` });
     }
     case "smoke": {
       const puffs = Array.from({ length: 15 }, (_, i) => {
@@ -413,7 +415,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       const force = Math.exp(-between(p, 0.5, 1) * 6) * (second ? 1 : 0) * (0.4 + intensity);
       const step = Math.floor(p * 40);
       return cut(
-        { transform: `translate(${px(jitter(step) * 34 * force)}, ${px(jitter(step + 9) * 34 * force)}) scale(${1.005 + Math.abs(b) * (0.7 + intensity * 1.4)})`, filter: `blur(${px(clamp01(b) * 26)}) brightness(${1 + clamp01(b) * 0.4})` },
+        { transform: `translate(${px(jitter(step) * 34 * force)}, ${px(jitter(step + 9) * 34 * force)}) scale(${1 + Math.min(0.02, Math.abs(b) * 0.6) + Math.abs(b) * (0.7 + intensity * 1.4)})`, filter: `blur(${px(clamp01(b) * 26)}) brightness(${1 + clamp01(b) * 0.4})` },
         { transform: `scale(${1 + a * (1.2 + intensity * 2.6)}) rotate(${(a * 3).toFixed(2)}deg)`, filter: `blur(${px(a * 22)}) brightness(${1 + a * 0.35})` },
         { overlays: [flash(second ? 0.5 * Math.exp(-(p - 0.5) * 20) : 0)], split: (a * (second ? 0 : 1) + force) * 18 * unit },
       );
@@ -434,7 +436,8 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
         transform: `${shift(offset)} rotate(${(offset * angle).toFixed(2)}deg) scale(${(coverScale(offset * angle, width, height) * (1 + peak * 0.12)).toFixed(4)})`,
         filter: `blur(${px(peak ** 2 * (12 + intensity * 26))})`,
       });
-      return look(pose(t - 1), pose(t));
+      // Turned and enlarged, the next scene already reaches into the frame, so it waits behind the first one.
+      return look(pose(t - 1), { ...pose(t), ...(!second && { zIndex: 1 }) });
     }
     case "lens": {
       const a = ease("smooth", between(p, 0, 0.5));
