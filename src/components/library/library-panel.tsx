@@ -285,7 +285,7 @@ function TransitionTile({ template, presetId }: { template: (typeof TRANSITIONS)
 }
 
 function TransitionsSection({ presetId }: { presetId: PresetId }) {
-  const [category, setCategory] = useState<TransitionCategory>("Camera");
+  const [category, setCategory] = useState<TransitionCategory>("Modern");
   const current = useCurrentTransition();
   const chosen = current && current.kind !== "preset" ? current : null;
   return (

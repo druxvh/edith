@@ -13,6 +13,7 @@ import { gradeLook } from "@/remotion/fx/grade";
 import { TransitionScene } from "@/remotion/fx/LibraryTransition";
 import { edgeFor, loopLook, MOTION_DEFAULTS, motionLook } from "@/remotion/fx/motion";
 import { DEFAULT_INTENSITY, defaultColor, defaultDirection, transitionLook } from "@/remotion/fx/transitions";
+import { graphicDef } from "@/remotion/graphics";
 import { LibraryPreview, PREVIEW_FPS } from "@/remotion/LibraryPreview";
 import { getPreset } from "@/remotion/presets";
 import { NEUTRAL_GRADE } from "@/lib/edl/edit";
@@ -62,8 +63,9 @@ const Still = ({ src, style }: { src: string; style?: CSSProperties }) => (
 
 export function TransitionThumb({ template, presetId, playing }: { template: TransitionTemplate; presetId: PresetId; playing: boolean }) {
   // Transitions that hide the cut are blank half way, so those rest a little earlier.
-  const covers = ["dip", "flash", "shutter", "color_panels", "tv_off", "lens", "crash_zoom", "stretch", "spotlight"].includes(template.kind);
-  const loop = useLoop(playing, 1.6, covers ? 0.3 : 0.46);
+  const covers = ["dip", "flash", "shutter", "color_panels", "tv_off", "lens", "crash_zoom", "stretch", "spotlight", "curve", "stairs", "shockwave"].includes(template.kind);
+  const late = ["glass_orb", "depth_push", "parallax", "card_swap", "light_edge"].includes(template.kind);
+  const loop = useLoop(playing, 1.6, covers ? 0.3 : late ? 0.55 : 0.46);
   // Holds each still for a moment on either side, so the change itself is easy to read.
   const p = playing ? Math.min(1, Math.max(0, (loop - 0.18) / 0.62)) : loop;
   const { palette } = getPreset(presetId);
@@ -87,7 +89,15 @@ export function TransitionThumb({ template, presetId, playing }: { template: Tra
 
 /** Crops to where each family of graphics sits, because a whole frame would be unreadable this small. */
 function cropFor({ block, category }: Pick<GraphicTemplate, "block"> & { category: string }): CSSProperties {
-  if (block.type === "motion") return {};
+  if (block.type === "motion") {
+    const def = graphicDef(block.props.kind);
+    if (!def || def.layout === "fill") return {};
+    if (def.layout === "card") return { transform: "scale(1.7)", transformOrigin: "99% 40%" };
+    const { x = 0, y = 0 } = block.transform ?? {};
+    if (x === 0 && y === 0) return { transform: "scale(1.14)" };
+    // Small ones are shown up close, where they sit.
+    return { transform: "scale(1.6)", transformOrigin: `${50 + (x / 1920) * 145}% ${50 + (y / 1080) * 150}%` };
+  }
   const side = "placement" in block && block.placement === "left" ? "2%" : "98%";
   if (category === "Lower thirds") return { transform: "scale(2)", transformOrigin: `${block.placement === "center" ? "50%" : "3%"} 84%` };
   if (category === "Data" || category === "Lists" || block.type === "message") return { transform: "scale(2)", transformOrigin: `${side} 38%` };
@@ -101,9 +111,12 @@ function cropFor({ block, category }: Pick<GraphicTemplate, "block"> & { categor
   return {};
 }
 
+/** Where a still tile rests, for graphics that show best at another moment. */
+const RESTS: Record<string, number> = { burst: 0.2, light_sweep: 0.62, lens_flare: 0.42, ai_prompt: 0.84, flap_board: 0.72, bar_race: 0.5, fading_lines: 0.5, designer_cursor: 0.42 };
+
 export function GraphicThumb({ template, presetId, playing }: { template: Omit<GraphicTemplate, "category"> & { category: string }; presetId: PresetId; playing: boolean }) {
   const length = Math.round(template.seconds * PREVIEW_FPS);
-  const progress = useLoop(playing, template.seconds, template.block.type === "motion" && template.block.props.kind === "burst" ? 0.2 : 0.62);
+  const progress = useLoop(playing, template.seconds, (template.block.type === "motion" && RESTS[template.block.props.kind]) || 0.62);
   const inputProps = useMemo(() => ({ presetId, block: template.block, length, still: STILL_A }), [presetId, template, length]);
   return (
     <span className="absolute inset-0" style={cropFor(template)}>
@@ -124,16 +137,16 @@ export function GraphicThumb({ template, presetId, playing }: { template: Omit<G
 const CAPTION_WORDS = "Make every word count".split(" ").map((text, i) => ({ text, from: i * 12, to: i * 12 + 11 }));
 
 /** How much each style is enlarged for its tile. Wide and tall ones less, so that all of the words fit. */
-const CAPTION_SCALE: Partial<Record<CaptionMode, number>> = { karaoke: 2, gradient: 2.1, bounce: 1.5, scatter: 1.9, stack: 1.35, word: 1.7 };
+const CAPTION_SCALE: Partial<Record<CaptionMode, number>> = { karaoke: 2, gradient: 2.1, bounce: 1.5, scatter: 1.9, stack: 1.35, word: 1.7, blur_in: 2.2, glass: 2.3, serif_mix: 1.9, spotlight: 2.1, roll: 1.9, chips: 2, magnet: 1.9, block: 1.8 };
 /** Styles that bring words in one by one rest near the end, when they are all there. */
-const ONE_BY_ONE = new Set<CaptionMode | undefined>(["bounce", "scatter", "stack", "typed"]);
+const ONE_BY_ONE = new Set<CaptionMode | undefined>(["bounce", "scatter", "stack", "typed", "blur_in", "serif_mix", "roll", "chips", "block"]);
 
 export function CaptionThumb({ template, presetId, playing }: { template: CaptionTemplate; presetId: PresetId; playing: boolean }) {
   const length = 54;
   const mode = template.style?.mode;
   const progress = useLoop(playing, 1.8, ONE_BY_ONE.has(mode) ? 0.86 : 0.5);
   const inputProps = useMemo(
-    () => ({ presetId, length, captionStyle: { ...template.style, position: 0.5 }, captions: [{ id: "c", startFrame: 0, durationInFrames: length, words: CAPTION_WORDS.map((w, i) => ({ ...w, strong: template.style?.emphasis && i === 1 ? true : undefined })) }] }),
+    () => ({ presetId, length, captionStyle: { ...template.style, position: 0.5, offset: 0 }, captions: [{ id: "c", startFrame: 0, durationInFrames: length, words: CAPTION_WORDS.map((w, i) => ({ ...w, strong: template.style?.emphasis && i === 1 ? true : undefined })) }] }),
     [presetId, template],
   );
   return (

@@ -10,10 +10,34 @@ export interface BlockMotion {
   /** True when a chosen animation replaces the look's own entrance or exit. */
   ownsIn: boolean;
   ownsOut: boolean;
+  /** The graphic is one sheet and moves itself, through `useSheet`. */
+  sheet: boolean;
 }
-const BlockMotionContext = createContext<BlockMotion>({ transform: {}, edge: {}, loop: {}, ownsIn: false, ownsOut: false });
+const BlockMotionContext = createContext<BlockMotion>({ transform: {}, edge: {}, loop: {}, ownsIn: false, ownsOut: false, sheet: false });
 export const BlockMotionProvider = BlockMotionContext.Provider;
 export const useBlockMotion = () => useContext(BlockMotionContext);
+
+/** One set of styles that does what two nested elements would, the outer one first. */
+export function joinStyles(outer: CSSProperties, inner: CSSProperties): CSSProperties {
+  const joined: CSSProperties = { ...inner, ...outer };
+  const both = (key: "transform" | "filter", order: (string | undefined)[]) => {
+    const value = order.filter(Boolean).join(" ");
+    if (value) joined[key] = value;
+  };
+  both("transform", [outer.transform, inner.transform]);
+  both("filter", [inner.filter, outer.filter]);
+  if (outer.opacity !== undefined && inner.opacity !== undefined) joined.opacity = Number(outer.opacity) * Number(inner.opacity);
+  return joined;
+}
+
+/**
+ * Puts the block's animations on the sheet itself. Glass can only blur the picture behind it
+ * while nothing around it is blurred, faded or masked, so they must not sit on a wrapper.
+ */
+export function useSheet(own: CSSProperties): CSSProperties {
+  const { edge, loop, sheet } = useBlockMotion();
+  return sheet ? joinStyles(edge, joinStyles(loop, own)) : own;
+}
 
 /** Frames a block uses to leave. Entrances take as long as the theme's spring needs. */
 const EXIT_FRAMES = 12;

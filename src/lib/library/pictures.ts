@@ -5,6 +5,9 @@
  */
 export const PICTURE_PARAMS: Readonly<Record<string, readonly string[]>> = {
   browser: ["image"],
+  glass_name: ["image"],
+  now_playing: ["image"],
+  photo_pile: ["first", "second", "third", "fourth"],
   phone: ["image"],
   post: ["image"],
   quote: ["image"],

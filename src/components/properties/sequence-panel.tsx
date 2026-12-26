@@ -1,21 +1,18 @@
 "use client";
 
 import { Captions, Info, RotateCcw, TriangleAlert } from "lucide-react";
-import { ColorRow, NumberRow, Row, Section, Segmented, SelectRow, SliderRow, Switch } from "@/components/bench/fields";
+import { Row, Section, Segmented, SelectRow, Switch } from "@/components/bench/fields";
+import { CaptionStyle } from "@/components/properties/caption-style";
 import { Button } from "@/components/ui/button";
-import { ASPECTS, aspectOf, rebuildCaptions, setAspect, setCaptionStyle, type AspectRatio } from "@/lib/edl/edit";
+import { ASPECTS, aspectOf, rebuildCaptions, setAspect, type AspectRatio } from "@/lib/edl/edit";
 import { formatClock } from "@/lib/edl/time";
-import { CAPTION_MODE_NAMES } from "@/lib/library/animations";
-import { captionSettings } from "@/remotion/components/KineticCaptions";
-import { getPreset, PRESETS } from "@/remotion/presets";
+import { PRESETS } from "@/remotion/presets";
 import { editProject, useProjectStore, type EditOrigin } from "@/store/project-store";
-import { applyPreset, openLibrary } from "@/components/studio/actions";
+import { applyPreset } from "@/components/studio/actions";
 import { setUi } from "@/store/ui-store";
-import { BACKDROPS, CAPTION_MODES, type Backdrop, type CaptionOverride } from "@/types/timeline";
+import { BACKDROPS, type Backdrop } from "@/types/timeline";
 
 const BACKDROP_NAMES: Record<Backdrop, string> = { look: "From the look", blur: "Blurred video", aurora: "Aurora", grid: "Grid floor", dots: "Dot wave", dither: "Dithered hills", waves: "Floating shapes" };
-const ENTER_NAMES = { none: "At once", fade: "Fade", pop: "Pop", rise: "Rise", blur: "Blur", slide: "Slide" } as const;
-const FONT_NAMES = { body: "Text", heading: "Heading", numeric: "Numbers" } as const;
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
@@ -46,9 +43,6 @@ function DemoNotice() {
 export function SequencePanel() {
   const project = useProjectStore((state) => state.project)!;
   const origin = useProjectStore((state) => state.origin);
-  const preset = getPreset(project.activePresetId);
-  const style = captionSettings(preset, project.captionStyle);
-  const setStyle = (patch: CaptionOverride) => editProject((p) => setCaptionStyle(p, patch), { mergeKey: `captions:${Object.keys(patch).join()}` });
   const { fps } = project;
 
   return (
@@ -71,22 +65,11 @@ export function SequencePanel() {
           <dt className="text-muted-foreground">Contents</dt><dd>{plural(project.aRollSegments.length, "clip")}, {plural(project.overlays.length, "graphic")}</dd>
         </dl>
       </Section>
-      <Section title="Captions" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("captions")}>Browse</Button>} onReset={project.captionStyle ? () => editProject((p) => setCaptionStyle(p, null)) : undefined}>
-        <SelectRow label="Style" value={style.mode} options={CAPTION_MODES.map((value) => ({ value, label: CAPTION_MODE_NAMES[value] }))} onChange={(mode) => setStyle({ mode })} />
-        <NumberRow label="Size" value={(project.captionStyle?.scale ?? 1) * 100} min={40} max={250} suffix=" %" onChange={(scale) => setStyle({ scale: scale / 100 })} />
-        <SliderRow label="Height" value={project.captionStyle?.position ?? 0.88} min={0.08} max={0.95} neutral={0.88} onChange={(position) => setStyle({ position })} />
-        {style.mode === "word" ? null : <NumberRow label="Words at once" value={style.maxWords} min={1} max={10} step={0.1} onChange={(maxWords) => setStyle({ maxWords: Math.round(maxWords) })} />}
-        <SelectRow label="Font" value={style.font} options={(["body", "heading", "numeric"] as const).map((value) => ({ value, label: FONT_NAMES[value] }))} onChange={(font) => setStyle({ font })} />
-        <SelectRow label="Arrive with" value={style.enter} options={(["none", "fade", "pop", "rise", "blur", "slide"] as const).map((value) => ({ value, label: ENTER_NAMES[value] }))} onChange={(enter) => setStyle({ enter })} />
-        <Switch label="Capitals" checked={style.uppercase} onChange={(uppercase) => setStyle({ uppercase })} />
-        <Switch label="Make key words bigger" hint="Picks out numbers and the longest word of each phrase" checked={style.emphasis} onChange={(emphasis) => setStyle({ emphasis })} />
-        {(project.speakers?.length ?? 0) > 0 ? <Switch label="Colour by speaker" hint="Set who is talking in the Transcript" checked={project.captionStyle?.bySpeaker ?? false} onChange={(bySpeaker) => setStyle({ bySpeaker })} /> : null}
-        <ColorRow label="Text" value={project.captionStyle?.color} inherited={style.color} onChange={(color) => setStyle({ color })} />
-        <ColorRow label="Highlight" value={project.captionStyle?.highlight} inherited={style.highlight} onChange={(highlight) => setStyle({ highlight })} />
+      <CaptionStyle>
         {origin && origin.words.length > 0 ? (
           <Button variant="secondary" size="sm" title="Discards edits you made to caption text" onClick={() => editProject((p) => rebuildCaptions(p, origin.words))}><RotateCcw aria-hidden="true" />Rewrite from the transcript</Button>
         ) : null}
-      </Section>
+      </CaptionStyle>
       {origin && (origin.transcript !== "mock" || origin.notes.length > 0) ? (
         <Section title="First cut">
           {origin.transcript !== "mock" ? <p>{summary(origin.stats)} {directedBy(origin)}</p> : null}

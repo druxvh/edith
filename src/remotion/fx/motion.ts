@@ -8,6 +8,9 @@ import { hash, jitter } from "./noise";
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
 
+/** A soft-edged mask that reaches past the box, so shadows are not cut off. */
+const soft = (image: string): CSSProperties => ({ maskImage: image, WebkitMaskImage: image, maskSize: "150% 150%", WebkitMaskSize: "150% 150%", maskPosition: "50% 50%", WebkitMaskPosition: "50% 50%", maskRepeat: "no-repeat", WebkitMaskRepeat: "no-repeat", maskClip: "no-clip" });
+
 /**
  * How a block looks part of the way through an entrance. `t` runs from 0 (gone) to 1 (at rest);
  * exits play it backwards. `unit` is one pixel of the 1080px design.
@@ -23,6 +26,43 @@ export function motionLook(kind: MotionKind, t: number, easing: Ease, unit: numb
       return { opacity: clamp01(p) };
     case "rise":
       return { opacity: seen, transform: `translateY(${px(q * 90)})` };
+    case "blur_rise":
+      return { opacity: clamp01(p * 1.3), filter: `blur(${px(Math.max(0, q) * 26)})`, transform: `translateY(${px(q * 110)}) scale(${(1 - q * 0.05).toFixed(4)})` };
+    // Slides out from behind a line. The part that is still past the line is cut off.
+    case "mask_up":
+      return { transform: `translateY(${pct(q)})`, clipPath: `inset(-20% -20% ${pct(q * 1.2 - 0.2)} -20%)` };
+    case "mask_side":
+      return { transform: `translateX(${pct(-q)})`, clipPath: `inset(-20% -20% -20% ${pct(q * 1.2 - 0.2)})` };
+    case "glide_in":
+      return { opacity: clamp01(p * 1.6), transform: `translateX(${px(q * 560)}) scale(${(1 - q * 0.06).toFixed(4)})`, filter: `blur(${px(Math.max(0, q) * 14)})` };
+    case "float_3d":
+      return { opacity: seen, transform: `perspective(${px(1500)}) translate3d(${px(q * 90)}, ${px(q * 150)}, ${px(q * -420)}) rotateX(${(q * 34).toFixed(2)}deg) rotateY(${(q * -42).toFixed(2)}deg) rotateZ(${(q * 5).toFixed(2)}deg)` };
+    case "zoom_blur":
+      return { opacity: clamp01(p * 1.5), transform: `scale(${(1 + q * 1.5).toFixed(4)})`, filter: `blur(${px(Math.max(0, q) * 30)})` };
+    case "soft_wipe":
+      return soft(`linear-gradient(100deg, #000 ${pct(p * 1.45 - 0.45)}, transparent ${pct(p * 1.45)})`);
+    case "soft_circle":
+      return { ...soft(`radial-gradient(circle at 50% 50%, #000 ${pct(p * 1.1 - 0.3)}, transparent ${pct(p * 1.1)})`), transform: `scale(${(1 + q * 0.1).toFixed(4)})` };
+    case "flash_in":
+      return { opacity: clamp01(t * 4), filter: `brightness(${(1 + Math.max(0, q) * 4).toFixed(3)}) blur(${px(Math.max(0, q) * 20)})`, transform: `scale(${(1 + q * 0.14).toFixed(4)})` };
+    case "squash": {
+      // Falls, flattens as it lands, and springs back to its own shape.
+      const fall = ease("ease_in", clamp01(t / 0.36));
+      const after = clamp01((t - 0.36) / 0.64);
+      const give = t > 0.36 ? Math.cos(after * 15) * (1 - after) ** 2.4 * 0.26 : (1 - fall) * -0.1;
+      return { opacity: clamp01(t * 8), transformOrigin: "50% 100%", transform: `translateY(${px((1 - fall) * -460)}) scale(${(1 + give).toFixed(4)}, ${(1 - give).toFixed(4)})` };
+    }
+    case "page_open":
+      return { opacity: seen, transformOrigin: "0% 50%", transform: `perspective(${px(1700)}) rotateY(${(q * -105).toFixed(2)}deg)`, filter: `brightness(${(1 - Math.min(1, Math.max(0, q)) * 0.4).toFixed(3)})` };
+    case "slant": {
+      const edge = p * 1.9 - 0.45;
+      return { clipPath: `polygon(-20% -20%, ${pct(edge + 0.25)} -20%, ${pct(edge - 0.25)} 120%, -20% 120%)`, transform: `translateX(${px(q * -70)})` };
+    }
+    case "halftone": {
+      const dot = p * 78;
+      const image = `radial-gradient(circle, #000 ${Math.max(0, dot).toFixed(1)}%, transparent ${(dot + 6).toFixed(1)}%)`;
+      return { opacity: clamp01(t * 5), maskImage: image, WebkitMaskImage: image, maskSize: `${px(26)} ${px(26)}`, WebkitMaskSize: `${px(26)} ${px(26)}`, maskClip: "no-clip" };
+    }
     case "drop":
       return { opacity: seen, transform: `translateY(${px(q * -90)})` };
     case "from_left":
@@ -110,6 +150,19 @@ export const MOTION_DEFAULTS: Record<MotionKind, { ease: Ease; seconds: number }
   none: { ease: "smooth", seconds: 0.1 },
   fade: { ease: "smooth", seconds: 0.4 },
   rise: { ease: "ease_out", seconds: 0.5 },
+  blur_rise: { ease: "swift", seconds: 0.9 },
+  mask_up: { ease: "swift", seconds: 0.8 },
+  mask_side: { ease: "glide", seconds: 0.7 },
+  glide_in: { ease: "swift", seconds: 0.9 },
+  float_3d: { ease: "swift", seconds: 1 },
+  zoom_blur: { ease: "swift", seconds: 0.7 },
+  soft_wipe: { ease: "smooth", seconds: 0.8 },
+  soft_circle: { ease: "smooth", seconds: 0.8 },
+  flash_in: { ease: "swift", seconds: 0.7 },
+  squash: { ease: "linear", seconds: 0.9 },
+  page_open: { ease: "swift", seconds: 0.9 },
+  slant: { ease: "glide", seconds: 0.7 },
+  halftone: { ease: "ease_out", seconds: 0.7 },
   drop: { ease: "ease_out", seconds: 0.5 },
   from_left: { ease: "snappy", seconds: 0.6 },
   from_right: { ease: "snappy", seconds: 0.6 },
@@ -155,6 +208,31 @@ export function loopLook(kind: LoopKind, frame: number, fps: number, amount: num
   const deg = (n: number) => `${(n * amount * 2).toFixed(3)}deg`;
   const wave = (perSecond: number) => Math.sin(t * Math.PI * 2 * perSecond);
   switch (kind) {
+    case "levitate": {
+      const up = (wave(0.28) + 1) / 2;
+      return { transform: `perspective(${(1200 * unit).toFixed(0)}px) translateY(${px(-up * 20)}) rotateX(${deg((up - 0.5) * 3)})`, filter: `drop-shadow(0 ${px(16 + up * 26)} ${px(14 + up * 16)} rgba(0,0,0,${(0.34 - up * 0.12).toFixed(3)}))` };
+    }
+    case "sway_3d":
+      return { transform: `perspective(${(1300 * unit).toFixed(0)}px) rotateY(${deg(wave(0.2) * 15)}) rotateX(${deg(Math.cos(t * Math.PI * 0.52) * 5)}) translateY(${px(wave(0.26) * 5)})` };
+    case "shimmer": {
+      // A band of light is a band of shade the other way round, and shade needs nothing to be drawn on top.
+      const image = `linear-gradient(108deg, #000 40%, rgba(0,0,0,${(1 - amount * 0.62).toFixed(3)}) 50%, #000 60%)`;
+      const at = `${(130 - ((t * 0.5) % 1) * 160).toFixed(2)}% 50%`;
+      return { maskImage: image, WebkitMaskImage: image, maskSize: "300% 100%", WebkitMaskSize: "300% 100%", maskPosition: at, WebkitMaskPosition: at, maskClip: "no-clip", filter: `brightness(${(1 + amount * 0.16).toFixed(3)})` };
+    }
+    case "push_in":
+      return { transform: `scale(${(1 + (1 - Math.exp(-t * 0.16)) * 0.22 * amount * 2).toFixed(5)})` };
+    case "nudge": {
+      const beat = t % 2.4;
+      const force = Math.exp(-beat * 5.5) * Math.sin(beat * 26);
+      return { transform: `rotate(${deg(force * 5)}) scale(${(1 + Math.exp(-beat * 6) * 0.05 * amount * 2).toFixed(4)})` };
+    }
+    case "boil": {
+      const step = Math.floor(t * 8);
+      return { transform: `translate(${px(jitter(step) * 2.4)}, ${px(jitter(step + 17) * 2.4)}) rotate(${deg(jitter(step + 5) * 0.7)})` };
+    }
+    case "hue":
+      return { filter: `hue-rotate(${((t * 70 * amount * 2) % 360).toFixed(1)}deg)` };
     case "float":
       return { transform: `translateY(${px(wave(0.35) * 14)})` };
     case "pulse": {

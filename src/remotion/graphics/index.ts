@@ -2,8 +2,14 @@ import type { Param } from "../../types/timeline";
 import * as accents from "./accents";
 import * as backdrops from "./backdrops";
 import * as camera from "./camera";
+import * as data from "./data";
 import { resolveParams, type GraphicDef } from "./define";
+import * as glass from "./glass";
+import * as interfaces from "./interface";
+import * as kinetic from "./kinetic";
+import * as light from "./light";
 import * as mockups from "./mockups";
+import * as sketch from "./sketch";
 import * as social from "./social";
 import * as sound from "./sound";
 import * as story from "./story";
@@ -11,6 +17,12 @@ import * as text from "./text";
 
 /** Every motion graphic by the name stored in a project. Names are written to be read: "word_reveal" shows as "Word reveal". */
 export const MOTION_GRAPHICS: Record<string, GraphicDef> = {
+  keynote_headline: kinetic.headline, editorial_headline: kinetic.editorialHeadline, video_in_type: kinetic.videoText, slab_title: kinetic.slabs, flap_board: kinetic.flapBoard, deep_type: kinetic.deepType, turning_badge: kinetic.roundBadge, designer_cursor: kinetic.selection, fading_lines: kinetic.lineByLine,
+  glass_panel: glass.glassPanel, live_pill: glass.liveIsland, glass_name: glass.glassName, voice_note: glass.voiceNote, now_playing: glass.nowPlaying, ai_prompt: glass.aiPrompt,
+  glowing_chart: data.areaChart, activity_rings: data.activityRings, bento_stats: data.bento, bar_race: data.barRace, dot_matrix: data.dotMatrix, to_scale: data.bubbles, activity_grid: data.activityGrid, globe: data.globe, connected: data.connected,
+  scribble: sketch.scribble, torn_paper: sketch.paperStrips, cutout_letters: sketch.cutoutLetters, sticky_note: sketch.stickyNote, hand_list: sketch.handList, photo_pile: sketch.photoPile,
+  keyboard_keys: interfaces.keyboardKeys, article: interfaces.article, calendar_page: interfaces.calendarPage, price_drop: interfaces.priceDrop, review: interfaces.review, live_reactions: interfaces.reactions,
+  glowing_edges: light.glowFrame, lens_flare: light.lensFlare, light_sweep: light.lightBeam,
   word_reveal: text.wordReveal, highlighter: text.highlighter, scramble: text.scramble, sliced_title: text.slicedTitle, text_rows: text.ticker, wave_text: text.waveText,
   shine_text: text.shineText, outline_fill: text.outlineFill, echo_text: text.echoText, word_swap: text.wordSwap, stacked_type: text.bigType, neon_sign: text.neonSign, sticker_text: text.stickerText,
   burst: accents.burst, confetti: accents.confetti, spotlight: accents.spotlight, speed_lines: accents.speedLines, moving_arrows: accents.arrows, pulse_rings: accents.rings, icon_badge: accents.iconBadge, twinkles: accents.sparkles,
@@ -19,6 +31,7 @@ export const MOTION_GRAPHICS: Record<string, GraphicDef> = {
   viewfinder: camera.viewfinder, cinema_bars: camera.letterbox, camcorder: camera.camcorder, progress_bar: camera.progressBar, news_bar: camera.newsTicker, border: camera.borderFrame,
   voice_visualiser: sound.visualizer,
   subscribe: social.subscribe, poll: social.poll, where_to_follow: social.handles, end_screen: social.endScreen,
+  backdrop_mesh: light.meshBackdrop, backdrop_beams: light.beamsBackdrop, backdrop_stars: light.starfield, backdrop_silk: light.silkBackdrop,
   backdrop_aurora: backdrops.aurora, backdrop_grid: backdrops.gridFloor, backdrop_dots: backdrops.dotWave, backdrop_dither: backdrops.ditherHills, backdrop_shapes: backdrops.floatingShapes, backdrop_sunburst: backdrops.sunburst,
 };
 

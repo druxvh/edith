@@ -42,6 +42,9 @@ export const PresetIdSchema = z.enum([
   "swiss-grid",
   "broadcast",
   "soft-studio",
+  "keynote",
+  "liquid-glass",
+  "paper",
 ]);
 export type PresetId = z.infer<typeof PresetIdSchema>;
 
@@ -68,6 +71,8 @@ export const TRANSITION_KINDS = [
   "crash_zoom", "dolly", "roll_through", "lens", "stretch",
   // Film and light
   "film_roll", "tv_off", "strobe", "spotlight", "mirror",
+  // Modern
+  "depth_push", "card_swap", "feed_swipe", "parallax", "glide_blur", "fluted", "glass_orb", "light_edge", "curve", "stairs", "gradient_wash", "shockwave", "focus_pull", "warp", "aperture", "snapshot", "paper_tear",
 ] as const;
 export const TransitionKindSchema = z.enum(TRANSITION_KINDS);
 export type TransitionKind = z.infer<typeof TransitionKindSchema>;
@@ -75,13 +80,22 @@ export type TransitionKind = z.infer<typeof TransitionKindSchema>;
 export const DirectionSchema = z.enum(["left", "right", "up", "down"]);
 export type Direction = z.infer<typeof DirectionSchema>;
 
-export const EASES = ["smooth", "linear", "ease_in", "ease_out", "snappy", "back", "bounce", "elastic"] as const;
+export const EASES = ["smooth", "linear", "ease_in", "ease_out", "snappy", "back", "bounce", "elastic", "glide", "swift", "spring", "anticipate"] as const;
 export const EaseSchema = z.enum(EASES);
 export type Ease = z.infer<typeof EaseSchema>;
+
+/** Typefaces that can be chosen by hand. A look brings its own. */
+export const TYPEFACE_IDS = [
+  "geist", "inter-tight", "montserrat", "poppins", "space-grotesk", "funnel", "bricolage", "unbounded", "syne", "archivo-black", "anton", "bebas",
+  "instrument-serif", "playfair", "caveat", "marker", "geist-mono", "doto",
+] as const;
+export const TypefaceSchema = z.enum(TYPEFACE_IDS);
+export type TypefaceId = z.infer<typeof TypefaceSchema>;
 
 export const CAPTION_MODES = [
   "underline", "pill", "pop", "karaoke", "box", "plain", "glow", "word",
   "highlighter", "stack", "bounce", "scatter", "typed", "outline", "gradient",
+  "blur_in", "glass", "serif_mix", "spotlight", "roll", "chips", "magnet", "block",
 ] as const;
 export const CaptionModeSchema = z.enum(CAPTION_MODES);
 export type CaptionMode = z.infer<typeof CaptionModeSchema>;
@@ -402,7 +416,9 @@ export const TransformSchema = z.object({
 export type Transform = z.infer<typeof TransformSchema>;
 
 export const MOTION_KINDS = [
-  "none", "fade", "rise", "drop", "from_left", "from_right", "zoom", "pop", "shrink", "blur",
+  "none", "fade", "rise",
+  "blur_rise", "mask_up", "mask_side", "glide_in", "float_3d", "zoom_blur", "soft_wipe", "soft_circle", "flash_in", "squash", "page_open", "slant", "halftone",
+  "drop", "from_left", "from_right", "zoom", "pop", "shrink", "blur",
   "wipe_right", "wipe_up", "center_out", "circle", "flip_x", "flip_y", "swing", "roll", "stamp", "glitch", "elastic_drop",
   "unfold", "slam", "spiral", "skate", "drift", "jelly", "scan", "flicker", "hinge", "diamond", "tilt_up", "whip",
 ] as const;
@@ -410,7 +426,8 @@ export const MotionKindSchema = z.enum(MOTION_KINDS);
 export type MotionKind = z.infer<typeof MotionKindSchema>;
 
 export const LOOP_KINDS = [
-  "none", "float", "pulse", "breathe", "sway", "wiggle", "shake", "tilt", "spin", "blink",
+  "none", "levitate", "sway_3d", "shimmer", "push_in", "nudge", "boil", "hue",
+  "float", "pulse", "breathe", "sway", "wiggle", "shake", "tilt", "spin", "blink",
   "bob", "orbit", "heartbeat", "swing", "glow", "flicker", "drift", "stutter",
 ] as const;
 export const LoopKindSchema = z.enum(LOOP_KINDS);
@@ -431,6 +448,7 @@ export const StyleOverrideSchema = z.object({
   accent: zColor().optional(),
   surface: zColor().optional(),
   text: zColor().optional(),
+  font: TypefaceSchema.optional(),
 });
 export type StyleOverride = z.infer<typeof StyleOverrideSchema>;
 
@@ -592,6 +610,8 @@ export const CaptionBlockSchema = z.object({
 export type CaptionBlock = z.infer<typeof CaptionBlockSchema>;
 
 /** Changes to the look's caption style. Left out, a setting follows the look. */
+export const CAPTION_ENTRANCES = ["none", "fade", "pop", "rise", "blur", "slide", "zoom", "tilt", "wipe"] as const;
+export const CAPTION_EXITS = ["none", "fade", "sink", "blur", "shrink", "lift"] as const;
 export const CaptionOverrideSchema = z.object({
   mode: CaptionModeSchema,
   uppercase: z.boolean(),
@@ -603,8 +623,39 @@ export const CaptionOverrideSchema = z.object({
   color: zColor(),
   highlight: zColor(),
   font: z.enum(["body", "heading", "numeric"]),
-  /** How each new phrase arrives. */
-  enter: z.enum(["none", "fade", "pop", "rise", "blur", "slide"]),
+  /** A typeface of its own. Wins over `font`. */
+  typeface: TypefaceSchema,
+  weight: z.number().int().min(100).max(900),
+  italic: z.boolean(),
+  /** Space between letters, in ems. */
+  tracking: z.number().min(-0.12).max(0.5),
+  lineHeight: z.number().min(0.7).max(2.2),
+  align: z.enum(["left", "center", "right"]),
+  /** Widest a line may be, as a share of the frame. */
+  width: z.number().min(0.15).max(1),
+  /** Sideways from the middle, as a share of the frame. */
+  offset: z.number().min(-0.5).max(0.5),
+  /** Degrees. */
+  tilt: z.number().min(-30).max(30),
+  /** What is behind the words. Left out, the style decides. */
+  backdrop: z.enum(["none", "box", "lines", "glass"]),
+  backdropColor: zColor(),
+  backdropOpacity: z.number().min(0).max(1),
+  backdropRadius: z.number().min(0).max(80),
+  backdropPadding: z.number().min(0).max(80),
+  /** Pixels of the 1080px design. */
+  outline: z.number().min(0).max(24),
+  outlineColor: zColor(),
+  shadow: z.number().min(0).max(1),
+  glow: z.number().min(0).max(1),
+  /** How visible words are before they are said. */
+  upcoming: z.number().min(0).max(1),
+  /** Size of the word being said, next to the others. */
+  activeScale: z.number().min(0.7).max(2),
+  /** How each new phrase arrives, how it goes, and how fast everything moves. */
+  enter: z.enum(CAPTION_ENTRANCES),
+  leave: z.enum(CAPTION_EXITS),
+  speed: z.number().min(0.3).max(3),
   /** Words that carry the point are drawn larger. */
   emphasis: z.boolean(),
   /** Highlights use each speaker's own colour. */

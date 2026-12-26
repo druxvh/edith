@@ -63,6 +63,7 @@ export const gauge = define({
   category: "Story",
   seconds: 4,
   layout: "card",
+  sheet: true,
   fields: {
     title: field.text("Title", "Confidence", { max: 60 }),
     value: field.number("Value", 82, 0, 1000, 1),
@@ -107,6 +108,7 @@ export const ranking = define({
   category: "Story",
   seconds: 6,
   layout: "card",
+  sheet: true,
   fields: {
     title: field.text("Title", "Top three", { max: 60 }),
     items: field.list("Items, best first", ["First place", "Second place", "Third place"], 5, "Item"),
@@ -142,6 +144,7 @@ export const peopleGrid = define({
   category: "Story",
   seconds: 4.5,
   layout: "card",
+  sheet: true,
   fields: {
     count: field.number("How many", 7, 0, 50, 1),
     total: field.number("Out of", 10, 1, 50, 1),
@@ -228,6 +231,7 @@ export const quoteCard = define({
   category: "Story",
   seconds: 5,
   layout: "card",
+  sheet: true,
   fields: {
     quote: field.text("Quote", "Good design is as little design as possible.", { long: true, max: 220 }),
     name: field.text("Who said it", "Full name", { max: 60 }),
@@ -264,6 +268,7 @@ export const definition = define({
   category: "Story",
   seconds: 5,
   layout: "card",
+  sheet: true,
   fields: {
     term: field.text("Term", "cookie", { max: 40 }),
     kind: field.text("Kind", "noun", { max: 24 }),
@@ -294,6 +299,7 @@ export const featureTable = define({
   category: "Story",
   seconds: 6,
   layout: "card",
+  sheet: true,
   fields: {
     left: field.text("First column", "Before", { max: 20 }),
     right: field.text("Second column", "After", { max: 20 }),

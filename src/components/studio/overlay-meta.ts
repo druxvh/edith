@@ -1,4 +1,4 @@
-import { AppWindow, ArrowDownRight, AudioLines, ChartColumnBig, ChartLine, ChartPie, Hash, Heading, ImageIcon, Images, Keyboard, ListChecks, ListOrdered, MessageSquare, Quote, Scale, Shapes, Sparkles, SunMedium, Timer, Type, UserRound, UserRoundPlus, Video, Wallpaper, WholeWord, type LucideIcon } from "lucide-react";
+import { AppWindow, ArrowDownRight, AudioLines, ChartColumnBig, ChartLine, ChartPie, ChartSpline, Hash, Heading, ImageIcon, Images, Keyboard, ListChecks, ListOrdered, MessageSquare, PanelsTopLeft, PencilLine, Quote, Scale, Shapes, Sparkles, SunMedium, Timer, Type, UserRound, UserRoundPlus, Video, Wallpaper, WholeWord, type LucideIcon } from "lucide-react";
 import { graphicDef } from "@/remotion/graphics";
 import type { MotionCategory } from "@/remotion/graphics/define";
 import type { OverlayBlock, OverlayType } from "@/types/timeline";
@@ -9,7 +9,7 @@ const ICONS: Record<OverlayType, LucideIcon> = {
   countdown: Timer, typewriter: Keyboard, media: ImageIcon, annotation: Shapes, motion: Sparkles,
 };
 const MOTION_ICONS: Record<MotionCategory, LucideIcon> = {
-  "Text effects": WholeWord, Accents: SunMedium, Story: ListOrdered, Mockups: AppWindow, Camera: Video, Sound: AudioLines, Social: UserRoundPlus, Backdrops: Wallpaper,
+  "Text effects": WholeWord, Glass: PanelsTopLeft, Data: ChartSpline, Sketch: PencilLine, Accents: SunMedium, Story: ListOrdered, Mockups: AppWindow, Camera: Video, Sound: AudioLines, Social: UserRoundPlus, Backdrops: Wallpaper,
 };
 export const overlayIcon = (overlay: OverlayBlock): LucideIcon =>
   overlay.type === "motion" ? (MOTION_ICONS[graphicDef(overlay.props.kind)?.category as MotionCategory] ?? Sparkles) : ICONS[overlay.type];

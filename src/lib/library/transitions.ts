@@ -11,7 +11,7 @@ export interface TransitionTemplate {
   color?: string;
   frames: number;
 }
-export const TRANSITION_CATEGORIES = ["Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
+export const TRANSITION_CATEGORIES = ["Modern", "Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
 export type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number];
 
 type Row = [name: string, kind: TransitionKind, frames: number, extra?: Partial<TransitionTemplate>];
@@ -19,6 +19,29 @@ const group = (category: TransitionCategory, rows: Row[]): TransitionTemplate[] 
   rows.map(([name, kind, frames, extra]) => ({ id: `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, category, kind, frames, ...extra }));
 
 export const TRANSITIONS: TransitionTemplate[] = [
+  ...group("Modern", [
+    ["Fluted glass", "fluted", 26, { intensity: 0.5 }],
+    ["Depth push", "depth_push", 24, { direction: "left" }],
+    ["Depth push up", "depth_push", 24, { direction: "up" }],
+    ["Card swap", "card_swap", 34, { direction: "left" }],
+    ["Feed swipe", "feed_swipe", 20, { direction: "up" }],
+    ["Glass orb", "glass_orb", 34],
+    ["Edge of light", "light_edge", 26, { direction: "right" }],
+    ["Glide", "glide_blur", 18, { direction: "left" }],
+    ["Glide up", "glide_blur", 18, { direction: "up" }],
+    ["Parallax", "parallax", 24, { direction: "left" }],
+    ["Parallax up", "parallax", 24, { direction: "up" }],
+    ["Curved sheets", "curve", 28, { direction: "up" }],
+    ["Curved sheets left", "curve", 28, { direction: "left" }],
+    ["Staircase", "stairs", 30, { direction: "up" }],
+    ["Colour wash", "gradient_wash", 30, { direction: "right" }],
+    ["Focus pull", "focus_pull", 26],
+    ["Warp", "warp", 26],
+    ["Shockwave", "shockwave", 22],
+    ["Aperture", "aperture", 26],
+    ["Snapshot", "snapshot", 40, { direction: "right" }],
+    ["Torn page", "paper_tear", 24, { direction: "right" }],
+  ]),
   ...group("Camera", [
     ["Crash zoom", "crash_zoom", 16, { intensity: 0.6 }],
     ["Mirror whip", "mirror", 16, { direction: "left", intensity: 0.6 }],
@@ -131,4 +154,6 @@ export const TRANSITION_NAMES: Record<TransitionKind, string> = {
   circles: "Halftone", hexagons: "Hexagons", star: "Star", brush: "Brush strokes", blocks: "Colour blocks",
   crash_zoom: "Crash zoom", dolly: "Look through", roll_through: "Tilt roll", lens: "Lens", stretch: "Stretch",
   film_roll: "Film roll", tv_off: "TV off", strobe: "Flicker cut", spotlight: "Spotlight", mirror: "Mirror whip",
+  depth_push: "Depth push", card_swap: "Card swap", feed_swipe: "Feed swipe", parallax: "Parallax", glide_blur: "Glide", fluted: "Fluted glass", glass_orb: "Glass orb", light_edge: "Edge of light", curve: "Curved sheets",
+  stairs: "Staircase", gradient_wash: "Colour wash", shockwave: "Shockwave", focus_pull: "Focus pull", warp: "Warp", aperture: "Aperture", snapshot: "Snapshot", paper_tear: "Torn page",
 };

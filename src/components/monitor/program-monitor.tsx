@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { IconButton } from "@/components/bench/icon-button";
 import { exportStill } from "@/components/export/still";
 import { heldItem } from "@/components/library/drag";
-import { dragOnCanvas, NO_GUIDES, type Guides } from "@/components/monitor/canvas-drag";
+import { dragCaptions, dragOnCanvas, NO_GUIDES, type Guides } from "@/components/monitor/canvas-drag";
 import { HoverBox, TransformBox } from "@/components/monitor/transform-box";
 import { addFile, addGraphic, applyFix, applyLook, applyMotion, applyMove, applyStage, applyTransition, jumpToEdit, nudgeOnCanvas, reveal } from "@/components/studio/actions";
 import { templateById } from "@/components/timeline/timeline";
@@ -90,6 +90,7 @@ export function ProgramMonitor() {
     canvas.current?.focus({ preventScroll: true });
     if (reframing) return reframe(event);
     const hit = at(event.clientX, event.clientY);
+    if (hit?.track === "caption" && canvas.current) return dragCaptions(event, { root: canvas.current, onGuides: setGuides, onMoved: () => (dragged.current = true) });
     if (hit?.track !== "overlay" || !canvas.current) return;
     // A press picks the graphic and a drag moves it straight away, without a click first.
     select(hit);

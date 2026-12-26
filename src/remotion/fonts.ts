@@ -7,6 +7,7 @@ import { loadFont as loadBricolage } from "@remotion/google-fonts/BricolageGrote
 import { loadFont as loadGeist } from "@remotion/google-fonts/Geist";
 import { loadFont as loadGeistMono } from "@remotion/google-fonts/GeistMono";
 import { loadFont as loadInterTight } from "@remotion/google-fonts/InterTight";
+import { loadFont as loadInstrumentSerif } from "@remotion/google-fonts/InstrumentSerif";
 import { loadFont as loadNewsreader } from "@remotion/google-fonts/Newsreader";
 import { loadFont as loadOutfit } from "@remotion/google-fonts/Outfit";
 import { loadFont as loadPlusJakartaSans } from "@remotion/google-fonts/PlusJakartaSans";
@@ -19,7 +20,9 @@ const subsets: ["latin"] = ["latin"];
 
 loadNewsreader("normal", { weights: ["400", "500"], subsets });
 loadNewsreader("italic", { weights: ["500"], subsets });
-loadGeist("normal", { weights: ["400", "500", "600"], subsets });
+loadGeist("normal", { weights: ["400", "500", "600", "700"], subsets });
+loadInstrumentSerif("normal", { weights: ["400"], subsets });
+loadInstrumentSerif("italic", { weights: ["400"], subsets });
 loadGeistMono("normal", { weights: ["400", "500"], subsets });
 loadPlusJakartaSans("normal", { weights: ["500", "700", "800"], subsets });
 loadArchivoBlack("normal", { weights: ["400"], subsets });

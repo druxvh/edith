@@ -127,6 +127,10 @@ function OverlaySlot({ overlay, children }: { overlay: OverlayBlock; children: R
   );
 }
 
+/** Drawn as one card, which moves itself. Motion graphics say so in their definition. */
+const SHEETS = new Set<OverlayBlock["type"]>(["stat_counter", "bar_chart", "donut_chart", "progress_steps", "broll_card", "line_chart", "comparison", "checklist"]);
+const isSheet = (overlay: OverlayBlock) => (overlay.type === "motion" ? graphicDef(overlay.props.kind)?.sheet === true : SHEETS.has(overlay.type));
+
 /** Reads the block's position, keyframes and animations for this frame and hands them down. */
 function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
   const frame = useCurrentFrame();
@@ -140,6 +144,7 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
     ...motionStyles(motion, frame, overlay.durationInFrames, fps, unit),
     ownsIn: motion?.in !== undefined,
     ownsOut: motion?.out !== undefined,
+    sheet: isSheet(overlay),
   };
   const content = renderOverlay(overlay);
   return (

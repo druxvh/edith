@@ -1,4 +1,4 @@
-import type { Marker, TimelineProject } from "../../types/timeline";
+import type { Keyframe, Marker, OverlayBlock, TimelineProject } from "../../types/timeline";
 import { deleteSegment } from "./segment-edit";
 import { layerById } from "./layers";
 
@@ -48,8 +48,27 @@ export function aspectOf({ width, height }: Pick<TimelineProject, "width" | "hei
   });
 }
 
+/** How far from the middle things may sit in each shape, next to 16:9. Narrow frames leave little room at the sides. */
+const REACH: Record<AspectRatio, { x: number; y: number }> = { "16:9": { x: 1, y: 1 }, "1:1": { x: 0.26, y: 1 }, "4:5": { x: 0.26, y: 1.2 }, "9:16": { x: 0.26, y: 1.45 } };
+
+type Placed = Pick<OverlayBlock, "transform" | "keyframes">;
+/** Moves a graphic that was placed in one shape of frame to where it belongs in another, so it stays in the picture. */
+export function refit<T extends Placed>(block: T, from: AspectRatio, to: AspectRatio): T {
+  const [x, y] = [REACH[to].x / REACH[from].x, REACH[to].y / REACH[from].y];
+  if ((x === 1 && y === 1) || (!block.transform && !block.keyframes)) return block;
+  const keys = (list: Keyframe[] | undefined, share: number) => list?.map((key) => ({ ...key, value: Math.round(key.value * share) }));
+  const { transform, keyframes } = block;
+  return {
+    ...block,
+    ...(transform && { transform: { ...transform, x: Math.round(transform.x * x), y: Math.round(transform.y * y) } }),
+    ...(keyframes && { keyframes: { ...keyframes, ...(keyframes.x && { x: keys(keyframes.x, x) }), ...(keyframes.y && { y: keys(keyframes.y, y) }) } }),
+  };
+}
+
 export function setAspect(project: TimelineProject, aspect: AspectRatio): TimelineProject {
-  return aspectOf(project) === aspect ? project : { ...project, ...ASPECTS[aspect] };
+  const from = aspectOf(project);
+  if (from === aspect) return project;
+  return { ...project, ...ASPECTS[aspect], overlays: project.overlays.map((overlay) => refit(overlay, from, aspect)) };
 }
 
 /* ------------------------------------------------------------------ */

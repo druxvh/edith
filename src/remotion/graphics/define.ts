@@ -35,7 +35,7 @@ export const field = {
   icon: (label: string, value: string) => ({ type: "icon" as const, label, value }),
 };
 
-export const MOTION_CATEGORIES = ["Text effects", "Accents", "Story", "Mockups", "Camera", "Sound", "Social", "Backdrops"] as const;
+export const MOTION_CATEGORIES = ["Text effects", "Glass", "Data", "Sketch", "Story", "Mockups", "Accents", "Social", "Camera", "Sound", "Backdrops"] as const;
 export type MotionCategory = (typeof MOTION_CATEGORIES)[number];
 
 /**
@@ -49,6 +49,8 @@ export interface GraphicDef<F extends Fields = Fields> {
   category: MotionCategory;
   seconds: number;
   layout: GraphicLayout;
+  /** One sheet of the look's material, which puts its animations on itself with `useSheet` (as `Card` and `Pane` do). */
+  sheet?: boolean;
   fields: F;
   Component: ComponentType<Params<F>>;
 }

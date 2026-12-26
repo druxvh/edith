@@ -294,7 +294,7 @@ export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">,
   const current = selection();
   const chosen = current?.track === "layer" ? layerById(p, current.id) : undefined;
   const target = layer ?? (chosen?.kind === "graphics" && !chosen.locked && !chosen.hidden ? chosen.id : undefined);
-  const block = position ? ({ ...template.block, placement: "center", transform: { ...(template.block.transform ?? edit.IDENTITY), ...position } } as edit.NewOverlay) : template.block;
+  const block = position ? ({ ...template.block, placement: "center", transform: { ...(template.block.transform ?? edit.IDENTITY), ...position } } as edit.NewOverlay) : edit.refit(template.block, "16:9", edit.aspectOf(p));
   const options = { durationInFrames: Math.round(template.seconds * p.fps), newLayer: newId("layer") };
   const next = (target && edit.addOverlay(p, block, atFrame, id, { ...options, layer: target })) || edit.addOverlay(p, block, atFrame, id, options);
   if (!next) {
@@ -308,7 +308,7 @@ export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">,
 /** Swaps the selected graphic for another from the library, keeping its place and time. */
 export function swapGraphic(template: Pick<GraphicTemplate, "block">, id = selectedOverlay()?.id): void {
   if (!id) return;
-  editProject((p) => edit.replaceOverlay(p, id, template.block));
+  editProject((p) => edit.replaceOverlay(p, id, edit.refit(template.block, "16:9", edit.aspectOf(p))));
   present({ track: "overlay", id });
 }
 

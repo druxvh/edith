@@ -7,7 +7,8 @@ import { useBlockMotion } from "../motion";
  * three can fight over one `transform`. The studio finds it by `data-hit`.
  */
 export function Hit({ children, style, fill }: { children: ReactNode; style?: CSSProperties; fill?: boolean }) {
-  const { transform, edge, loop } = useBlockMotion();
+  const { transform, sheet, ...motion } = useBlockMotion();
+  const { edge, loop } = sheet ? { edge: {}, loop: {} } : motion;
   // Inside a frame-sized block the wrappers must be frame-sized too, not as tall as their content.
   const size: CSSProperties = fill ? { width: "100%", height: "100%" } : {};
   return (

@@ -11,6 +11,22 @@ const bounceOut = (t: number): number => {
   return n * (t - 2.625 / d) ** 2 + 0.984375;
 };
 
+/** A CSS cubic-bezier. The curve only ever moves forward in x, so a short bisection finds the moment. */
+const bezier = (x1: number, y1: number, x2: number, y2: number) => {
+  const at = (a: number, b: number, s: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s ** 2 * (1 - s) + s ** 3;
+  return (t: number): number => {
+    if (t <= 0 || t >= 1) return t;
+    let low = 0;
+    let high = 1;
+    for (let i = 0; i < 22; i++) {
+      const mid = (low + high) / 2;
+      if (at(x1, x2, mid) < t) low = mid;
+      else high = mid;
+    }
+    return at(y1, y2, (low + high) / 2);
+  };
+};
+
 const CURVES: Record<Ease, (t: number) => number> = {
   linear: (t) => t,
   smooth: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
@@ -20,9 +36,14 @@ const CURVES: Record<Ease, (t: number) => number> = {
   back: (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
   bounce: bounceOut,
   elastic: (t) => (t === 0 || t === 1 ? t : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
+  glide: bezier(0.76, 0, 0.18, 1),
+  swift: bezier(0.16, 1, 0.3, 1),
+  // One soft swing past the mark, the way interfaces settle now.
+  spring: (t) => (t === 0 || t === 1 ? t : 1 - Math.exp(-5.4 * t) * Math.cos(t * 5.6) * (1 - t) ** 0.4),
+  anticipate: bezier(0.6, -0.34, 0.2, 1.12),
 };
 
-/** Eases a 0–1 progress. Input is clamped; `back`, `bounce` and `elastic` may overshoot. */
+/** Eases a 0–1 progress. Input is clamped; `back`, `bounce`, `elastic`, `spring` and `anticipate` may overshoot. */
 export const ease = (kind: Ease, t: number): number => CURVES[kind](Math.min(1, Math.max(0, t)));
 
 /** The value on a given frame of the block. Before the first and after the last key it holds. */

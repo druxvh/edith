@@ -53,6 +53,7 @@ export const poll = define({
   category: "Social",
   seconds: 5,
   layout: "card",
+  sheet: true,
   fields: {
     question: field.text("Question", "Tabs or spaces?", { max: 80 }),
     options: field.table("Answers", [{ label: "Tabs", value: 42 }, { label: "Spaces", value: 58 }], 5),

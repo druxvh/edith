@@ -4,6 +4,7 @@ import type { Direction, Ease, TransitionKind } from "../../types/timeline";
 import { coverScale } from "./camera";
 import { hash, jitter } from "./noise";
 import { drawnLook, type DrawnKind } from "./drawn-transitions";
+import { modernLook, type ModernKind } from "./modern-transitions";
 
 /**
  * Every transition as plain styles for a progress from 0 to 1. The video, the export and the
@@ -86,11 +87,16 @@ const DRAWN: ReadonlySet<TransitionKind> = new Set<DrawnKind>([
   "fold", "tumble", "carousel", "dither", "pixelate", "scanlines", "tiles", "slices", "datamosh", "ink", "liquid", "burn", "ripple", "smoke",
   "circles", "hexagons", "star", "brush", "blocks", "crash_zoom", "dolly", "roll_through", "lens", "stretch", "film_roll", "tv_off", "strobe", "spotlight", "mirror",
 ]);
+const MODERN: ReadonlySet<TransitionKind> = new Set<ModernKind>([
+  "depth_push", "card_swap", "feed_swipe", "parallax", "glide_blur", "fluted", "glass_orb", "light_edge", "curve", "stairs", "gradient_wash", "shockwave", "focus_pull", "warp", "aperture", "snapshot", "paper_tear",
+]);
+const isModern = (kind: TransitionKind): kind is ModernKind => MODERN.has(kind);
 const isDrawn = (kind: TransitionKind): kind is DrawnKind => DRAWN.has(kind);
 
 export function transitionLook(kind: TransitionKind, progress: number, params: TransitionParams): TransitionLook {
   const p = clamp01(progress);
   if (isDrawn(kind)) return drawnLook(kind, p, params);
+  if (isModern(kind)) return modernLook(kind, p, params);
   const e = ease(params.ease, p);
   const { direction, intensity, width, height, color, accents } = params;
   const [dx, dy] = VECTOR[direction];
@@ -413,13 +419,31 @@ export const TRANSITION_USES: Record<TransitionKind, { direction?: boolean; inte
   strobe: { intensity: true, color: true },
   spotlight: { ease: true },
   mirror: { direction: true, intensity: true },
+  depth_push: { direction: true, intensity: true, ease: true },
+  card_swap: { direction: true, intensity: true },
+  feed_swipe: { direction: true, intensity: true, ease: true },
+  parallax: { direction: true, intensity: true, ease: true },
+  glide_blur: { direction: true, intensity: true, ease: true },
+  fluted: { intensity: true },
+  glass_orb: { intensity: true },
+  light_edge: { direction: true, intensity: true, color: true, ease: true },
+  curve: { direction: true, intensity: true },
+  stairs: { direction: true, color: true },
+  gradient_wash: { direction: true, intensity: true },
+  shockwave: { intensity: true, color: true },
+  focus_pull: { intensity: true },
+  warp: { intensity: true },
+  aperture: { intensity: true, color: true },
+  snapshot: { direction: true, intensity: true, color: true },
+  paper_tear: { direction: true, intensity: true, color: true },
 };
 
-const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right" };
+const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right", feed_swipe: "up", light_edge: "right", curve: "up", stairs: "up", gradient_wash: "right", paper_tear: "right" };
 export const defaultDirection = (kind: TransitionKind): Direction => DEFAULT_DIRECTION[kind] ?? "left";
 const DEFAULT_COLOR: Partial<Record<TransitionKind, string>> = {
   flash: "#FFFFFF", fold: "#F4F1EA", dither: "#FFFFFF", scanlines: "#BFF3FF", tiles: "#FFFFFF", slices: "#FFFFFF", ink: "#0B0D12", ripple: "#FFFFFF",
   smoke: "#E9EDF5", circles: "#FFFFFF", hexagons: "#7CC4FF", brush: "#FFFFFF", lens: "#FFFFFF", tv_off: "#E8F6FF",
+  light_edge: "#9CC9FF", stairs: "#0B0D12", shockwave: "#BFD9FF", aperture: "#0D0E11", snapshot: "#FFFFFF", paper_tear: "#F6F1E6",
 };
 export const defaultColor = (kind: TransitionKind): string => DEFAULT_COLOR[kind] ?? "#000000";
 export const DEFAULT_INTENSITY = 0.5;

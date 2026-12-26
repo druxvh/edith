@@ -2,7 +2,7 @@ import { GRAPHICS_LAYER, layerById } from "../edl/layers";
 import { addAudio, addOverlay, openCuts, setTransition, transformAt } from "../edl/edit";
 import { sourceEnd } from "../edl/segments";
 import type { AspectRatio } from "../edl/edit";
-import { ASPECTS } from "../edl/edit";
+import { setAspect } from "../edl/edit";
 import type { ARollSegment, CameraMove, CaptionOverride, Look, PresetId, TimelineProject, TransitionKind } from "../../types/timeline";
 import { SOUNDS } from "./animations";
 
@@ -43,7 +43,7 @@ function jumps(project: TimelineProject): ARollSegment[] {
 }
 
 const cook = ({ look, captions, colour, moves, transitions, aspect, extras }: Settings): Recipe["apply"] => (start, newId) => {
-  const project: TimelineProject = { ...start, activePresetId: look, captionStyle: captions, ...(aspect && ASPECTS[aspect]), transitions: [] };
+  const project: TimelineProject = { ...(aspect ? setAspect(start, aspect) : start), activePresetId: look, captionStyle: captions, transitions: [] };
   const clips = project.aRollSegments.map((clip, i): ARollSegment => {
     const long = clip.durationInFrames > project.fps * 1.2;
     return {
@@ -92,6 +92,45 @@ export const RECIPES: Recipe[] = [
       moves: { kinds: ["zoom_steps", "push_in", "snap_zoom"], amount: 0.45 },
       transitions: { kinds: ["crash_zoom", "whip", "stretch"], frames: 14, every: 2, intensity: 0.6 },
       extras: all(whooshes("whoosh"), throughout("progress_bar", { place: "top", thickness: 14 })),
+    }),
+  },
+  {
+    id: "launch-film",
+    name: "Launch film",
+    description: "Black, white and calm, like a product reveal.",
+    does: ["Keynote look", "Captions that come into focus", "Slow push", "Depth and focus transitions"],
+    apply: cook({
+      look: "keynote",
+      captions: { mode: "blur_in", typeface: "geist", weight: 600, color: "#FFFFFF", maxWords: 6 },
+      colour: "clean",
+      moves: { kinds: ["push_in", "pull_out"], amount: 0.2 },
+      transitions: { kinds: ["depth_push", "focus_pull", "light_edge"], frames: 24, every: 2 },
+    }),
+  },
+  {
+    id: "liquid-glass",
+    name: "Liquid glass",
+    description: "Clear panes over the picture, soft and bright.",
+    does: ["Liquid glass look", "Glass captions", "Glass transitions", "Gentle drift"],
+    apply: cook({
+      look: "liquid-glass",
+      captions: { mode: "glass", color: "#FFFFFF", maxWords: 5 },
+      colour: "clean",
+      moves: { kinds: ["drift", "push_in"], amount: 0.2 },
+      transitions: { kinds: ["fluted", "glass_orb", "parallax"], frames: 28, every: 2 },
+    }),
+  },
+  {
+    id: "paper-cut",
+    name: "Paper cut",
+    description: "Ink, tall serifs and torn pages. Feels made by hand.",
+    does: ["Paper look", "Serif accent captions", "Torn page and snapshot cuts", "Matte colour"],
+    apply: cook({
+      look: "paper",
+      captions: { mode: "serif_mix", typeface: "geist", weight: 600, color: "#FFFFFF", highlight: "#FFD9A8", maxWords: 5 },
+      colour: "matte",
+      moves: { kinds: ["push_in", "handheld"], amount: 0.2 },
+      transitions: { kinds: ["paper_tear", "snapshot"], frames: 28, every: 2 },
     }),
   },
   {

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { clamp01, useEnter, useExit } from "../motion";
+import { clamp01, useEnter, useExit, useSheet } from "../motion";
 import { useCanvas, useTheme } from "../theme";
 
 /**
@@ -39,23 +39,18 @@ export function Card({
     },
   };
 
-  return (
-    <div
-      style={{
-        // 9:16 cards all span the frame; in 16:9 each keeps the width it was designed for.
-        width: portrait ? Math.min(canvasWidth * 0.86, u(width) * 1.5) : u(width),
-        maxWidth: "100%",
-        boxSizing: "border-box",
-        padding: u(padding),
-        borderRadius: u(card.radius),
-        background: palette.surface,
-        boxShadow: card.shadow,
-        opacity: clamp01(enter * 1.6) * (1 - exit),
-        ...material[card.style],
-        ...style,
-      }}
-    >
-      {children}
-    </div>
-  );
+  const sheet = useSheet({
+    // 9:16 cards all span the frame; in 16:9 each keeps the width it was designed for.
+    width: portrait ? Math.min(canvasWidth * 0.86, u(width) * 1.5) : u(width),
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    padding: u(padding),
+    borderRadius: u(card.radius),
+    background: palette.surface,
+    boxShadow: card.shadow,
+    opacity: clamp01(enter * 1.6) * (1 - exit),
+    ...material[card.style],
+    ...style,
+  });
+  return <div style={sheet}>{children}</div>;
 }

@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { isBlockLocked, setTransform, transformAt } from "@/lib/edl/edit";
+import { isBlockLocked, setCaptionStyle, setTransform, transformAt } from "@/lib/edl/edit";
 import { clamp } from "@/lib/edl/time";
 import { currentFrame, pausePlayback, usePlaybackStore } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
@@ -110,6 +110,54 @@ export function dragOnCanvas(event: ReactPointerEvent<HTMLElement>, options: { i
     const nearY = e.altKey || keepY ? null : align([from.y + dy, from.y + dy - h, from.y + dy + h], targets.y);
     onGuides({ x: nearX ? [nearX.at] : [], y: nearY ? [nearY.at] : [] });
     commit({ x: Math.round(start.x + (keepX ? 0 : dx + (nearX?.offset ?? 0)) / unit), y: Math.round(start.y + (keepY ? 0 : dy + (nearY?.offset ?? 0)) / unit) });
+  };
+  const stop = () => {
+    onGuides(NO_GUIDES);
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
+}
+
+/** Drags the captions to a new place. They are all moved, since they share one style. */
+export function dragCaptions(event: ReactPointerEvent<HTMLElement>, options: { root: HTMLElement; onGuides: (guides: Guides) => void; onMoved?: () => void }): void {
+  const { root, onGuides, onMoved } = options;
+  const project = useProjectStore.getState().project;
+  const box = root.querySelector("[data-captions]")?.getBoundingClientRect();
+  if (event.button !== 0 || !project || !box) return;
+  const layer = project.layers.find((l) => l.kind === "captions");
+  if (layer?.locked) return;
+  const target = event.currentTarget;
+  const frame = root.getBoundingClientRect();
+  const at = { x: event.clientX, y: event.clientY };
+  const middle = (box.top + box.height / 2 - frame.top) / frame.height;
+  const offset = project.captionStyle?.offset ?? 0;
+  const mergeKey = `captions:canvas:${event.timeStamp}`;
+  let moved = false;
+  const move = (e: PointerEvent) => {
+    const dx = e.clientX - at.x;
+    const dy = e.clientY - at.y;
+    if (!moved) {
+      if (Math.hypot(dx, dy) < 3) return;
+      moved = true;
+      if (usePlaybackStore.getState().playing) pausePlayback();
+      target.setPointerCapture(e.pointerId);
+      onMoved?.();
+    }
+    const keepX = e.shiftKey && Math.abs(dx) < Math.abs(dy);
+    const keepY = e.shiftKey && !keepX;
+    let x = keepX ? offset : offset + dx / frame.width;
+    let y = keepY ? middle : middle + dy / frame.height;
+    const snapX = !e.altKey && Math.abs(x) * frame.width < SNAP;
+    const snapY = !e.altKey && Math.abs(y - 0.5) * frame.height < SNAP;
+    if (snapX) x = 0;
+    if (snapY) y = 0.5;
+    onGuides({ x: snapX && !keepX ? [frame.width / 2] : [], y: snapY && !keepY ? [frame.height / 2] : [] });
+    const patch = { position: Number(clamp(y, 0.04, 0.96).toFixed(4)), offset: Math.abs(x) < 0.0005 ? undefined : Number(clamp(x, -0.5, 0.5).toFixed(4)) };
+    editProject((p) => setCaptionStyle(p, patch), { mergeKey, mergeWindow: Infinity });
   };
   const stop = () => {
     onGuides(NO_GUIDES);

@@ -2,6 +2,8 @@
 
 import { AudioLines, Captions, Eye, EyeOff, Film, FlipHorizontal2, Play, Shuffle, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { CaptionStyle } from "@/components/properties/caption-style";
+import { TypefaceRow } from "@/components/properties/typeface-row";
 import { ColorRow, Field, NumberRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { KeyframeRow, type KeyedProperty } from "@/components/bench/keyframe-row";
@@ -243,10 +245,11 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
         </Row>
       </Section>
       <MotionSection overlay={overlay} fps={fps} />
-      <Section title="Colours" startFolded onReset={overlay.style ? () => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, style: undefined }))) : undefined}>
+      <Section title="Colours and font" startFolded onReset={overlay.style ? () => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, style: undefined }))) : undefined}>
         <ColorRow label="Accent" value={overlay.style?.accent} inherited={palette.accent} onChange={(accent) => style({ accent })} />
         <ColorRow label="Background" value={overlay.style?.surface} inherited={palette.surface} onChange={(surface) => style({ surface })} />
         <ColorRow label="Text" value={overlay.style?.text} inherited={palette.text} onChange={(text) => style({ text })} />
+        <TypefaceRow value={overlay.style?.font} onChange={(font) => style({ font })} />
       </Section>
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveOverlay(p, id, frame), { mergeKey: `${id}:start` })} />
@@ -516,13 +519,13 @@ function CaptionProperties({ caption, project }: { caption: CaptionBlock; projec
         {speakers.length > 0 ? <SelectRow label="Speaker" value={caption.speaker ?? "none"} options={[{ value: "none", label: "Not set" }, ...speakers.map((s) => ({ value: s.id, label: s.name }))]} onChange={(speaker) => editProject((p) => edit.updateCaption(p, id, (c) => ({ ...c, speaker: speaker === "none" ? undefined : speaker })))} /> : null}
         <div className="flex flex-wrap gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => editProject((p) => edit.mergeCaption(p, id))}>Join with next</Button>
-          <Button variant="secondary" size="sm" onClick={() => select(null)}>Style all captions</Button>
         </div>
       </Section>
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={caption.startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveCaption(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={caption.durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimCaption(p, id, "end", caption.startFrame + frames), { mergeKey: `${id}:length` })} />
       </Section>
+      <CaptionStyle title="Style of every caption" />
     </>
   );
 }
