@@ -13,10 +13,11 @@ const MODES = {
   light: { page: "#FFFFFF", bar: "#F1F2F5", line: "#DFE2E8", text: "#14161B", muted: "#6C7382", field: "#FFFFFF" },
 } as const;
 const MODE = [["dark", "Dark"], ["light", "Light"]] as const;
+const inMode = (mode: keyof typeof MODES, textIn: (auto: string, share?: number) => string) => ({ ...MODES[mode], text: textIn(MODES[mode].text), muted: textIn(MODES[mode].muted, 0.62) });
 
 function Window({ width, mode, title, children, angle = 0 }: { width: number; mode: keyof typeof MODES; title: ReactNode; children: ReactNode; angle?: number }) {
-  const { pop, exit, u } = useGraphic();
-  const c = MODES[mode];
+  const { pop, exit, u, textIn } = useGraphic();
+  const c = inMode(mode, textIn);
   const enter = pop();
   return (
     <div style={{ width: u(width), maxWidth: "100%", borderRadius: u(20), overflow: "hidden", background: c.page, boxShadow: `0 ${u(50)}px ${u(120)}px rgba(0,0,0,0.5), 0 0 0 ${u(1.5)}px ${mode === "dark" ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)"}`, opacity: clamp01(enter * 1.6) * (1 - exit), transform: `perspective(${u(2200)}px) rotateX(${(1 - enter) * 24 + exit * -10}deg) rotateY(${angle}deg) translateY(${u((1 - enter) * 90)}px)` }}>
@@ -52,8 +53,8 @@ export const browser = define({
     color: field.color("Button colour", "accent"),
   },
   Component: ({ url, title, note, image, width, mode, color }) => {
-    const { u, ramp, palette, heading, seconds } = useGraphic();
-    const c = MODES[mode];
+    const { u, ramp, palette, heading, seconds, textIn } = useGraphic();
+    const c = inMode(mode, textIn);
     const typed = useTyped(url, 0.35, 24);
     const loaded = 0.35 + url.length / 24 + 0.15;
     const bar = ramp(loaded - 0.1, loaded + 0.45, "smooth");
@@ -110,8 +111,8 @@ export const code = define({
     color: field.color("Highlight colour", "accent"),
   },
   Component: ({ file, code: source, highlight, speed, width, size, mode, numbers, color }) => {
-    const { u, palette, ramp, length } = useGraphic();
-    const c = MODES[mode];
+    const { u, palette, ramp, length, textIn } = useGraphic();
+    const c = inMode(mode, textIn);
     // Long listings type faster, so they always finish with time left to read them.
     const rate = Math.max(speed, source.length / Math.max(1, length * 0.6));
     const typed = useTyped(source, 0.35, rate);
@@ -153,15 +154,16 @@ export const terminal = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ command, output, prompt, width, size, color }) => {
-    const { u, palette, seconds } = useGraphic();
+    const { u, palette, seconds, textIn } = useGraphic();
     const typed = useTyped(command, 0.4, 20);
     const ran = 0.4 + command.length / 20 + 0.35;
     const ink = tone(palette, color);
+    const c = inMode("dark", textIn);
     return (
-      <Window width={width} mode="dark" title={<span style={{ fontFamily: MONO, fontSize: u(22), color: MODES.dark.muted }}>Terminal</span>}>
-        <div style={{ padding: `${u(28)}px ${u(32)}px ${u(34)}px`, minHeight: u(size * 1.6 * (output.length + 1)), fontFamily: MONO, fontSize: u(size), lineHeight: 1.6, color: MODES.dark.text }}>
-          <div><span style={{ color: ink }}>{prompt} $ </span>{typed.shown}{seconds < ran ? <Caret on={typed.caret} color={MODES.dark.text} width={u(size * 0.5)} /> : null}</div>
-          {output.map((line, i) => seconds > ran + i * 0.28 ? <div key={i} style={{ color: MODES.dark.muted }}><span style={{ color: "#28C840" }}>✓ </span>{line}</div> : null)}
+      <Window width={width} mode="dark" title={<span style={{ fontFamily: MONO, fontSize: u(22), color: c.muted }}>Terminal</span>}>
+        <div style={{ padding: `${u(28)}px ${u(32)}px ${u(34)}px`, minHeight: u(size * 1.6 * (output.length + 1)), fontFamily: MONO, fontSize: u(size), lineHeight: 1.6, color: c.text }}>
+          <div><span style={{ color: ink }}>{prompt} $ </span>{typed.shown}{seconds < ran ? <Caret on={typed.caret} color={c.text} width={u(size * 0.5)} /> : null}</div>
+          {output.map((line, i) => seconds > ran + i * 0.28 ? <div key={i} style={{ color: c.muted }}><span style={{ color: "#28C840" }}>✓ </span>{line}</div> : null)}
         </div>
       </Window>
     );
@@ -181,8 +183,8 @@ export const searchBar = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ query, results, width, mode, color }) => {
-    const { u, palette, pop, exit, ramp } = useGraphic();
-    const c = MODES[mode];
+    const { u, palette, pop, exit, ramp, textIn } = useGraphic();
+    const c = inMode(mode, textIn);
     const enter = pop();
     const typed = useTyped(query, 0.4, 18);
     const list = results.filter(Boolean);
@@ -217,8 +219,8 @@ export const notifications = define({
     color: field.color("Icon colour", "accent"),
   },
   Component: ({ app, items, gap, width, mode, color }) => {
-    const { u, palette, pop, exit } = useGraphic();
-    const c = MODES[mode];
+    const { u, palette, pop, exit, textIn } = useGraphic();
+    const c = inMode(mode, textIn);
     const list = items.filter(Boolean);
     const s = width / 720;
     return (
@@ -260,8 +262,8 @@ export const chat = define({
     color: field.color("Your bubbles", "accent"),
   },
   Component: ({ name, lines, gap, mode, color }) => {
-    const { u, palette, pop, exit, seconds } = useGraphic();
-    const c = MODES[mode];
+    const { u, palette, pop, exit, seconds, textIn } = useGraphic();
+    const c = inMode(mode, textIn);
     const enter = pop();
     const list = lines.filter(Boolean);
     return (
@@ -304,7 +306,7 @@ export const cursorClick = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ label, done, size, round, color }) => {
-    const { u, palette, pop, exit, ramp, seconds } = useGraphic();
+    const { u, palette, pop, exit, ramp, seconds, textIn } = useGraphic();
     const enter = pop();
     const travel = ramp(0.35, 1.1, "smooth");
     const press = Math.exp(-(((seconds - 1.2) * 9) ** 2));
@@ -312,7 +314,7 @@ export const cursorClick = define({
     const clicked = seconds > 1.2;
     return (
       <div style={{ position: "relative", opacity: 1 - exit }}>
-        <div style={{ position: "relative", overflow: "hidden", fontFamily: SANS, fontWeight: 600, fontSize: u(size), lineHeight: 1, padding: `${u(size * 0.62)}px ${u(size * 1.15)}px`, borderRadius: u(size * 1.15 * round), color: inkOn(palette, color), background: tone(palette, color), transform: `scale(${Math.max(0, enter) * (1 - press * 0.08)})`, boxShadow: `0 ${u(18)}px ${u(50)}px rgba(0,0,0,0.35)` }}>
+        <div style={{ position: "relative", overflow: "hidden", fontFamily: SANS, fontWeight: 600, fontSize: u(size), lineHeight: 1, padding: `${u(size * 0.62)}px ${u(size * 1.15)}px`, borderRadius: u(size * 1.15 * round), color: textIn(inkOn(palette, color)), background: tone(palette, color), transform: `scale(${Math.max(0, enter) * (1 - press * 0.08)})`, boxShadow: `0 ${u(18)}px ${u(50)}px rgba(0,0,0,0.35)` }}>
           {clicked && done ? done : label}
           {wave > 0 && wave < 1 ? <span style={{ position: "absolute", left: "62%", top: "60%", width: "160%", aspectRatio: "1", borderRadius: "50%", background: "#fff", opacity: (1 - wave) * 0.45, transform: `translate(-50%, -50%) scale(${wave})` }} /> : null}
         </div>
@@ -338,13 +340,13 @@ export const phone = define({
     color: field.color("Screen colour", "accent"),
   },
   Component: ({ image, title, scroll, tilt, height, color }) => {
-    const { u, palette, pop, exit, progress, heading, seconds } = useGraphic();
+    const { u, palette, pop, exit, progress, heading, seconds, textIn } = useGraphic();
     const enter = pop();
     const w = height * 0.49;
     return (
       <div style={{ width: u(w), height: u(height), padding: u(height * 0.013), boxSizing: "border-box", borderRadius: u(height * 0.075), background: "#0B0C0F", boxShadow: `0 ${u(50)}px ${u(120)}px rgba(0,0,0,0.5), inset 0 0 0 ${u(3)}px #3A3E48`, opacity: clamp01(enter * 1.6) * (1 - exit), transform: `perspective(${u(1800)}px) translateY(${u((1 - enter) * 240 + Math.sin(seconds * 1.4) * 8)}px) rotateY(${tilt + (1 - enter) * 50}deg) rotateX(4deg)` }}>
         <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", borderRadius: u(height * 0.063), background: `linear-gradient(160deg, ${tone(palette, color)}, ${palette.background})` }}>
-          {image ? <Img src={image} style={{ position: "absolute", left: 0, top: 0, width: "100%", minHeight: "100%", objectFit: "cover", transform: `translateY(${-ease("smooth", progress) * scroll * 40}%)` }} /> : <div style={{ ...heading, position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "12%", color: inkOn(palette, color), fontSize: u(height * 0.062), lineHeight: 1.1 }}>{title}</div>}
+          {image ? <Img src={image} style={{ position: "absolute", left: 0, top: 0, width: "100%", minHeight: "100%", objectFit: "cover", transform: `translateY(${-ease("smooth", progress) * scroll * 40}%)` }} /> : <div style={{ ...heading, position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "12%", color: textIn(inkOn(palette, color)), fontSize: u(height * 0.062), lineHeight: 1.1 }}>{title}</div>}
           <div style={{ position: "absolute", left: "50%", top: "1.8%", width: "31%", height: "3.6%", marginLeft: "-15.500%", borderRadius: u(40), background: "#0B0C0F" }} />
         </div>
       </div>
@@ -368,8 +370,8 @@ export const post = define({
     color: field.color("Heart colour", "#F91880"),
   },
   Component: ({ name, handle, text, image, likes, replies, mode, color }) => {
-    const { u, palette, pop, exit, ramp } = useGraphic();
-    const c = MODES[mode];
+    const { u, palette, pop, exit, ramp, textIn } = useGraphic();
+    const c = inMode(mode, textIn);
     const enter = pop();
     const count = ramp(0.7, 2.6, "ease_out");
     const beat = pop(0.7, { damping: 8, stiffness: 240 });

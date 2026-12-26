@@ -27,7 +27,7 @@ function LastChange() {
   const undone = change.kind === "undo";
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <span key={change.count} className="min-w-0 animate-in truncate text-foreground fade-in-0 slide-in-from-bottom-1 duration-200">
+      <span key={change.count} data-testid="last-change" className="min-w-0 animate-in truncate text-foreground fade-in-0 slide-in-from-bottom-1 duration-200">
         {undone ? "Undid: " : change.kind === "redo" ? "Did again: " : ""}{change.label}
       </span>
       {undone ? <Button variant="ghost" size="xs" className="h-5 shrink-0" onClick={redo}><Redo2 aria-hidden="true" />Redo</Button> : <Button variant="ghost" size="xs" className="h-5 shrink-0" disabled={!canUndo} onClick={undo}><Undo2 aria-hidden="true" />Undo</Button>}

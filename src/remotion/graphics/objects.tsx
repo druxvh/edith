@@ -84,7 +84,7 @@ export const videoPlayer = define({
     color: field.color("Bar", "#FF2D2D"),
   },
   Component: ({ title, channel, views, image, minutes: long, from, to, width, color }) => {
-    const { seconds, length, exit, u, palette, heading, body, portrait } = useGraphic();
+    const { seconds, length, exit, u, palette, heading, body, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const born = ease("swift", seconds / 0.9);
     const press = clamp01((seconds - 0.85) / 0.25);
@@ -96,15 +96,15 @@ export const videoPlayer = define({
           <span style={{ position: "absolute", inset: 0, transform: `scale(${(1.02 + seconds * 0.006).toFixed(4)})` }}><Art src={image} colors={[tone(palette, "accent"), "#1D4ED8", "#F97316"]} seed={6} /></span>
           <span style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 58%, rgba(0,0,0,0.72))" }} />
           <span style={{ position: "absolute", left: "50%", top: "50%", width: u(140), height: u(140), margin: `${u(-70)}px 0 0 ${u(-70)}px`, borderRadius: "50%", background: "rgba(10,11,14,0.72)", display: "grid", placeItems: "center", opacity: 1 - press, transform: `scale(${(1 + press * 0.7 - Math.sin(clamp01((seconds - 0.7) / 0.18) * Math.PI) * 0.12).toFixed(3)})` }}><svg viewBox="0 0 24 24" style={{ width: u(66), marginLeft: u(8) }}><path d="M6 3.5L20 12L6 20.5Z" fill="#fff" stroke="#fff" strokeWidth={2} strokeLinejoin="round" /></svg></span>
-          <span style={{ position: "absolute", left: u(34), right: u(34), bottom: u(28), display: "flex", alignItems: "center", gap: u(22), ...typeface("geist", 500), color: "#fff", fontSize: u(27) }}>
+          <span style={{ position: "absolute", left: u(34), right: u(34), bottom: u(28), display: "flex", alignItems: "center", gap: u(22), ...typeface("geist", 500), color: textIn("#fff"), fontSize: u(27) }}>
             <svg viewBox="0 0 24 24" style={{ width: u(34) }}>{press < 1 ? <path d="M6 4L20 12L6 20Z" fill="#fff" /> : <path d="M6 4H10V20H6ZM14 4H18V20H14Z" fill="#fff" />}</svg>
             <span style={{ fontVariantNumeric: "tabular-nums" }}>{minutes(total * at)} / {minutes(total)}</span>
             <span style={{ position: "relative", flex: 1, height: u(9), borderRadius: u(9), background: "rgba(255,255,255,0.3)" }}><span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${(at * 100).toFixed(2)}%`, borderRadius: u(9), background: paint }} /><span style={{ position: "absolute", left: `${(at * 100).toFixed(2)}%`, top: "50%", width: u(26), height: u(26), margin: `${u(-13)}px 0 0 ${u(-13)}px`, borderRadius: "50%", background: paint }} /></span>
           </span>
         </div>
         <div style={{ position: "relative", marginTop: u(28), padding: `0 ${u(8)}px`, textShadow: `0 ${u(2)}px ${u(18)}px rgba(0,0,0,0.6)`, opacity: ease("ease_out", (seconds - 0.4) / 0.5) }}>
-          <div style={{ ...heading, color: "#fff", fontSize: u(48), lineHeight: 1.12, textTransform: "none", textWrap: "initial" }}>{title}</div>
-          <div style={{ ...body, color: "rgba(255,255,255,0.8)", fontSize: u(29), marginTop: u(12) }}>{[channel, views].filter(Boolean).join("  ·  ")}</div>
+          <div style={{ ...heading, color: textIn("#fff"), fontSize: u(48), lineHeight: 1.12, textTransform: "none", textWrap: "initial" }}>{title}</div>
+          <div style={{ ...body, color: textIn("rgba(255,255,255,0.8)"), fontSize: u(29), marginTop: u(12) }}>{[channel, views].filter(Boolean).join("  ·  ")}</div>
         </div>
       </div>
     );
@@ -126,11 +126,11 @@ export const incomingCall = define({
     width: field.number("Width", 620, 380, 1000, 10),
   },
   Component: ({ name, detail, image, answer, at, tint, width }) => {
-    const { seconds, exit, u, heading, body, palette } = useGraphic();
+    const { seconds, exit, u, heading, body, palette, textIn } = useGraphic();
     const born = ease("spring", seconds / 0.9);
     const done = answer !== "ring" && seconds > at;
     const press = answer === "ring" ? 0 : Math.sin(clamp01((seconds - at + 0.12) / 0.3) * Math.PI);
-    const ink = tint === "light" ? "#0D0F14" : "#fff";
+    const ink = textIn(tint === "light" ? "#0D0F14" : "#fff");
     const buzz = done ? 0 : Math.sin(seconds * 58) * (seconds % 1.6 < 0.75 ? 1 : 0);
     const talk = Math.max(0, seconds - at);
     const button = (kind: "decline" | "accept") => {
@@ -149,7 +149,7 @@ export const incomingCall = define({
         <Pane tint={tint} radius={72} sweep={(seconds - 0.5) / 1.4} style={{ width: u(width), padding: `${u(60)}px ${u(50)}px ${u(48)}px`, textAlign: "center" }}>
           <div style={{ position: "relative", width: u(210), height: u(210), margin: "0 auto" }}>
             {done ? null : [0, 1, 2].map((i) => { const t = (seconds * 0.6 + i / 3) % 1; return <span key={i} style={{ position: "absolute", inset: u(-t * 90), borderRadius: "50%", border: `${u(3)}px solid ${ink}`, opacity: (1 - t) * 0.5 }} />; })}
-            <span style={{ position: "absolute", inset: 0, borderRadius: "50%", overflow: "hidden", display: "grid", placeItems: "center" }}><Art src={image} colors={[tone(palette, "accent"), "#7C3AED", "#F59E0B"]} seed={3} style={{ position: "absolute", inset: 0 }} />{image ? null : <span style={{ ...heading, position: "relative", color: "#fff", fontSize: u(104), lineHeight: 1 }}>{name.trim().charAt(0).toUpperCase()}</span>}</span>
+            <span style={{ position: "absolute", inset: 0, borderRadius: "50%", overflow: "hidden", display: "grid", placeItems: "center" }}><Art src={image} colors={[tone(palette, "accent"), "#7C3AED", "#F59E0B"]} seed={3} style={{ position: "absolute", inset: 0 }} />{image ? null : <span style={{ ...heading, position: "relative", color: textIn("#fff"), fontSize: u(104), lineHeight: 1 }}>{name.trim().charAt(0).toUpperCase()}</span>}</span>
           </div>
           <div style={{ ...heading, color: ink, fontSize: u(60), lineHeight: 1.1, marginTop: u(38), textTransform: "none" }}>{name}</div>
           <div style={{ ...body, color: ink, opacity: 0.75, fontSize: u(32), marginTop: u(12), fontVariantNumeric: "tabular-nums" }}>{done ? (answer === "accept" ? minutes(talk) : "Call declined") : `${detail}${".".repeat(Math.floor(seconds * 2.4) % 4)}`}</div>
@@ -175,7 +175,7 @@ export const spreadsheet = define({
     color: field.color("Colour", "#1F9D61"),
   },
   Component: ({ title, head, rows, sum, pick, width, color }) => {
-    const { seconds, exit, u, palette, heading, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const names = head.filter(Boolean);
     const list = rows.filter(Boolean).map((row) => row.split("|").map((cell) => cell.trim()));
@@ -184,13 +184,13 @@ export const spreadsheet = define({
     const each = 0.13;
     const ready = 0.5 + list.length * names.length * each * 0.5;
     const added = ease("ease_out", (seconds - ready - 0.35) / 0.7);
-    const [line, ink, soft] = ["#D9DCE2", "#15181E", "#6B7280"];
+    const [line, ink, soft] = ["#D9DCE2", textIn("#15181E"), textIn("#6B7280", 0.62)];
     const cell = { ...typeface("geist", 500), fontSize: u(portrait ? 28 : 31), padding: `${u(16)}px ${u(20)}px`, borderRight: `${u(1.5)}px solid ${line}`, borderBottom: `${u(1.5)}px solid ${line}`, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } as const;
     const grid = { display: "grid", gridTemplateColumns: `${u(64)}px 1.3fr repeat(${Math.max(0, names.length - 1)}, 1fr)` } as const;
     const number = { ...cell, padding: 0, display: "grid", placeItems: "center", background: "#EEF0F3", color: soft, fontSize: u(24) } as const;
     return (
       <div style={{ width: u(fit(width, portrait)), borderRadius: u(22), overflow: "hidden", background: "#fff", color: ink, boxShadow: `0 ${u(50)}px ${u(130)}px rgba(0,0,0,0.5)`, opacity: clamp01(born * 2) * (1 - exit), transform: `translateY(${u((1 - born) * 110)}px)` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: u(18), padding: `${u(20)}px ${u(26)}px`, background: paint, color: "#fff" }}><svg viewBox="0 0 24 24" style={{ width: u(38) }}><path d="M4 3H20V21H4ZM4 9H20M4 15H20M10 3V21" fill="none" stroke="#fff" strokeWidth={2} strokeLinejoin="round" /></svg><span style={{ ...heading, color: "#fff", fontSize: u(34), lineHeight: 1.2, textTransform: "none" }}>{title}</span></div>
+        <div style={{ display: "flex", alignItems: "center", gap: u(18), padding: `${u(20)}px ${u(26)}px`, background: paint, color: textIn("#fff") }}><svg viewBox="0 0 24 24" style={{ width: u(38) }}><path d="M4 3H20V21H4ZM4 9H20M4 15H20M10 3V21" fill="none" stroke="#fff" strokeWidth={2} strokeLinejoin="round" /></svg><span style={{ ...heading, color: textIn("#fff"), fontSize: u(34), lineHeight: 1.2, textTransform: "none" }}>{title}</span></div>
         <div style={{ display: "flex", alignItems: "center", gap: u(20), padding: `${u(13)}px ${u(22)}px`, borderBottom: `${u(1.5)}px solid ${line}`, ...typeface("geist", 500), fontSize: u(27), color: soft }}><span style={{ fontStyle: "italic" }}>fx</span><span style={{ color: ink }}>{sum && added > 0 ? `=SUM(B2:B${list.length + 1})` : ""}</span></div>
         <div style={grid}>
           <span style={number} />{names.map((name, c) => <span key={c} style={{ ...cell, background: "#EEF0F3", fontWeight: 650, textAlign: c === 1 ? "right" : "left" }}>{name}</span>)}
@@ -225,7 +225,7 @@ export const qrCode = define({
     ground: field.color("Ground", "white"),
   },
   Component: ({ link, label, shape, build, size, ink, ground }) => {
-    const { seconds, exit, u, palette, heading } = useGraphic();
+    const { seconds, exit, u, palette, heading, textIn } = useGraphic();
     const code = useMemo(() => qrMatrix(link), [link]);
     const born = ease("spring", seconds / 0.8);
     const [dark, light] = [tone(palette, ink), tone(palette, ground)];
@@ -252,7 +252,7 @@ export const qrCode = define({
           {code ? <svg viewBox={`0 0 ${n} ${n}`} shapeRendering={shape === "square" ? "crispEdges" : undefined} style={{ display: "block", width: "100%", height: "100%" }}><path d={whole} fill={dark} />{fresh.map(({ d, t }, i) => <path key={i} d={d} fill={dark} opacity={t} />)}</svg> : <span style={{ ...heading, color: dark, fontSize: u(size * 0.09), textTransform: "none" }}>That is too long for a code</span>}
           {seconds > 1.6 && scan < 1.1 ? <span style={{ position: "absolute", left: 0, right: 0, top: `${(scan / 1.1) * 118 - 9}%`, height: "9%", background: `linear-gradient(180deg, transparent, ${alpha(tone(palette, "accent"), 0.5)}, transparent)` }} /> : null}
         </div>
-        {label ? <div style={{ position: "relative", ...heading, color: "#fff", fontSize: u(size * 0.1), lineHeight: 1.15, textTransform: "none", textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.65)`, opacity: ease("ease_out", (seconds - 0.8) / 0.5) }}>{label}</div> : null}
+        {label ? <div style={{ position: "relative", ...heading, color: textIn("#fff"), fontSize: u(size * 0.1), lineHeight: 1.15, textTransform: "none", textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.65)`, opacity: ease("ease_out", (seconds - 0.8) / 0.5) }}>{label}</div> : null}
       </div>
     );
   },
@@ -274,10 +274,10 @@ export const ticket = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ small, title, details, stub, tear, width, paper, color }) => {
-    const { seconds, length, exit, u, palette, portrait } = useGraphic();
+    const { seconds, length, exit, u, palette, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const sheet = tone(palette, paper);
-    const ink = inkOn(palette, sheet);
+    const ink = textIn(inkOn(palette, sheet));
     const born = ease("back", seconds / 0.8);
     const wide = fit(width, portrait);
     const tall = wide * 0.41;
@@ -320,10 +320,10 @@ export const receipt = define({
     color: field.color("Total in", "#0B0C0F"),
   },
   Component: ({ shop, items, prefix, total, end, width, color }) => {
-    const { seconds, length, exit, u, palette } = useGraphic();
+    const { seconds, length, exit, u, palette, textIn } = useGraphic();
     const list = items.filter(Boolean).map(pair);
     const sum = list.reduce((t, [, price]) => t + (Number(price.replace(/[^\d.-]/g, "")) || 0), 0);
-    const mono = { fontFamily: '"Geist Mono", ui-monospace, Menlo, monospace', color: "#16181d" } as const;
+    const mono = { fontFamily: '"Geist Mono", ui-monospace, Menlo, monospace', color: textIn("#16181d") } as const;
     const line = 62;
     const tall = 250 + list.length * line + 260;
     // The printer pushes the paper up line by line, with a stop after each, so the first line comes first.
@@ -367,10 +367,11 @@ export const routeMap = define({
     color: field.color("Route", "accent"),
   },
   Component: ({ from, to, detail, under, city, mode, width, color }) => {
-    const { seconds, length, exit, u, palette, heading, body, portrait, card } = useGraphic();
+    const { seconds, length, exit, u, palette, heading, body, portrait, card, textIn } = useGraphic();
     const paint = tone(palette, color);
     const dark = mode === "dark";
-    const [ground, block, street, park, water, ink] = dark ? ["#15181F", "#1E232C", "#2C323E", "#1C2B25", "#16263A", "#fff"] : ["#EDEFF2", "#E1E4E9", "#ffffff", "#CFE6CF", "#BFDDF3", "#14161B"];
+    const [ground, block, street, park, water, letters] = dark ? ["#15181F", "#1E232C", "#2C323E", "#1C2B25", "#16263A", "#fff"] : ["#EDEFF2", "#E1E4E9", "#ffffff", "#CFE6CF", "#BFDDF3", "#14161B"];
+    const ink = textIn(letters);
     const [W, H] = [1000, portrait ? 1000 : 620];
     const [columns, rows] = [9, portrait ? 9 : 6];
     const xs = Array.from({ length: columns + 1 }, (_, i) => (i / columns) * W * 1.2 - W * 0.1 + (hash(city * 13 + i) - 0.5) * 46);
@@ -431,7 +432,7 @@ export const weather = define({
     width: field.number("Width", 760, 420, 1200, 10),
   },
   Component: ({ place, degrees, sky, words, days, width }) => {
-    const { seconds, exit, u, heading, body, numeric } = useGraphic();
+    const { seconds, exit, u, heading, body, numeric, textIn } = useGraphic();
     const born = ease("spring", seconds / 0.9);
     const count = ease("ease_out", (seconds - 0.2) / 0.9);
     const [top, bottom] = SKY[sky];
@@ -439,7 +440,7 @@ export const weather = define({
     const bolt = sky === "storm" && (seconds % 2.3 < 0.09 || (seconds % 2.3 > 0.16 && seconds % 2.3 < 0.22));
     const cloud = (x: number, y: number, size: number, share: number, i: number) => <g key={i} transform={`translate(${(x + Math.sin(seconds * 0.4 + i) * 10).toFixed(1)} ${y}) scale(${size})`} opacity={share}><path d="M-60 24a30 30 0 0 1 4 -60a40 40 0 0 1 74 -8a34 34 0 0 1 42 34a24 24 0 0 1 -6 34Z" fill="#fff" /></g>;
     return (
-      <div style={{ position: "relative", width: u(width), boxSizing: "border-box", padding: `${u(44)}px ${u(50)}px ${u(40)}px`, borderRadius: u(56), overflow: "hidden", background: `linear-gradient(165deg, ${top}, ${bottom})`, color: "#fff", boxShadow: `0 ${u(40)}px ${u(110)}px rgba(0,0,0,0.45), inset 0 ${u(2)}px 0 rgba(255,255,255,0.3)`, opacity: clamp01(born * 2) * (1 - exit), transform: `scale(${(0.8 + born * 0.2).toFixed(4)})` }}>
+      <div style={{ position: "relative", width: u(width), boxSizing: "border-box", padding: `${u(44)}px ${u(50)}px ${u(40)}px`, borderRadius: u(56), overflow: "hidden", background: `linear-gradient(165deg, ${top}, ${bottom})`, color: textIn("#fff"), boxShadow: `0 ${u(40)}px ${u(110)}px rgba(0,0,0,0.45), inset 0 ${u(2)}px 0 rgba(255,255,255,0.3)`, opacity: clamp01(born * 2) * (1 - exit), transform: `scale(${(0.8 + born * 0.2).toFixed(4)})` }}>
         <svg viewBox="0 0 400 300" preserveAspectRatio="xMaxYMin slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
           {sky === "sun" ? <g transform="translate(318 74)"><circle r={78 + Math.sin(seconds * 2) * 4} fill="#fff" opacity={0.16} /><circle r={56} fill="#fff" opacity={0.2} /><g transform={`rotate(${(seconds * 14).toFixed(2)})`}>{Array.from({ length: 10 }, (_, i) => <rect key={i} x={-3} y={-66} width={6} height={15} rx={3} fill="#FFD34D" transform={`rotate(${i * 36})`} />)}</g><circle r={40} fill="#FFD34D" /></g> : null}
           {sky === "night" ? <><g>{Array.from({ length: 34 }, (_, i) => <circle key={i} cx={hash(i * 3) * 400} cy={hash(i * 7) * 190} r={0.8 + hash(i) * 1.4} fill="#fff" opacity={0.35 + 0.6 * Math.abs(Math.sin(seconds * (1 + hash(i)) + i))} />)}</g><path d="M330 34a46 46 0 1 0 34 74a38 38 0 0 1 -34 -74Z" fill="#FFF1C2" /></> : null}
@@ -449,10 +450,10 @@ export const weather = define({
         </svg>
         {bolt ? <span style={{ ...FRAME, background: "rgba(255,255,255,0.22)" }} /> : null}
         <div style={{ position: "relative" }}>
-          <div style={{ ...heading, color: "#fff", fontSize: u(46), lineHeight: 1.1, textTransform: "none" }}>{place}</div>
-          <div style={{ ...numeric, color: "#fff", fontSize: u(190), lineHeight: 1.02, marginTop: u(8) }}>{Math.round(degrees * count)}°</div>
-          <div style={{ ...body, color: "rgba(255,255,255,0.92)", fontSize: u(34) }}>{words}</div>
-          {days.length > 0 ? <div style={{ display: "flex", justifyContent: "space-between", marginTop: u(38), paddingTop: u(26), borderTop: `${u(2)}px solid rgba(255,255,255,0.28)` }}>{days.map((day, i) => <div key={i} style={{ textAlign: "center", opacity: ease("ease_out", (seconds - 0.6 - i * 0.1) / 0.4), transform: `translateY(${u((1 - ease("ease_out", (seconds - 0.6 - i * 0.1) / 0.4)) * 20)}px)` }}><div style={{ ...body, color: "rgba(255,255,255,0.8)", fontSize: u(28) }}>{day.label}</div><div style={{ ...numeric, color: "#fff", fontSize: u(44), marginTop: u(6) }}>{Math.round(day.value)}°</div></div>)}</div> : null}
+          <div style={{ ...heading, color: textIn("#fff"), fontSize: u(46), lineHeight: 1.1, textTransform: "none" }}>{place}</div>
+          <div style={{ ...numeric, color: textIn("#fff"), fontSize: u(190), lineHeight: 1.02, marginTop: u(8) }}>{Math.round(degrees * count)}°</div>
+          <div style={{ ...body, color: textIn("rgba(255,255,255,0.92)"), fontSize: u(34) }}>{words}</div>
+          {days.length > 0 ? <div style={{ display: "flex", justifyContent: "space-between", marginTop: u(38), paddingTop: u(26), borderTop: `${u(2)}px solid rgba(255,255,255,0.28)` }}>{days.map((day, i) => <div key={i} style={{ textAlign: "center", opacity: ease("ease_out", (seconds - 0.6 - i * 0.1) / 0.4), transform: `translateY(${u((1 - ease("ease_out", (seconds - 0.6 - i * 0.1) / 0.4)) * 20)}px)` }}><div style={{ ...body, color: textIn("rgba(255,255,255,0.8)"), fontSize: u(28) }}>{day.label}</div><div style={{ ...numeric, color: textIn("#fff"), fontSize: u(44), marginTop: u(6) }}>{Math.round(day.value)}°</div></div>)}</div> : null}
         </div>
       </div>
     );
@@ -474,7 +475,7 @@ export const vinyl = define({
     color: field.color("Label", "accent"),
   },
   Component: ({ title, artist, image, speed, sleeve, size, color }) => {
-    const { seconds, exit, u, palette, heading, body } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, textIn } = useGraphic();
     const paint = tone(palette, color);
     const born = ease("swift", seconds / 0.8);
     const out = sleeve ? ease("glide", (seconds - 0.5) / 1.1) : 1;
@@ -490,7 +491,7 @@ export const vinyl = define({
           <span style={{ position: "absolute", top: u(s * 0.02), left: u(sleeve ? s * 0.02 + out * s * 0.56 : s * 0.02), width: u(s * 0.96), height: u(s * 0.96), borderRadius: "50%", background: "conic-gradient(from 40deg, transparent, rgba(255,255,255,0.17) 9%, transparent 18%, transparent 50%, rgba(255,255,255,0.13) 59%, transparent 68%)" }} />
           {sleeve ? <span style={{ position: "absolute", left: 0, top: 0, width: u(s), height: u(s), borderRadius: u(8), overflow: "hidden", boxShadow: `${u(8)}px ${u(20)}px ${u(60)}px rgba(0,0,0,0.5)` }}><Art src={image} colors={[paint, hue(paint, 60), "#F59E0B"]} seed={8} /><span style={{ position: "absolute", inset: 0, background: "linear-gradient(100deg, rgba(255,255,255,0.2), transparent 20%, transparent 90%, rgba(0,0,0,0.3))" }} /></span> : null}
         </div>
-        {title || artist ? <div style={{ position: "relative", textAlign: "center", textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.65)`, opacity: ease("ease_out", (seconds - 0.8) / 0.5) }}><div style={{ ...heading, color: "#fff", fontSize: u(s * 0.085), lineHeight: 1.1, textTransform: "none" }}>{title}</div><div style={{ ...body, color: "rgba(255,255,255,0.82)", fontSize: u(s * 0.046), marginTop: u(8) }}>{artist}</div></div> : null}
+        {title || artist ? <div style={{ position: "relative", textAlign: "center", textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.65)`, opacity: ease("ease_out", (seconds - 0.8) / 0.5) }}><div style={{ ...heading, color: textIn("#fff"), fontSize: u(s * 0.085), lineHeight: 1.1, textTransform: "none" }}>{title}</div><div style={{ ...body, color: textIn("rgba(255,255,255,0.82)"), fontSize: u(s * 0.046), marginTop: u(8) }}>{artist}</div></div> : null}
       </div>
     );
   },

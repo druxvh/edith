@@ -23,7 +23,7 @@ export const keyboardKeys = define({
     color: field.color("Light under them", "accent"),
   },
   Component: ({ keys, label, size, mode, presses, color }) => {
-    const { seconds, length, exit, u, palette, heading, portrait, ramp } = useGraphic();
+    const { seconds, length, exit, u, palette, heading, portrait, ramp, textIn } = useGraphic();
     const list = keys.split(/\s+/).filter(Boolean).slice(0, 5);
     const paint = tone(palette, color);
     const dark = mode === "dark";
@@ -48,7 +48,7 @@ export const keyboardKeys = define({
             );
           })}
         </div>
-        {label ? <div style={{ ...heading, color: "#fff", fontSize: u(58), textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.6)`, opacity: ramp(0.7, 1.2), transform: `translateY(${u((1 - ramp(0.7, 1.3, "swift")) * 24)}px)` }}>{label}</div> : null}
+        {label ? <div style={{ ...heading, color: textIn("#fff"), fontSize: u(58), textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.6)`, opacity: ramp(0.7, 1.2), transform: `translateY(${u((1 - ramp(0.7, 1.3, "swift")) * 24)}px)` }}>{label}</div> : null}
       </div>
     );
   },
@@ -71,14 +71,14 @@ export const article = define({
     cover: field.number("Cover the video", 0.86, 0, 1, 0.01),
   },
   Component: ({ source, headline, text, highlight, marker, paper, ground, lean, cover }) => {
-    const { seconds, exit, u, palette, ramp, progress, portrait } = useGraphic();
+    const { seconds, exit, u, palette, ramp, progress, portrait, textIn } = useGraphic();
     const t = ease("swift", seconds / 1.1);
     const sheet = tone(palette, paper);
     const words = text.split(/\s+/).filter(Boolean);
     const picked = marks(text, highlight);
     const order = [...picked];
     const push = ease("smooth", progress);
-    const ink = inkOn(palette, sheet);
+    const ink = textIn(inkOn(palette, sheet));
     return (
       <div style={{ position: "absolute", inset: 0, overflow: "hidden", opacity: 1 - exit }}>
         <div style={{ position: "absolute", inset: 0, background: tone(palette, ground), opacity: cover * ramp(0, 0.4) }} />
@@ -122,7 +122,7 @@ export const calendarPage = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ month, day, note, flips, size, color }) => {
-    const { seconds, exit, u, palette, pop } = useGraphic();
+    const { seconds, exit, u, palette, pop, textIn } = useGraphic();
     const paint = tone(palette, color);
     const t = pop(0, { damping: 16, stiffness: 130 });
     const at = Math.max(0, (seconds - 0.45) / 0.17);
@@ -132,9 +132,9 @@ export const calendarPage = define({
     const part = turned >= flips ? 0 : pages - turned;
     const shown = (k: number) => ((day - 1 - (flips - k) + 310) % 31) + 1;
     const face = (n: number, last: boolean) => (
-      <span style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "linear-gradient(#ffffff, #f1f2f5)", borderRadius: `0 0 ${u(size * 0.09)}px ${u(size * 0.09)}px`, color: "#14161B" }}>
+      <span style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "linear-gradient(#ffffff, #f1f2f5)", borderRadius: `0 0 ${u(size * 0.09)}px ${u(size * 0.09)}px`, color: textIn("#14161B") }}>
         <span style={{ ...typeface("geist", 700), fontSize: u(size * 0.52), lineHeight: 0.96, letterSpacing: "-0.06em", fontVariantNumeric: "tabular-nums" }}>{n}</span>
-        <span style={{ ...typeface("geist", 500), fontSize: u(size * 0.062), lineHeight: 1.2, color: "#6B7280", opacity: last ? ease("ease_out", (at - flips * 1.5) / 3) : 0, height: "1.2em", marginTop: u(size * 0.03) }}>{note}</span>
+        <span style={{ ...typeface("geist", 500), fontSize: u(size * 0.062), lineHeight: 1.2, color: textIn("#6B7280", 0.62), opacity: last ? ease("ease_out", (at - flips * 1.5) / 3) : 0, height: "1.2em", marginTop: u(size * 0.03) }}>{note}</span>
       </span>
     );
     return (

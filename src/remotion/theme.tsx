@@ -16,6 +16,22 @@ function fontsFrom(id: TypefaceId): Partial<PresetTheme["fonts"]> {
   return { heading: bold.fontFamily, headingWeight: bold.fontWeight, body: plain.fontFamily, bodyWeight: plain.fontWeight, numeric: bold.fontFamily, numericWeight: bold.fontWeight, headingTracking: "-0.02em", numericTracking: "-0.02em" };
 }
 
+/** What was chosen by hand for the graphic being drawn, for the parts that do not take their colour from the look. */
+const ChosenContext = createContext<StyleOverride>({});
+
+/**
+ * The colour for words that would have a fixed one, such as white on the picture: the one
+ * chosen by hand if there is one, as see-through as the design meant it to be.
+ */
+export function useTextIn(): (auto: string, share?: number) => string {
+  const { text } = useContext(ChosenContext);
+  return (auto, share) => {
+    if (!text) return auto;
+    const faint = share ?? Number(/^rgba\([^)]*,\s*([\d.]+)\)$/.exec(auto)?.[1] ?? 1);
+    return faint < 1 ? `color-mix(in srgb, ${text} ${(faint * 100).toFixed(1)}%, transparent)` : text;
+  };
+}
+
 /** Applies one graphic's own colours and typeface on top of the look. */
 export function StyledTheme({ style, children }: { style: StyleOverride | undefined; children: ReactNode }) {
   const theme = useTheme();
@@ -27,7 +43,15 @@ export function StyledTheme({ style, children }: { style: StyleOverride | undefi
     ...(surface && { surface, background: surface }),
     ...(text && { text, mutedText: `color-mix(in srgb, ${text} 72%, transparent)` }),
   };
-  return <ThemeContext.Provider value={{ ...theme, palette, fonts: font ? { ...theme.fonts, ...fontsFrom(font) } : theme.fonts }}>{children}</ThemeContext.Provider>;
+  return (
+    <ChosenContext.Provider value={style}>
+      <ThemeContext.Provider value={{ ...theme, palette, fonts: font ? { ...theme.fonts, ...fontsFrom(font) } : theme.fonts }}>
+        {/* Some graphics bring letters of their own. A typeface chosen by hand is meant for all of them. */}
+        {font ? <style>{`[data-face="${font}"] *{font-family:${typeface(font, 700).fontFamily}!important;font-synthesis:none}`}</style> : null}
+        {children}
+      </ThemeContext.Provider>
+    </ChosenContext.Provider>
+  );
 }
 
 export function useTheme(): PresetTheme {

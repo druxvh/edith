@@ -58,14 +58,14 @@ export const letterbox = define({
     color: field.color("Colour", "black"),
   },
   Component: ({ size, title, color }) => {
-    const { u, exit, palette, ramp, body, seconds, length } = useGraphic();
+    const { u, exit, palette, ramp, body, seconds, length, textIn } = useGraphic();
     const t = ramp(0, 0.6, "smooth") * (1 - ease("smooth", clamp01((seconds - length + 0.6) / 0.6))) * (exit >= 1 ? 0 : 1);
     const bar = tone(palette, color);
     return (
       <div style={FRAME}>
         <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: `${size * t}%`, background: bar }} />
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: `${size * t}%`, background: bar, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-          {title ? <span style={{ ...body, color: inkOn(palette, color), fontSize: u(28), letterSpacing: "0.3em", textTransform: "uppercase", opacity: ramp(0.5, 1) }}>{title}</span> : null}
+          {title ? <span style={{ ...body, color: textIn(inkOn(palette, color)), fontSize: u(28), letterSpacing: "0.3em", textTransform: "uppercase", opacity: ramp(0.5, 1) }}>{title}</span> : null}
         </div>
       </div>
     );
@@ -120,7 +120,7 @@ export const progressBar = define({
     track: field.color("Track", "white"),
   },
   Component: ({ place, thickness, chapters, knob, color, track }) => {
-    const { u, palette, progress, body, seconds } = useGraphic();
+    const { u, palette, progress, body, seconds, textIn } = useGraphic();
     const ink = tone(palette, color);
     const names = chapters.filter(Boolean);
     const parts = Math.max(1, names.length);
@@ -137,7 +137,7 @@ export const progressBar = define({
             </div>
           ))}
         </div>
-        {names.length > 0 ? <div style={{ ...body, position: "absolute", left: u(34), [place]: u(thickness + 22), color: "#fff", fontWeight: 600, fontSize: u(38), textShadow: `0 ${u(2)}px ${u(12)}px rgba(0,0,0,0.8)`, opacity: clamp01(Math.min(seconds * 3, (at - current) * 24)) }}>{names[current]}</div> : null}
+        {names.length > 0 ? <div style={{ ...body, position: "absolute", left: u(34), [place]: u(thickness + 22), color: textIn("#fff"), fontWeight: 600, fontSize: u(38), textShadow: `0 ${u(2)}px ${u(12)}px rgba(0,0,0,0.8)`, opacity: clamp01(Math.min(seconds * 3, (at - current) * 24)) }}>{names[current]}</div> : null}
       </div>
     );
   },
@@ -157,10 +157,10 @@ export const newsTicker = define({
     ground: field.color("Bar", "background"),
   },
   Component: ({ label, headline, text, speed, color, ground }) => {
-    const { u, palette, pop, exit, seconds, heading, body, portrait } = useGraphic();
+    const { u, palette, pop, exit, seconds, heading, body, portrait, textIn } = useGraphic();
     const enter = clamp01(pop(0, { damping: 18 })) * (1 - ease("ease_in", exit));
     const band = tone(palette, ground);
-    const ink = inkOn(palette, ground === "background" ? palette.background : ground);
+    const ink = textIn(inkOn(palette, ground === "background" ? palette.background : ground));
     return (
       <div style={FRAME}>
         <div style={{ position: "absolute", left: 0, right: 0, bottom: portrait ? "9%" : 0, transform: `translateY(${(1 - enter) * 130}%)` }}>

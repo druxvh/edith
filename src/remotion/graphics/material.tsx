@@ -15,7 +15,7 @@ const GLASS: Record<Tint, { ground: string; ink: string; soft: string; filter: s
   dark: { ground: "linear-gradient(150deg, rgba(38,42,54,0.62), rgba(12,14,20,0.6) 50%, rgba(28,31,42,0.62))", ink: "#FFFFFF", soft: "rgba(235,239,250,0.7)", filter: "saturate(1.6)" },
   light: { ground: "linear-gradient(150deg, rgba(255,255,255,0.86), rgba(255,255,255,0.64) 50%, rgba(255,255,255,0.78))", ink: "#0D0F14", soft: "rgba(20,24,34,0.66)", filter: "saturate(1.8) brightness(1.1)" },
 };
-export const glassInk = (tint: Tint) => ({ ink: GLASS[tint].ink, soft: GLASS[tint].soft });
+export const glassInk = (tint: Tint, textIn: (auto: string) => string = (auto) => auto) => ({ ink: textIn(GLASS[tint].ink), soft: textIn(GLASS[tint].soft) });
 
 const RING = "linear-gradient(#000,#000)";
 /** Keeps only the border of a box, so any gradient can be painted as an edge. */

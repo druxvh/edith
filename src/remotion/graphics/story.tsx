@@ -191,7 +191,7 @@ export const versus = define({
     cover: field.toggle("Fill the frame", true),
   },
   Component: ({ left, right, leftNote, rightNote, middle, leftColor, rightColor, cover }) => {
-    const { pop, exit, u, palette, heading, body, portrait, width, height } = useGraphic();
+    const { pop, exit, u, palette, heading, body, portrait, width, height, textIn } = useGraphic();
     const open = pop(0, { damping: 17 });
     const badge = pop(0.28, { damping: 10, stiffness: 210 });
     const band = cover ? 1 : 0.34;
@@ -201,7 +201,7 @@ export const versus = define({
       const clip = portrait
         ? index === 0 ? `polygon(0 0, 100% 0, 100% ${50 - slant / 2}%, 0 ${50 + slant / 2}%)` : `polygon(0 ${50 + slant / 2}%, 100% ${50 - slant / 2}%, 100% 100%, 0 100%)`
         : index === 0 ? `polygon(0 0, ${50 + slant / 2}% 0, ${50 - slant / 2}% 100%, 0 100%)` : `polygon(${50 + slant / 2}% 0, 100% 0, 100% 100%, ${50 - slant / 2}% 100%)`;
-      const ink = inkOn(palette, color);
+      const ink = textIn(inkOn(palette, color));
       const gone = ease("ease_in", exit);
       const travel = sign * ((1 - clamp01(open)) + gone) * 104;
       return (

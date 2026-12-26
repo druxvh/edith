@@ -1,4 +1,5 @@
-import { interpolateColors, useVideoConfig } from "remotion";
+import { useVideoConfig } from "remotion";
+import { mix } from "../fx/colour";
 import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useStaggeredSpring } from "../motion";
 import { useCanvas, useTextStyles, useTheme } from "../theme";
@@ -69,8 +70,8 @@ export function ProgressSteps({ title, steps, activeIndex }: OverlayProps<"progr
                   justifyContent: "center",
                   fontSize: u(30),
                   borderRadius: u(pillRadius),
-                  background: interpolateColors(glow, [0, 1], [palette.track, palette.accent]),
-                  color: interpolateColors(glow, [0, 1], [palette.mutedText, palette.onAccent]),
+                  background: mix(palette.track, palette.accent, glow),
+                  color: mix(palette.mutedText, palette.onAccent, glow),
                   transform: `scale(${1 + Math.sin(glow * Math.PI) * 0.14})`,
                 }}
               >
@@ -81,7 +82,7 @@ export function ProgressSteps({ title, steps, activeIndex }: OverlayProps<"progr
                   ...text.body,
                   fontSize: u(32),
                   lineHeight: 1.25,
-                  color: interpolateColors(glow, [0, 1], [palette.mutedText, palette.text]),
+                  color: mix(palette.mutedText, palette.text, glow),
                 }}
               >
                 {step}

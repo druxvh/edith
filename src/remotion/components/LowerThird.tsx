@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useEnter, useExit } from "../motion";
-import { useCanvas, useTextStyles, useTheme } from "../theme";
+import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
 import { STRAPS } from "./straps";
 
 /** Name straps. The design changes the construction; colour and type still come from the look. */
@@ -14,6 +14,7 @@ function Classic({ heading, subheading, design = "bar" }: OverlayProps<"lower_th
   const { palette, card } = useTheme();
   const { u } = useCanvas();
   const text = useTextStyles();
+  const textIn = useTextIn();
   const bar = useEnter(0);
   const panel = clamp01(useEnter(5));
   const title = useEnter(9);
@@ -38,7 +39,7 @@ function Classic({ heading, subheading, design = "bar" }: OverlayProps<"lower_th
       return (
         <div style={{ ...leave, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
           <div style={{ background: palette.accent, padding: `${u(14)}px ${u(30)}px ${u(16)}px`, borderRadius: corner, clipPath: open(clamp01(bar)) }}>
-            <div style={{ overflow: "hidden" }}><div style={{ ...name, color: palette.onAccent, ...reveal(title) }}>{heading}</div></div>
+            <div style={{ overflow: "hidden" }}><div style={{ ...name, color: textIn(palette.onAccent), ...reveal(title) }}>{heading}</div></div>
           </div>
           {subheading ? (
             <div style={{ ...surface, padding: `${u(10)}px ${u(26)}px ${u(12)}px`, borderRadius: corner, marginLeft: u(26), marginTop: u(-4), clipPath: open(panel) }}>
@@ -50,10 +51,10 @@ function Classic({ heading, subheading, design = "bar" }: OverlayProps<"lower_th
     case "line":
       return (
         <div style={{ ...leave, textShadow: `0 ${u(2)}px ${u(22)}px rgba(0,0,0,0.6)` }}>
-          <div style={{ overflow: "hidden", paddingBottom: u(8) }}><div style={{ ...name, color: "#fff", fontSize: u(62), ...reveal(title) }}>{heading}</div></div>
+          <div style={{ overflow: "hidden", paddingBottom: u(8) }}><div style={{ ...name, color: textIn("#fff"), fontSize: u(62), ...reveal(title) }}>{heading}</div></div>
           <div style={{ height: u(5), background: palette.accent, transform: `scaleX(${clamp01(bar)})`, transformOrigin: "left" }} />
           <div style={{ overflow: "hidden", paddingTop: u(10) }}>
-            <div style={{ ...role, color: "rgba(255,255,255,0.88)", transform: `translateY(${(1 - subtitle) * -105}%)` }}>{subheading}</div>
+            <div style={{ ...role, color: textIn("rgba(255,255,255,0.88)"), transform: `translateY(${(1 - subtitle) * -105}%)` }}>{subheading}</div>
           </div>
         </div>
       );

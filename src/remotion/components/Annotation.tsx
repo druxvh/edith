@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { AbsoluteFill, Img, interpolate, OffthreadVideo, useCurrentFrame, useVideoConfig } from "remotion";
 import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useEnter, useExit, useThemeSpring } from "../motion";
-import { useCanvas, useTextStyles, useTheme } from "../theme";
+import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
 import { Hit } from "./Hit";
 import { markPath } from "./marks";
 
@@ -31,6 +31,7 @@ export function Callout({ text: copy, detail, arrow = "down" }: OverlayProps<"ca
   const { palette, card } = useTheme();
   const { u } = useCanvas();
   const text = useTextStyles();
+  const textIn = useTextIn();
   const enter = useEnter();
   const pointer = useThemeSpring(8);
   const exit = useExit();
@@ -40,8 +41,8 @@ export function Callout({ text: copy, detail, arrow = "down" }: OverlayProps<"ca
   return (
     <div style={{ display: "flex", flexDirection: direction[arrow], alignItems: "center", gap: u(14), opacity: clamp01(enter * 1.5) * (1 - exit) }}>
       <div style={{ background: palette.accent, color: palette.onAccent, padding: `${u(18)}px ${u(34)}px ${u(20)}px`, borderRadius: u(card.style === "solid" ? 0 : Math.min(card.radius, 26)), transform: `scale(${0.7 + enter * 0.3})`, textAlign: "center" }}>
-        <div style={{ ...text.heading, color: palette.onAccent, fontSize: u(46), lineHeight: 1.1 }}>{copy}</div>
-        {detail ? <div style={{ ...text.body, color: palette.onAccent, fontSize: u(26), marginTop: u(6) }}>{detail}</div> : null}
+        <div style={{ ...text.heading, color: textIn(palette.onAccent), fontSize: u(46), lineHeight: 1.1 }}>{copy}</div>
+        {detail ? <div style={{ ...text.body, color: textIn(palette.onAccent), fontSize: u(26), marginTop: u(6) }}>{detail}</div> : null}
       </div>
       {arrow === "none" ? null : (
         <svg viewBox="0 0 40 60" style={{ width: u(48), height: u(72), flexShrink: 0, transform: `rotate(${turn}deg) translateY(${u(nudge * pointer)}px) scale(${pointer})` }}>

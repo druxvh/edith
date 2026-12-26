@@ -182,7 +182,7 @@ export const solidColumns = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ title, values, suffix, height, turn, color }) => {
-    const { seconds, exit, u, palette, heading, numeric, body, portrait, progress } = useGraphic();
+    const { seconds, exit, u, palette, heading, numeric, body, portrait, progress, textIn } = useGraphic();
     const paint = tone(palette, color);
     const list = values.filter((v) => v.label || v.value);
     const top = Math.max(1e-6, ...list.map((v) => v.value));
@@ -193,7 +193,7 @@ export const solidColumns = define({
     const lean = (progress - 0.5) * turn;
     return (
       <div style={{ opacity: 1 - exit, transform: `perspective(${u(1800)}px) rotateY(${(lean * 2).toFixed(2)}deg) rotateX(${(turn * 0.4).toFixed(2)}deg)`, textAlign: "center" }}>
-        {title ? <div style={{ ...heading, color: "#fff", fontSize: u(60), textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.6)`, marginBottom: u(30), opacity: ease("ease_out", seconds / 0.5) }}>{title}</div> : null}
+        {title ? <div style={{ ...heading, color: textIn("#fff"), fontSize: u(60), textShadow: `0 ${u(3)}px ${u(22)}px rgba(0,0,0,0.6)`, marginBottom: u(30), opacity: ease("ease_out", seconds / 0.5) }}>{title}</div> : null}
         <svg viewBox={`0 ${-height - 90} ${wide} ${height + 160}`} style={{ width: u(wide), overflow: "visible", display: "block", margin: "0 auto" }}>
           {list.map((item, i) => {
             const t = ease("spring", (seconds - 0.25 - i * 0.12) / 1.1);
@@ -208,7 +208,7 @@ export const solidColumns = define({
                 <path d={`M${x} ${-tall}l${d} ${-d * 0.55}h${w}l${-d} ${d * 0.55}Z`} fill={mix(base, "#ffffff", 0.38)} />
                 <rect x={x} y={-tall} width={w} height={tall} fill={mix(base, "#000000", last ? 0 : 0.08)} />
                 <rect x={x} y={-tall} width={w * 0.16} height={tall} fill="#fff" opacity={0.14} />
-                <text x={x + (w + d) / 2} y={-tall - d * 0.55 - 20} textAnchor="middle" fill="#fff" style={{ ...numeric, color: undefined, fontSize: Math.min(58, gap * 0.28), paintOrder: "stroke", stroke: "rgba(0,0,0,0.35)", strokeWidth: 5 }}>{written(item.value * clamp01(t), t >= 1 ? decimals : 0)}{suffix}</text>
+                <text x={x + (w + d) / 2} y={-tall - d * 0.55 - 20} textAnchor="middle" fill={textIn("#fff")} style={{ ...numeric, color: undefined, fontSize: Math.min(58, gap * 0.28), paintOrder: "stroke", stroke: "rgba(0,0,0,0.35)", strokeWidth: 5 }}>{written(item.value * clamp01(t), t >= 1 ? decimals : 0)}{suffix}</text>
                 <text x={x + (w + d) / 2} y={48} textAnchor="middle" fill="rgba(255,255,255,0.9)" style={{ ...body, color: undefined, fontSize: Math.min(34, gap * 0.17), paintOrder: "stroke", stroke: "rgba(0,0,0,0.4)", strokeWidth: 4 }}>{item.label}</text>
               </g>
             );
@@ -331,7 +331,7 @@ export const venn = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ circles, middle, size, spread, color }) => {
-    const { seconds, exit, u, palette, heading, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const list = circles.filter(Boolean);
     const n = Math.max(1, list.length);
@@ -353,11 +353,11 @@ export const venn = define({
             <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${Math.max(0, born).toFixed(3)})`}>
               <circle r={152} fill={hue(paint, i * spread)} opacity={0.72} style={{ mixBlendMode: "screen" }} />
               <circle r={152} fill="none" stroke="#fff" strokeWidth={2.5} opacity={0.5} />
-              {lines.map((line, k) => <text key={k} x={Math.cos(a) * out} y={Math.sin(a) * out + (k - (lines.length - 1) / 2) * 25 + 8} textAnchor="middle" fill="#fff" style={{ ...heading, color: undefined, fontSize: 23, textTransform: "none", paintOrder: "stroke", stroke: "rgba(0,0,0,0.28)", strokeWidth: 3 }}>{line}</text>)}
+              {lines.map((line, k) => <text key={k} x={Math.cos(a) * out} y={Math.sin(a) * out + (k - (lines.length - 1) / 2) * 25 + 8} textAnchor="middle" fill={textIn("#fff")} style={{ ...heading, color: undefined, fontSize: 23, textTransform: "none", paintOrder: "stroke", stroke: "rgba(0,0,0,0.28)", strokeWidth: 3 }}>{line}</text>)}
             </g>
           );
         })}
-        {middle && n > 1 ? <g transform={`scale(${Math.max(0, met).toFixed(3)})`}><rect x={-middle.length * 8.2 - 18} y={-25} width={middle.length * 16.4 + 36} height={50} rx={25} fill="#fff" /><text y={9} textAnchor="middle" fill="#0B0C0F" style={{ ...heading, color: undefined, fontSize: 25, textTransform: "none" }}>{middle}</text></g> : null}
+        {middle && n > 1 ? <g transform={`scale(${Math.max(0, met).toFixed(3)})`}><rect x={-middle.length * 8.2 - 18} y={-25} width={middle.length * 16.4 + 36} height={50} rx={25} fill="#fff" /><text y={9} textAnchor="middle" fill={textIn("#0B0C0F")} style={{ ...heading, color: undefined, fontSize: 25, textTransform: "none" }}>{middle}</text></g> : null}
       </svg>
     );
   },

@@ -20,7 +20,7 @@ export const subscribe = define({
     size: field.number("Size", 1, 0.5, 2, 0.05, "×"),
   },
   Component: ({ channel, detail, before, after, bell, color, size }) => {
-    const { u: base, palette, pop, exit, ramp, seconds } = useGraphic();
+    const { u: base, palette, pop, exit, ramp, seconds, textIn } = useGraphic();
     const u = (n: number) => base(n * size);
     const enter = pop(0, { damping: 15 });
     const width = ramp(0.12, 0.6, "snappy");
@@ -31,11 +31,11 @@ export const subscribe = define({
     const ringing = bell && seconds > 2.15 ? Math.sin((seconds - 2.15) * 34) * Math.exp(-(seconds - 2.15) * 3.4) * 26 : 0;
     return (
       <div style={{ position: "relative", opacity: clamp01(enter * 1.8) * (1 - exit), transform: `translateY(${u((1 - enter) * 120 + ease("ease_in", exit) * 90)}px)` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: u(22), padding: `${u(18)}px ${u(24)}px`, borderRadius: u(60), background: "#FFFFFF", color: "#0F0F0F", fontFamily: SANS, boxShadow: `0 ${u(24)}px ${u(70)}px rgba(0,0,0,0.4)`, clipPath: `inset(-40% ${(1 - width) * 100}% -40% -10% round ${u(60)}px)` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: u(22), padding: `${u(18)}px ${u(24)}px`, borderRadius: u(60), background: "#FFFFFF", color: textIn("#0F0F0F"), fontFamily: SANS, boxShadow: `0 ${u(24)}px ${u(70)}px rgba(0,0,0,0.4)`, clipPath: `inset(-40% ${(1 - width) * 100}% -40% -10% round ${u(60)}px)` }}>
           <div style={{ width: u(76), height: u(76), borderRadius: "50%", background: tone(palette, "accent"), color: palette.onAccent, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600, fontSize: u(36) }}>{channel.charAt(0).toUpperCase()}</div>
           <div style={{ marginRight: u(20), whiteSpace: "nowrap" }}>
             <div style={{ fontWeight: 600, fontSize: u(32), lineHeight: 1.2 }}>{channel}</div>
-            <div style={{ color: "#606060", fontSize: u(23) }}>{detail}</div>
+            <div style={{ color: textIn("#606060", 0.66), fontSize: u(23) }}>{detail}</div>
           </div>
           <div style={{ padding: `${u(20)}px ${u(34)}px`, borderRadius: u(40), background: clicked ? "#ECECEC" : tone(palette, color), color: clicked ? "#0F0F0F" : inkOn(palette, color), fontWeight: 600, fontSize: u(29), lineHeight: 1, whiteSpace: "nowrap", transform: `scale(${1 - (seconds < 1.8 ? press * 0.08 : 0)})` }}>{clicked ? after : before}</div>
           {bell ? <svg viewBox="0 0 24 24" style={{ width: u(46), height: u(46), transform: `rotate(${ringing}deg)`, transformOrigin: "50% 10%" }} fill={seconds > 2.15 ? "#0F0F0F" : "none"} stroke="#0F0F0F" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M6 9.500a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4s2-1.500 2-6.500Z" /><path d="M10 19.500a2.200 2.200 0 0 0 4 0" fill="none" /></svg> : null}
@@ -98,10 +98,10 @@ export const handles = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ title, items, color }) => {
-    const { u, palette, heading, body, pop, exit, portrait } = useGraphic();
+    const { u, palette, heading, body, pop, exit, portrait, textIn } = useGraphic();
     return (
       <div style={{ textAlign: "center", opacity: 1 - exit }}>
-        {title ? <div style={{ ...heading, color: "#fff", fontSize: u(70), lineHeight: 1.1, marginBottom: u(34), opacity: clamp01(pop()), textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)` }}>{title}</div> : null}
+        {title ? <div style={{ ...heading, color: textIn("#fff"), fontSize: u(70), lineHeight: 1.1, marginBottom: u(34), opacity: clamp01(pop()), textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)` }}>{title}</div> : null}
         <div style={{ display: "flex", flexDirection: portrait ? "column" : "row", gap: u(20), justifyContent: "center", alignItems: "stretch" }}>
           {items.filter(Boolean).map((item, i) => {
             const at = item.indexOf(":");
@@ -135,9 +135,9 @@ export const endScreen = define({
     cover: field.toggle("Fill the frame", true),
   },
   Component: ({ title, first, second, button, color, ground, cover }) => {
-    const { u, palette, heading, body, pop, exit, portrait, seconds } = useGraphic();
+    const { u, palette, heading, body, pop, exit, portrait, seconds, textIn } = useGraphic();
     const ink = tone(palette, color);
-    const text = inkOn(palette, ground === "background" ? palette.background : ground);
+    const text = textIn(inkOn(palette, ground === "background" ? palette.background : ground));
     const slot = (name: string, i: number) => {
       const t = pop(0.25 + i * 0.15);
       return (

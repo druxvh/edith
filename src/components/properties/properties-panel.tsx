@@ -30,6 +30,8 @@ import { EASE_NAMES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES } from "@/
 import { blockLabel, overlayKindName } from "@/lib/library/names";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
+import { fillsFrame } from "@/remotion/components/OverlayLayer";
+import { STYLE_GAPS } from "@/remotion/graphics/style-gaps";
 import { MOTION_USES, VOICE_LOOPS } from "@/remotion/fx/motion";
 import { DEFAULT_INTENSITY, TRANSITION_USES, transitionParams } from "@/remotion/fx/transitions";
 import { getPreset } from "@/remotion/presets";
@@ -219,6 +221,8 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
     const on = keys.some((key) => overlay.keyframes?.[key]);
     editProject((p) => keys.filter((key) => Boolean(overlay.keyframes?.[key]) === on).reduce((q, key) => edit.toggleTransformKeys(q, id, key, frame), p));
   };
+  /** Rows that would do nothing here are left out. */
+  const gaps = STYLE_GAPS[overlay.type === "motion" ? overlay.props.kind : overlay.type] ?? [];
   const style = (patch: NonNullable<OverlayBlock["style"]>) =>
     editProject((p) => edit.updateOverlay(p, id, (o) => {
       const next = Object.fromEntries(Object.entries({ ...o.style, ...patch }).filter(([, value]) => value));
@@ -249,19 +253,19 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
           <ScrubNumber label="Opacity" value={base.opacity * 100} read={read("opacity", 100)} min={0} max={100} suffix=" %" onChange={(opacity) => set("opacity", opacity / 100)} />
         </KeyframeRow>
         {overlay.keyframes ? <KeyframeEase block={overlay} track="overlay" /> : null}
-        {overlay.type === "adjustment" ? null : <Row label="Side">
+        {overlay.type === "adjustment" || fillsFrame(overlay) ? null : <Row label="Side">
           <Segmented label="Side" className="flex-1" value={overlay.placement} onChange={(placement: Placement) => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, placement })))} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }]} />
         </Row>}
       </Section>}
       {overlay.type === "adjustment" ? null : <>
       <MotionSection overlay={overlay} fps={fps} />
       <EffectsSection key={id} target={{ on: "graphic", id }} />
-      <Section title="Colours and font" startFolded onReset={overlay.style ? () => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, style: undefined }))) : undefined}>
-        <ColorRow label="Accent" value={overlay.style?.accent} inherited={palette.accent} onChange={(accent) => style({ accent })} />
-        <ColorRow label="Background" value={overlay.style?.surface} inherited={palette.surface} onChange={(surface) => style({ surface })} />
-        <ColorRow label="Text" value={overlay.style?.text} inherited={palette.text} onChange={(text) => style({ text })} />
-        <TypefaceRow value={overlay.style?.font} onChange={(font) => style({ font })} />
-      </Section>
+      {gaps.length < 4 ? <Section title="Colours and font" startFolded onReset={overlay.style ? () => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, style: undefined }))) : undefined}>
+        {gaps.includes("accent") ? null : <ColorRow label="Accent" value={overlay.style?.accent} inherited={palette.accent} onChange={(accent) => style({ accent })} />}
+        {gaps.includes("surface") ? null : <ColorRow label="Background" value={overlay.style?.surface} inherited={palette.surface} onChange={(surface) => style({ surface })} />}
+        {gaps.includes("text") ? null : <ColorRow label="Text" value={overlay.style?.text} inherited={palette.text} from="From the design" onChange={(text) => style({ text })} />}
+        {gaps.includes("font") ? null : <TypefaceRow value={overlay.style?.font} onChange={(font) => style({ font })} />}
+      </Section> : null}
       </>}
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveOverlay(p, id, frame), { mergeKey: `${id}:start` })} />

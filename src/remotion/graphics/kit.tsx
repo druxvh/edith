@@ -4,7 +4,7 @@ import { ease } from "../../lib/edl/animate";
 import type { Ease, PresetTheme } from "../../types/timeline";
 import { hash } from "../fx/noise";
 import { clamp01, useBlockMotion, useExit } from "../motion";
-import { useCanvas, useTextStyles, useTheme } from "../theme";
+import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
 
 /** Names of the look's own colours. A graphic that uses one follows a change of look. */
 export const TONES = { accent: "Accent", text: "Text", background: "Background", surface: "Surface", white: "White", black: "Black" } as const;
@@ -41,8 +41,10 @@ export function useGraphic() {
   const exit = useExit();
   const { ownsIn } = useBlockMotion();
   const seconds = frame / fps;
+  const textIn = useTextIn();
   return {
     ...canvas,
+    textIn,
     ...styles,
     theme,
     palette: theme.palette,

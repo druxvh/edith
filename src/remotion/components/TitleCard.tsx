@@ -3,7 +3,7 @@ import { AbsoluteFill, interpolate } from "remotion";
 import type { OverlayProps } from "../../types/timeline";
 import { bright } from "../fx/colour";
 import { clamp01, useEnter, useExit } from "../motion";
-import { useCanvas, useTextStyles, useTheme } from "../theme";
+import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
 import { Hit } from "./Hit";
 import { TITLES } from "./titles";
 
@@ -16,6 +16,7 @@ function Classic({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"
   const { palette, card, fonts } = useTheme();
   const { u, portrait, height } = useCanvas();
   const text = useTextStyles();
+  const textIn = useTextIn();
   const back = clamp01(useEnter(0));
   const first = useEnter(4);
   const main = useEnter(8);
@@ -39,8 +40,8 @@ function Classic({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"
             {small ? null : <div style={{ width: u(12), background: palette.accent, transform: `scaleY(${back})`, transformOrigin: "bottom" }} />}
             <div>
               {eyebrow ? <div style={{ ...label, color: bright(palette.accent), fontWeight: 700, ...line(first) }}>{eyebrow}</div> : null}
-              <div style={{ ...text.heading, color: "#fff", fontSize: small ? u(60) : size * 0.74, lineHeight: 1.02, marginTop: u(8), ...line(main) }}>{title}</div>
-              {subtitle ? <div style={{ ...label, color: "rgba(255,255,255,0.9)", marginTop: u(14), ...line(last) }}>{subtitle}</div> : null}
+              <div style={{ ...text.heading, color: textIn("#fff"), fontSize: small ? u(60) : size * 0.74, lineHeight: 1.02, marginTop: u(8), ...line(main) }}>{title}</div>
+              {subtitle ? <div style={{ ...label, color: textIn("rgba(255,255,255,0.9)"), marginTop: u(14), ...line(last) }}>{subtitle}</div> : null}
             </div>
           </div>
         </Hit>
@@ -49,7 +50,7 @@ function Classic({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"
   }
 
   const block = design === "block";
-  const ink = block ? palette.onAccent : design === "outline" ? "#fff" : palette.text;
+  const ink = block ? textIn(palette.onAccent) : design === "outline" ? textIn("#fff") : palette.text;
   return (
     <AbsoluteFill style={{ opacity: 1 - exit }}>
       {block ? (
@@ -68,7 +69,7 @@ function Classic({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"
               lineHeight: 1,
               ...(design === "outline" && {
                 color: "transparent",
-                WebkitTextStroke: `${u(5)}px #fff`,
+                WebkitTextStroke: `${u(5)}px ${textIn("#fff")}`,
                 paintOrder: "stroke",
                 textShadow: "none",
               }),
@@ -77,7 +78,7 @@ function Classic({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"
           >
             {title}
           </div>
-          {subtitle ? <div style={{ ...label, fontSize: u(40), color: block ? ink : design === "outline" ? "#fff" : palette.mutedText, marginTop: u(28), ...line(last) }}>{subtitle}</div> : null}
+          {subtitle ? <div style={{ ...label, fontSize: u(40), color: block ? ink : design === "outline" ? textIn("#fff") : palette.mutedText, marginTop: u(28), ...line(last) }}>{subtitle}</div> : null}
         </Hit>
       </AbsoluteFill>
     </AbsoluteFill>

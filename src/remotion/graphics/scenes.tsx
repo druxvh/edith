@@ -28,7 +28,7 @@ export const podium = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ title, places, suffix, size, color }) => {
-    const { seconds, exit, u, palette, heading, body, numeric, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, numeric, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const wide = fit(size, portrait);
     // Third comes first, then second, and the winner last, in the middle.
@@ -37,7 +37,7 @@ export const podium = define({
     const metal = [mix(paint, "#ffffff", 0.05), mix(paint, "#8c93a1", 0.45), mix(paint, "#4b4f59", 0.6)];
     return (
       <div style={{ width: u(wide), textAlign: "center", opacity: 1 - exit }}>
-        {title ? <div style={{ ...heading, color: "#fff", fontSize: u(64), lineHeight: 1.08, textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)`, marginBottom: u(34), opacity: ease("ease_out", seconds / 0.5) }}>{title}</div> : null}
+        {title ? <div style={{ ...heading, color: textIn("#fff"), fontSize: u(64), lineHeight: 1.08, textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)`, marginBottom: u(34), opacity: ease("ease_out", seconds / 0.5) }}>{title}</div> : null}
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", gap: u(14) }}>
           {order.map((i) => {
             const from = 0.3 + (2 - i) * 0.62;
@@ -48,8 +48,8 @@ export const podium = define({
               <div key={i} style={{ flex: "1 1 0", minWidth: 0 }}>
                 <div style={{ opacity: seen, transform: `translateY(${u((1 - seen) * 40)}px)`, padding: `0 ${u(10)}px ${u(20)}px`, textShadow: `0 ${u(2)}px ${u(16)}px rgba(0,0,0,0.65)` }}>
                   {i === 0 ? <svg viewBox="0 0 60 44" style={{ width: u(76), display: "block", margin: `0 auto ${u(12)}px`, transform: `scale(${Math.max(0, ease("elastic", (seconds - from - 0.7) / 1)).toFixed(3)}) rotate(${(Math.sin(seconds * 2) * 3).toFixed(2)}deg)` }}><path d="M4 12L17 24L30 4L43 24L56 12L51 40H9Z" fill="#FFCF45" stroke="#fff" strokeWidth={2.5} strokeLinejoin="round" /></svg> : null}
-                  <div style={{ ...heading, color: "#fff", fontSize: u(i === 0 ? 42 : 34), lineHeight: 1.12 }}>{places[i].label}</div>
-                  <div style={{ ...body, color: "rgba(255,255,255,0.85)", fontSize: u(28), marginTop: u(6) }}>{written(Math.round(places[i].value * seen))}{suffix}</div>
+                  <div style={{ ...heading, color: textIn("#fff"), fontSize: u(i === 0 ? 42 : 34), lineHeight: 1.12 }}>{places[i].label}</div>
+                  <div style={{ ...body, color: textIn("rgba(255,255,255,0.85)"), fontSize: u(28), marginTop: u(6) }}>{written(Math.round(places[i].value * seen))}{suffix}</div>
                 </div>
                 <div style={{ position: "relative", height: u(tall[i] * Math.max(0, t)), borderRadius: `${u(14)}px ${u(14)}px 0 0`, background: `linear-gradient(180deg, ${mix(step, "#ffffff", 0.2)}, ${step} 30%, ${mix(step, "#000000", 0.35)})`, boxShadow: `inset 0 ${u(3)}px 0 rgba(255,255,255,0.45), 0 ${u(24)}px ${u(60)}px rgba(0,0,0,0.4)`, overflow: "hidden" }}>
                   <div style={{ ...numeric, color: inkOn(palette, color), fontSize: u(120), lineHeight: 1, marginTop: u(22), opacity: 0.92 }}>{i + 1}</div>
@@ -77,7 +77,7 @@ export const roadmap = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ title, stops, reached, size, road, color }) => {
-    const { seconds, exit, u, palette, heading, body, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const list = stops.filter(Boolean).map(pair);
     const n = Math.max(1, list.length);
@@ -95,7 +95,7 @@ export const roadmap = define({
     const [cx, cy] = point(drive);
     return (
       <div style={{ width: u(fit(size, portrait)), opacity: 1 - exit }}>
-        {title ? <div style={{ ...heading, color: "#fff", fontSize: u(64), textAlign: "center", textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)`, marginBottom: u(24), opacity: ease("ease_out", seconds / 0.5) }}>{title}</div> : null}
+        {title ? <div style={{ ...heading, color: textIn("#fff"), fontSize: u(64), textAlign: "center", textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)`, marginBottom: u(24), opacity: ease("ease_out", seconds / 0.5) }}>{title}</div> : null}
         <svg viewBox={`0 0 ${W} ${H}`} style={{ display: "block", width: "100%", overflow: "visible" }}>
           <path d={`M${path}`} fill="none" stroke="rgba(0,0,0,0.4)" strokeWidth={64} strokeLinecap="round" pathLength={1} strokeDasharray={`${t} 1`} style={{ filter: "blur(14px)" }} transform="translate(0 14)" />
           <path d={`M${path}`} fill="none" stroke={tone(palette, road)} strokeWidth={56} strokeLinecap="round" pathLength={1} strokeDasharray={`${t} 1`} />
@@ -107,7 +107,7 @@ export const roadmap = define({
             const born = ease("back", (seconds - 0.25 - s * 1.9) / 0.5);
             const up = !portrait && i % 2 === 1;
             const done = i < reached;
-            const pin = done ? bright(paint) : "#fff";
+            const pin = done ? bright(paint) : textIn("#fff");
             const words = what.split(/\s+/);
             const lines = what.length > 18 ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [what];
             const side = i % 2 === 0 ? -1 : 1;
@@ -117,7 +117,7 @@ export const roadmap = define({
               <g key={i} opacity={clamp01(born * 2)}>
                 <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${Math.max(0, born).toFixed(3)})`}><circle r={24} fill="#fff" /><circle r={17} fill={done ? paint : tone(palette, road)} />{done ? <path d="M-7 0L-2 6L8 -6" fill="none" stroke={inkOn(palette, color)} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" /> : null}</g>
                 <text x={tx} y={ty} textAnchor={align} fill={pin} style={{ ...heading, color: undefined, fontSize: 40, paintOrder: "stroke", stroke: "rgba(0,0,0,0.5)", strokeWidth: 6 }}>{when}</text>
-                {lines.map((line, k) => <text key={k} x={tx} y={ty + 36 + k * 31} textAnchor={align} fill="rgba(255,255,255,0.92)" style={{ ...body, color: undefined, fontSize: 26, paintOrder: "stroke", stroke: "rgba(0,0,0,0.5)", strokeWidth: 5 }}>{line}</text>)}
+                {lines.map((line, k) => <text key={k} x={tx} y={ty + 36 + k * 31} textAnchor={align} fill={textIn("rgba(255,255,255,0.92)")} style={{ ...body, color: undefined, fontSize: 26, paintOrder: "stroke", stroke: "rgba(0,0,0,0.5)", strokeWidth: 5 }}>{line}</text>)}
               </g>
             );
           })}
@@ -143,7 +143,7 @@ export const prosCons = define({
     no: field.color("Against", "#FF5A52"),
   },
   Component: ({ left, good, right, bad, width, yes, no }) => {
-    const { seconds, exit, u, palette, heading, body, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, portrait, textIn } = useGraphic();
     const surface = useSurface();
     const column = (title: string, points: string[], paint: string, mark: string, side: -1 | 1) => {
       const t = ease("swift", seconds / 0.8);
@@ -151,7 +151,7 @@ export const prosCons = define({
         <div style={{ ...surface, ...(portrait ? { width: "100%" } : { flex: 1 }), minWidth: 0, boxSizing: "border-box", overflow: "hidden", opacity: clamp01(t * 2), transform: portrait ? `translateY(${u((1 - t) * 80 * side)}px)` : `translateX(${u((1 - t) * 140 * side)}px)` }}>
           <div style={{ display: "flex", alignItems: "center", gap: u(18), background: paint, padding: `${u(20)}px ${u(34)}px` }}>
             <svg viewBox="-12 -12 24 24" style={{ width: u(46) }}><path d={mark} fill="none" stroke="#fff" strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray={`${ease("ease_out", (seconds - 0.35) / 0.4)} 1`} /></svg>
-            <span style={{ ...heading, color: "#fff", fontSize: u(46), lineHeight: 1.1 }}>{title}</span>
+            <span style={{ ...heading, color: textIn("#fff"), fontSize: u(46), lineHeight: 1.1 }}>{title}</span>
           </div>
           <div style={{ display: "grid", gap: u(20), padding: `${u(28)}px ${u(34)}px ${u(34)}px` }}>
             {points.filter(Boolean).map((point, i) => {
@@ -192,7 +192,7 @@ export const mythFact = define({
     right: field.color("Fact colour", "#2EC27E"),
   },
   Component: ({ myth, fact, mythWord, factWord, turn, width, wrong, right }) => {
-    const { seconds, exit, u, palette, heading, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, portrait, textIn } = useGraphic();
     const surface = useSurface();
     const arrive = ease("back", seconds / 0.7);
     const flip = ease("glide", (seconds - turn) / 0.8);
@@ -208,7 +208,7 @@ export const mythFact = define({
           <span style={{ ...heading, position: "relative", fontSize: u(portrait ? 62 : 70), lineHeight: 1.14 }}>
             <span style={{ backgroundImage: `linear-gradient(${paint}, ${paint})`, backgroundRepeat: "no-repeat", backgroundPosition: "0 56%", backgroundSize: `${(strike * 100).toFixed(1)}% ${u(7)}px`, opacity: 1 - strike * 0.35 }}>{words}</span>
           </span>
-          <span style={{ ...typeface("archivo-black", 400), position: "absolute", top: u(-38), right: u(44), padding: `${u(8)}px ${u(26)}px`, background: paint, color: "#fff", fontSize: u(50), lineHeight: 1.1, textTransform: "uppercase", letterSpacing: "0.02em", borderRadius: u(10), boxShadow: `0 ${u(10)}px ${u(30)}px rgba(0,0,0,0.35)`, opacity: clamp01(stamped * 3), transform: `rotate(6deg) scale(${(1 + (1 - clamp01(stamped)) * 1.6).toFixed(3)})` }}>{back ? factWord : mythWord}</span>
+          <span style={{ ...typeface("archivo-black", 400), position: "absolute", top: u(-38), right: u(44), padding: `${u(8)}px ${u(26)}px`, background: paint, color: textIn("#fff"), fontSize: u(50), lineHeight: 1.1, textTransform: "uppercase", letterSpacing: "0.02em", borderRadius: u(10), boxShadow: `0 ${u(10)}px ${u(30)}px rgba(0,0,0,0.35)`, opacity: clamp01(stamped * 3), transform: `rotate(6deg) scale(${(1 + (1 - clamp01(stamped)) * 1.6).toFixed(3)})` }}>{back ? factWord : mythWord}</span>
         </div>
       </div>
     );
@@ -232,7 +232,7 @@ export const beforeAfter = define({
     color: field.color("Handle", "white"),
   },
   Component: ({ first, second, before, after, width, shape, swings, rest, color }) => {
-    const { seconds, length, exit, u, palette, heading, portrait, card } = useGraphic();
+    const { seconds, length, exit, u, palette, heading, portrait, card, textIn } = useGraphic();
     const paint = tone(palette, color);
     const wide = fit(width, portrait);
     const tall = wide * { wide: 0.5625, square: 1, tall: 1.25 }[shape];
@@ -242,7 +242,7 @@ export const beforeAfter = define({
     const wave = (1 - Math.cos(s * Math.PI * 2 * swings)) / 2;
     const at = swings === 0 ? 1 - ease("glide", s) * (1 - rest / 100) : 0.96 - wave * 0.92 + ease("smooth", (s - 0.72) / 0.28) * (rest / 100 - (0.96 - wave * 0.92));
     const colors: [string, string, string] = [tone(palette, "accent"), "#3B82F6", "#F59E0B"];
-    const tag = (text: string, side: "left" | "right", seen: number) => (text ? <span style={{ ...heading, position: "absolute", top: u(26), [side]: u(26), padding: `${u(8)}px ${u(22)}px`, borderRadius: u(40), background: "rgba(8,9,12,0.7)", color: "#fff", fontSize: u(32), lineHeight: 1.2, textTransform: "none", opacity: clamp01(seen) }}>{text}</span> : null);
+    const tag = (text: string, side: "left" | "right", seen: number) => (text ? <span style={{ ...heading, position: "absolute", top: u(26), [side]: u(26), padding: `${u(8)}px ${u(22)}px`, borderRadius: u(40), background: "rgba(8,9,12,0.7)", color: textIn("#fff"), fontSize: u(32), lineHeight: 1.2, textTransform: "none", opacity: clamp01(seen) }}>{text}</span> : null);
     return (
       <div style={{ position: "relative", width: u(wide), height: u(tall), overflow: "hidden", borderRadius: u(Math.max(card.radius, 6)), boxShadow: `0 ${u(40)}px ${u(120)}px rgba(0,0,0,0.5)`, opacity: clamp01(born * 2) * (1 - exit), transform: `scale(${(0.92 + born * 0.08).toFixed(4)})` }}>
         <span style={{ position: "absolute", inset: 0 }}><Art src={second} colors={colors} seed={4} /></span>
@@ -366,10 +366,10 @@ export const chapter = define({
     cover: field.number("Cover the video", 1, 0.3, 1, 0.01),
   },
   Component: ({ number, label, title, split, ground, color, cover }) => {
-    const { seconds, length, u, palette, heading, body, portrait, width, height } = useGraphic();
+    const { seconds, length, u, palette, heading, body, portrait, width, height, textIn } = useGraphic();
     const paint = tone(palette, color);
     const base = tone(palette, ground);
-    const ink = inkOn(palette, ground === "accent" ? "accent" : base);
+    const ink = textIn(inkOn(palette, ground === "accent" ? "accent" : base));
     const enter = (late: number) => ease("glide", (seconds - late) / 0.62);
     const leave = ease("ease_in", (seconds - (length - 0.6)) / 0.55);
     const bars = 6;

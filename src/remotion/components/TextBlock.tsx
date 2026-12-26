@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useEnter, useExit } from "../motion";
-import { useCanvas, useTextStyles, useTheme } from "../theme";
+import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
 
 /** Free text, styled by hand. */
 export function TextBlock({ text: copy, size, align, font, background, shadow }: OverlayProps<"text">) {
@@ -47,6 +47,7 @@ export function Typewriter({ text: copy }: OverlayProps<"typewriter">) {
   const { palette } = useTheme();
   const { u, portrait } = useCanvas();
   const text = useTextStyles();
+  const textIn = useTextIn();
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const exit = useExit();
@@ -55,7 +56,7 @@ export function Typewriter({ text: copy }: OverlayProps<"typewriter">) {
   const typed = Math.min(copy.length, Math.floor((frame / fps) * rate));
   const caret = typed < copy.length || Math.floor((frame / fps) * 2) % 2 === 0;
   return (
-    <div style={{ ...text.heading, textWrap: "wrap", color: "#fff", fontSize: u(82), lineHeight: 1.14, maxWidth: u(portrait ? 920 : 1450), opacity: 1 - exit, textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)` }}>
+    <div style={{ ...text.heading, textWrap: "wrap", color: textIn("#fff"), fontSize: u(82), lineHeight: 1.14, maxWidth: u(portrait ? 920 : 1450), opacity: 1 - exit, textShadow: `0 ${u(3)}px ${u(24)}px rgba(0,0,0,0.6)` }}>
       {copy.slice(0, typed)}
       <span style={{ display: "inline-block", width: u(8), height: "0.86em", marginLeft: u(6), verticalAlign: "-0.1em", background: palette.accent, opacity: caret ? 1 : 0 }} />
       {/* Untyped words keep their space, so lines never jump as they fill. */}

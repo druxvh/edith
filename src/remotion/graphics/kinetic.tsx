@@ -38,7 +38,7 @@ export const headline = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ text, sub, fill, size, stagger, blur, align, color }) => {
-    const { seconds, exit, u, palette, heading, body, portrait, progress, ramp } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, portrait, progress, ramp, textIn } = useGraphic();
     const room = useRoom();
     const paint = tone(palette, color);
     const words = text.split(/\s+/).filter(Boolean);
@@ -72,7 +72,7 @@ export const headline = define({
             );
           })}
         </div>
-        {sub ? <div style={{ ...body, color: "rgba(255,255,255,0.74)", fontSize: u(44), marginTop: u(30), opacity: ramp(words.length * stagger + 0.35, words.length * stagger + 1.1) * (1 - out) }}>{sub}</div> : null}
+        {sub ? <div style={{ ...body, color: textIn("rgba(255,255,255,0.74)"), fontSize: u(44), marginTop: u(30), opacity: ramp(words.length * stagger + 0.35, words.length * stagger + 1.1) * (1 - out) }}>{sub}</div> : null}
       </div>
     );
   },
@@ -307,11 +307,11 @@ export const roundBadge = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ text, icon, size, speed, capitals, color }) => {
-    const { pop, exit, u, palette, seconds } = useGraphic();
+    const { pop, exit, u, palette, seconds, textIn } = useGraphic();
     const id = useId().replace(/[^a-zA-Z0-9]/g, "");
     const Icon = iconFor(icon);
     const enter = pop(0, { damping: 11, stiffness: 120 });
-    const ink = inkOn(palette, color);
+    const ink = textIn(inkOn(palette, color));
     // Scalloped edge, like a printed seal.
     const teeth = 28;
     const seal = `${Array.from({ length: teeth * 6 }, (_, i) => {

@@ -30,7 +30,7 @@ export const areaChart = define({
     const { ramp, u, palette, heading, body, numeric, seconds, card } = useGraphic();
     const id = useKey();
     const paint = tone(palette, color);
-    const list = points.length > 1 ? points : [...points, ...points, { label: "", value: 0 }].slice(0, 2);
+    const list = points.length > 1 ? points : [0, 1].map(() => points[0] ?? { label: "", value: 0 });
     const [W, H] = [1000, 420];
     const values = list.map((p) => p.value);
     const top = Math.max(...values);
@@ -305,7 +305,7 @@ export const dotMatrix = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ text, label, count, width, glow, board, color }) => {
-    const { seconds, pop, exit, u, palette, ramp, portrait } = useGraphic();
+    const { seconds, pop, exit, u, palette, ramp, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const number = /^([^\d]*)([\d,]+(?:\.\d+)?)(.*)$/.exec(text);
     const goal = number ? Number(number[2].replace(/,/g, "")) : 0;
@@ -331,7 +331,7 @@ export const dotMatrix = define({
     return (
       <div style={{ width: u(fit(width, portrait)), boxSizing: "border-box", padding: board ? `${u(40)}px ${u(44)}px` : 0, borderRadius: u(46), background: board ? "linear-gradient(160deg, #16171b, #0a0b0d)" : undefined, boxShadow: board ? `0 ${u(36)}px ${u(100)}px rgba(0,0,0,0.5), inset 0 0 0 ${u(1.5)}px rgba(255,255,255,0.1)` : undefined, opacity: clamp01(enter * 2) * (1 - exit), transform: `translateY(${u((1 - enter) * 60)}px) scale(${0.95 + enter * 0.05})` }}>
         <svg viewBox={`0.5 0 ${columns} 9`} style={{ display: "block", width: "100%", overflow: "visible", filter: glow > 0 ? `drop-shadow(0 0 ${u(18 * glow)}px ${alpha(paint, 0.75 * glow)})` : undefined }}>{cells}</svg>
-        {label ? <div style={{ fontFamily: '"Geist Mono", ui-monospace, monospace', fontWeight: 500, letterSpacing: "0.02em", color: board ? "rgba(236,238,244,0.66)" : "rgba(255,255,255,0.86)", fontSize: u(34), marginTop: u(26), textAlign: "center", opacity: ramp(0.6, 1.1) }}>{label}</div> : null}
+        {label ? <div style={{ fontFamily: '"Geist Mono", ui-monospace, monospace', fontWeight: 500, letterSpacing: "0.02em", color: textIn(board ? "rgba(236,238,244,0.66)" : "rgba(255,255,255,0.86)"), fontSize: u(34), marginTop: u(26), textAlign: "center", opacity: ramp(0.6, 1.1) }}>{label}</div> : null}
       </div>
     );
   },
@@ -532,7 +532,7 @@ export const connected = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ center, label, a, b, c, d, e, f, toward, color }) => {
-    const { seconds, pop, exit, u, palette, heading, portrait, theme } = useGraphic();
+    const { seconds, pop, exit, u, palette, heading, portrait, theme, textIn } = useGraphic();
     const surface = useSurface();
     const id = useKey();
     const paint = tone(palette, color);
@@ -571,7 +571,7 @@ export const connected = define({
           return <span key={i} style={{ ...surface, position: "absolute", left: u(node.x - 66), top: u(node.y - 66), width: u(132), height: u(132), boxSizing: "border-box", borderRadius: theme.card.radius === 0 ? 0 : u(40), display: "grid", placeItems: "center", color: palette.text, transform: `scale(${t}) translateY(${u(Math.sin(seconds * 1.4 + i) * 5)}px)` }}><Icon size={u(56)} strokeWidth={1.9} /></span>;
         })}
         <span style={{ position: "absolute", left: u(W / 2 - 115), top: u(H / 2 - 115), width: u(230), height: u(230), borderRadius: theme.card.radius === 0 ? 0 : u(66), display: "grid", placeItems: "center", background: `linear-gradient(150deg, ${mix(paint, "#ffffff", 0.28)}, ${paint} 60%, ${mix(paint, "#000000", 0.15)})`, color: inkOn(palette, color), boxShadow: `0 ${u(20)}px ${u(80)}px ${alpha(paint, 0.5)}, inset 0 ${u(3)}px 0 rgba(255,255,255,0.45), 0 0 0 ${u(14 + Math.sin(seconds * 2.4) * 5)}px ${alpha(paint, 0.16)}`, transform: `scale(${middle})` }}><Center size={u(104)} strokeWidth={1.9} /></span>
-        {label ? <span style={{ ...heading, position: "absolute", left: "50%", top: u(H / 2 + 148), transform: "translateX(-50%)", whiteSpace: "nowrap", fontSize: u(46), color: "#FFFFFF", textShadow: `0 ${u(3)}px ${u(18)}px rgba(0,0,0,0.6)`, opacity: middle }}>{label}</span> : null}
+        {label ? <span style={{ ...heading, position: "absolute", left: "50%", top: u(H / 2 + 148), transform: "translateX(-50%)", whiteSpace: "nowrap", fontSize: u(46), color: textIn("#FFFFFF"), textShadow: `0 ${u(3)}px ${u(18)}px rgba(0,0,0,0.6)`, opacity: middle }}>{label}</span> : null}
       </div>
     );
   },

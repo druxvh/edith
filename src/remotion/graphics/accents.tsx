@@ -237,7 +237,7 @@ export const iconBadge = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ icon, label, size, shape, ring, color }) => {
-    const { pop, ramp, exit, u, palette, body } = useGraphic();
+    const { pop, ramp, exit, u, palette, body, textIn } = useGraphic();
     const Icon = iconFor(icon);
     const enter = pop(0, { damping: 11, stiffness: 180 });
     const ink = tone(palette, color);
@@ -250,7 +250,7 @@ export const iconBadge = define({
             <Icon style={{ width: shape === "none" ? "100%" : "52%", height: shape === "none" ? "100%" : "52%" }} strokeWidth={2} />
           </div>
         </div>
-        {label ? <div style={{ ...body, color: "#fff", fontSize: u(size * 0.17), fontWeight: 600, opacity: clamp01(enter * 2 - 1), textShadow: `0 ${u(2)}px ${u(16)}px rgba(0,0,0,0.7)` }}>{label}</div> : null}
+        {label ? <div style={{ ...body, color: textIn("#fff"), fontSize: u(size * 0.17), fontWeight: 600, opacity: clamp01(enter * 2 - 1), textShadow: `0 ${u(2)}px ${u(16)}px rgba(0,0,0,0.7)` }}>{label}</div> : null}
       </div>
     );
   },

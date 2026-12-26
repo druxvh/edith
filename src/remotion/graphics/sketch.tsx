@@ -340,7 +340,7 @@ export const photoPile = define({
     paper: field.color("Border", "#FBF9F4"),
   },
   Component: ({ first, second, third, fourth, count, layout, caption, size, stagger, paper }) => {
-    const { seconds, exit, u, palette, portrait } = useGraphic();
+    const { seconds, exit, u, palette, portrait, textIn } = useGraphic();
     const photos = [first, second, third, fourth].slice(0, count);
     const accent = palette.accent;
     const wide = layout === "row" ? Math.min(size, (portrait ? 940 : 1720) / count / 1.06) : Math.min(size, portrait ? (layout === "fan" ? 860 / (1 + (count - 1) * 0.52) : 720) : 900);
@@ -363,7 +363,7 @@ export const photoPile = define({
             <Art src={src} colors={[hue(accent, i * 46), hue(accent, i * 46 + 70), mix(accent, "#ffffff", 0.5)]} seed={i + 2} style={{ transform: `scale(${1.04 + seconds * 0.008})` }} />
             <span style={{ position: "absolute", inset: 0, boxShadow: `inset 0 0 ${u(wide * 0.1)}px rgba(0,0,0,0.22)`, background: `linear-gradient(118deg, rgba(255,255,255,0.26), transparent 34%)` }} />
           </div>
-          <div style={{ height: u(wide * 0.19), display: "grid", placeItems: "center", ...typeface("caveat", 700), fontSize: u(wide * 0.105), lineHeight: 1, color: "#2A2620", whiteSpace: "nowrap" }}>{last ? <span>{[...caption].map((letter, k) => <span key={k} style={{ opacity: clamp01((seconds - i * stagger - 0.6) * 30 - k) }}>{letter}</span>)}</span> : null}</div>
+          <div style={{ height: u(wide * 0.19), display: "grid", placeItems: "center", ...typeface("caveat", 700), fontSize: u(wide * 0.105), lineHeight: 1, color: textIn("#2A2620"), whiteSpace: "nowrap" }}>{last ? <span>{[...caption].map((letter, k) => <span key={k} style={{ opacity: clamp01((seconds - i * stagger - 0.6) * 30 - k) }}>{letter}</span>)}</span> : null}</div>
         </div>
       );
     };

@@ -159,7 +159,7 @@ export const hud = define({
     color: field.color("Colour", "#5CF2E3"),
   },
   Component: ({ title, lines, size, voice, side, color }) => {
-    const { seconds, exit, u, palette, portrait } = useGraphic();
+    const { seconds, exit, u, palette, portrait, textIn } = useGraphic();
     const loud = useLevels();
     const paint = tone(palette, color);
     const open = ease("glide", seconds / 0.9);
@@ -180,7 +180,7 @@ export const hud = define({
         <div style={{ position: "absolute", width: u(size * 0.7), ...(portrait ? { top: "104%", [right ? "left" : "right"]: "15%" } : { top: "50%", [right ? "left" : "right"]: "104%", transform: "translateY(-50%)" }), textAlign: right ? "left" : "right", fontFamily: MONO, fontSize: u(size * 0.044), lineHeight: 1.6 }}>
           <div style={{ width: `${ease("glide", (seconds - 0.8) / 0.5) * 100}%`, height: u(2.5), background: paint, marginLeft: right ? 0 : "auto", marginBottom: u(14) }} />
           <div style={{ fontWeight: 700, fontSize: u(size * 0.058), whiteSpace: "nowrap" }}>{title.slice(0, Math.floor(Math.max(0, seconds - 0.9) * 26))}</div>
-          {list.map((line, i) => <div key={i} style={{ whiteSpace: "nowrap", minHeight: "1.6em", color: "#fff", opacity: 0.92 }}>{line.slice(0, Math.floor(Math.max(0, seconds - 1.2 - i * 0.25) * 34))}</div>)}
+          {list.map((line, i) => <div key={i} style={{ whiteSpace: "nowrap", minHeight: "1.6em", color: textIn("#fff"), opacity: 0.92 }}>{line.slice(0, Math.floor(Math.max(0, seconds - 1.2 - i * 0.25) * 34))}</div>)}
         </div>
       </div>
     );
@@ -204,7 +204,7 @@ export const pointerLabel = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ text, detail, angle, reach: long, flat: level, size: large, boxed, dot, color }) => {
-    const { seconds, exit, u, palette, heading, body, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, portrait, textIn } = useGraphic();
     const paint = bright(tone(palette, color), 0.66);
     // A tall frame has little room beside the point, so everything next to it is closer and smaller.
     const [reach, flat, size] = portrait ? [long * 0.62, level * 0.5, large * 0.74] : [long, level, large];
@@ -227,8 +227,8 @@ export const pointerLabel = define({
           </g>
         </svg>
         <div style={{ position: "absolute", top: u(15 + ey), [right ? "left" : "right"]: u(15 + Math.abs(fx) * (right === fx >= 0 ? 1 : -1) + 16), transform: `translateY(-50%) translateX(${u((1 - words) * (right ? -36 : 36))}px)`, opacity: clamp01(words * 1.6) * (1 - exit), textAlign: right ? "left" : "right", width: "max-content", maxWidth: u(portrait ? 400 : 860), ...(boxed ? { background: "rgba(9,10,13,0.86)", padding: `${u(size * 0.3)}px ${u(size * 0.5)}px ${u(size * 0.34)}px`, borderRadius: u(size * 0.26), boxShadow: `0 ${u(14)}px ${u(44)}px rgba(0,0,0,0.4)`, [right ? "borderLeft" : "borderRight"]: `${u(6)}px solid ${paint}` } : { textShadow: `0 ${u(2)}px ${u(18)}px rgba(0,0,0,0.8)` }) }}>
-          <div style={{ ...heading, color: "#fff", fontSize: u(size), lineHeight: 1.1, textTransform: "none", textWrap: "balance" }}>{text}</div>
-          {detail ? <div style={{ ...body, color: "rgba(255,255,255,0.78)", fontSize: u(size * 0.54), marginTop: u(size * 0.12) }}>{detail}</div> : null}
+          <div style={{ ...heading, color: textIn("#fff"), fontSize: u(size), lineHeight: 1.1, textTransform: "none", textWrap: "balance" }}>{text}</div>
+          {detail ? <div style={{ ...body, color: textIn("rgba(255,255,255,0.78)"), fontSize: u(size * 0.54), marginTop: u(size * 0.12) }}>{detail}</div> : null}
         </div>
       </div>
     );

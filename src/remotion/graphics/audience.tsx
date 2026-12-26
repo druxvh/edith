@@ -21,7 +21,7 @@ export const milestone = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ before, value, from, after, faces, burst, size, color }) => {
-    const { seconds, exit, u, palette, heading, body, numeric, portrait } = useGraphic();
+    const { seconds, exit, u, palette, heading, body, numeric, portrait, textIn } = useGraphic();
     const paint = tone(palette, color);
     const t = ease("swift", (seconds - 0.25) / 1.7);
     const now = Math.round(from + (value - from) * t);
@@ -38,9 +38,9 @@ export const milestone = define({
           const wide = Math.cos(land * (6 + hash(i) * 8) + i);
           return <rect key={i} x={-7} y={-11} width={14} height={22} rx={2} fill={[paint, hue(paint, 70), "#fff", "#FFD34D"][i % 4]} opacity={clamp01(2.6 - land)} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(hash(i * 5) * 360 + land * 200).toFixed(0)}) scale(${wide.toFixed(2)} 1)`} />;
         })}</svg> : null}
-        {before ? <div style={{ ...body, position: "relative", color: "#fff", fontSize: u(em * 0.24), fontWeight: 600, opacity: ease("ease_out", seconds / 0.5) }}>{before}</div> : null}
-        <div style={{ ...numeric, position: "relative", color: "#fff", fontSize: u(em), lineHeight: 1.02, transform: `scale(${(0.8 + ease("back", seconds / 0.6) * 0.2 + kick * 0.09).toFixed(4)})`, backgroundImage: `linear-gradient(180deg, #ffffff 30%, ${mix(paint, "#ffffff", 0.35)})`, WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent", filter: `drop-shadow(0 ${u(4)}px ${u(24)}px rgba(0,0,0,0.5))`, textShadow: "none" }}>{text}</div>
-        {after ? <div style={{ ...heading, position: "relative", color: "#fff", fontSize: u(em * 0.32), lineHeight: 1.15, textTransform: "none", opacity: ease("ease_out", (seconds - 0.2) / 0.5) }}>{after}</div> : null}
+        {before ? <div style={{ ...body, position: "relative", color: textIn("#fff"), fontSize: u(em * 0.24), fontWeight: 600, opacity: ease("ease_out", seconds / 0.5) }}>{before}</div> : null}
+        <div style={{ ...numeric, position: "relative", color: textIn("#fff"), fontSize: u(em), lineHeight: 1.02, transform: `scale(${(0.8 + ease("back", seconds / 0.6) * 0.2 + kick * 0.09).toFixed(4)})`, backgroundImage: `linear-gradient(180deg, #ffffff 30%, ${mix(paint, "#ffffff", 0.35)})`, WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent", filter: `drop-shadow(0 ${u(4)}px ${u(24)}px rgba(0,0,0,0.5))`, textShadow: "none" }}>{text}</div>
+        {after ? <div style={{ ...heading, position: "relative", color: textIn("#fff"), fontSize: u(em * 0.32), lineHeight: 1.15, textTransform: "none", opacity: ease("ease_out", (seconds - 0.2) / 0.5) }}>{after}</div> : null}
         {faces ? <div style={{ position: "relative", display: "flex", justifyContent: "center", marginTop: u(em * 0.2) }}>{Array.from({ length: 9 }, (_, i) => { const s = ease("back", (seconds - 0.7 - i * 0.08) / 0.4); return <span key={i} style={{ width: u(em * 0.3), height: u(em * 0.3), marginLeft: i === 0 ? 0 : u(em * -0.08), borderRadius: "50%", overflow: "hidden", border: `${u(5)}px solid #fff`, boxSizing: "border-box", transform: `scale(${Math.max(0, s).toFixed(3)})`, boxShadow: `0 ${u(6)}px ${u(20)}px rgba(0,0,0,0.4)` }}><svg viewBox="0 0 40 40" style={{ display: "block", width: "100%", height: "100%", background: hue(paint, i * 37) }}><circle cx={20} cy={16} r={7.5} fill="#fff" opacity={0.92} /><path d="M4 42a16 16 0 0 1 32 0Z" fill="#fff" opacity={0.92} /></svg></span>; })}</div> : null}
       </div>
     );

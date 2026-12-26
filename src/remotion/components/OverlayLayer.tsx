@@ -160,7 +160,7 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
       <BlockStartProvider value={overlay.startFrame}>
       <StyledTheme style={overlay.style}>
         {/* `data-overlay-id` lets the studio find a graphic on the canvas. */}
-        <AbsoluteFill data-overlay-id={overlay.id} style={{ pointerEvents: "none" }}>
+        <AbsoluteFill data-overlay-id={overlay.id} data-face={overlay.style?.font} style={{ pointerEvents: "none" }}>
           <EffectDefs defs={effects.defs} spill={!fillsFrame(overlay)} />
           {overlay.type === "motion" && isFillGraphic(overlay.props.kind) ? (
             <Hit fill style={{ position: "absolute", inset: 0 }}>{content}</Hit>

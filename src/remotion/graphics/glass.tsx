@@ -26,8 +26,8 @@ export const glassPanel = define({
     color: field.color("Icon colour", "accent"),
   },
   Component: ({ title, text, icon, showIcon, tint, width, radius, color }) => {
-    const { pop, ramp, exit, u, palette, heading, body, portrait } = useGraphic();
-    const { ink, soft } = glassInk(tint);
+    const { pop, ramp, exit, u, palette, heading, body, portrait, textIn } = useGraphic();
+    const { ink, soft } = glassInk(tint, textIn);
     const Icon = iconFor(icon);
     const enter = pop(0, { damping: 18, stiffness: 120 });
     const line = (delay: number) => {
@@ -62,7 +62,7 @@ export const liveIsland = define({
     ground: field.color("Pill", "black"),
   },
   Component: ({ title, text, icon, meter, color, ground }) => {
-    const { seconds, length, u, palette, ramp, heading, body, portrait } = useGraphic();
+    const { seconds, length, u, palette, ramp, heading, body, portrait, textIn } = useGraphic();
     const level = useLevels();
     // A drop, then a pill, then the whole message, and the same way back.
     const closing = ease("glide", (seconds - (length - 0.75)) / 0.6);
@@ -72,7 +72,7 @@ export const liveIsland = define({
     const wide = fit(780, portrait, 940);
     const paint = tone(palette, color);
     const Icon = iconFor(icon);
-    const ink = ground === "black" ? "#FFFFFF" : inkOn(palette, ground);
+    const ink = textIn(ground === "black" ? "#FFFFFF" : inkOn(palette, ground));
     return (
       <div style={{ position: "relative", display: "flex", alignItems: "center", gap: u(26), boxSizing: "border-box", width: u(150 + (wide - 150) * open), height: u(74 + 78 * open), padding: `0 ${u(26 + 8 * open)}px`, borderRadius: u(80), background: tone(palette, ground), boxShadow: `0 ${u(26)}px ${u(70)}px rgba(0,0,0,0.5), inset 0 0 0 ${u(1.5)}px ${alpha(ink, 0.12)}`, overflow: "hidden", transform: `scale(${Math.max(0, born)})` }}>
         <span style={{ display: "grid", placeItems: "center", flexShrink: 0, width: u(98), height: u(98), borderRadius: "50%", background: `linear-gradient(150deg, ${mix(paint, "#ffffff", 0.25)}, ${hue(paint, 34)})`, color: inkOn(palette, color), transform: `scale(${0.4 + inside * 0.6}) rotate(${(1 - inside) * -50}deg)`, opacity: inside }}><Icon size={u(50)} strokeWidth={2.2} /></span>
@@ -109,8 +109,8 @@ export const glassName = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ name, role, image, tint, color }) => {
-    const { pop, ramp, exit, u, palette, heading, body } = useGraphic();
-    const { ink, soft } = glassInk(tint);
+    const { pop, ramp, exit, u, palette, heading, body, textIn } = useGraphic();
+    const { ink, soft } = glassInk(tint, textIn);
     const paint = tone(palette, color);
     const dot = pop(0, { damping: 13, stiffness: 190 });
     const open = ramp(0.28, 0.95, "glide") * (1 - ease("ease_in", exit));
@@ -150,9 +150,9 @@ export const voiceNote = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ name, duration, tint, color }) => {
-    const { pop, exit, u, palette, body, progress, portrait } = useGraphic();
+    const { pop, exit, u, palette, body, progress, portrait, textIn } = useGraphic();
     const level = useLevels();
-    const { ink, soft } = glassInk(tint);
+    const { ink, soft } = glassInk(tint, textIn);
     const paint = tone(palette, color);
     const enter = pop(0, { damping: 16, stiffness: 140 });
     const bars = portrait ? 38 : 46;
@@ -199,8 +199,8 @@ export const nowPlaying = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ title, artist, image, duration, from, tint, color }) => {
-    const { pop, exit, u, palette, seconds, heading, body, portrait, ramp } = useGraphic();
-    const { ink, soft } = glassInk(tint);
+    const { pop, exit, u, palette, seconds, heading, body, portrait, ramp, textIn } = useGraphic();
+    const { ink, soft } = glassInk(tint, textIn);
     const paint = tone(palette, color);
     const enter = pop(0, { damping: 18, stiffness: 120 });
     const at = Math.min(duration, from + seconds);
@@ -237,9 +237,10 @@ export const aiPrompt = define({
     width: field.number("Width", 1120, 500, 1700, 10),
   },
   Component: ({ text, answer, pace, mode, color, width }) => {
-    const { pop, exit, ramp, u, palette, seconds, portrait } = useGraphic();
+    const { pop, exit, ramp, u, palette, seconds, portrait, textIn } = useGraphic();
     const dark = mode === "dark";
-    const [ink, soft, page] = dark ? ["#F4F5F8", "rgba(226,230,240,0.62)", "#101217"] : ["#111319", "rgba(24,28,38,0.6)", "#FFFFFF"];
+    const [letters, faint, page] = dark ? ["#F4F5F8", "rgba(226,230,240,0.62)", "#101217"] : ["#111319", "rgba(24,28,38,0.6)", "#FFFFFF"];
+    const [ink, soft] = [textIn(letters), textIn(faint)];
     const paint = tone(palette, color);
     const enter = pop(0, { damping: 18, stiffness: 130 });
     const start = 0.5;
