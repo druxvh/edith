@@ -129,7 +129,7 @@ function Heading({ icon: Icon, project, target, kind, onPlay }: { icon: LucideIc
           />
         ) : <span className="min-w-0 flex-1 truncate px-1 font-semibold text-white" title={label}>{label}</span>}
         {onPlay ? <IconButton label="Play it" onClick={onPlay}><Play /></IconButton> : null}
-        <IconButton label={`Delete ${kind.toLowerCase()}`} shortcut="⌫" onClick={deleteSelection}><Trash2 /></IconButton>
+        <IconButton label={`Delete ${kind.toLowerCase()}`} shortcut="delete" onClick={deleteSelection}><Trash2 /></IconButton>
       </div>
       <div className="mt-1.5 pl-6"><Seen project={project} target={target} /></div>
     </div>

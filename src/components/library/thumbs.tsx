@@ -45,6 +45,7 @@ export function Tile({ name, item, active, onUse, children, wide, hint }: { name
       className="group/tile min-w-0 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span
+        aria-hidden="true"
         className={cn(
           "relative block w-full overflow-hidden rounded-lg bg-black ring-1 ring-white/10 group-hover/tile:ring-white/55",
           wide ? "aspect-[16/7]" : "aspect-video",

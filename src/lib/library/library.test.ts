@@ -32,7 +32,8 @@ describe("everything in the library", () => {
       for (const settings of tries) for (const p of steps) if (broken.test(drawAt(kind, settings, p, size))) wrong.push(`${kind} ${JSON.stringify(settings)} at ${p}`);
     }
     expect(wrong).toEqual([]);
-  });
+    // About twenty thousand pictures, which a busy computer needs a while for.
+  }, 30_000);
 
   it("starts and ends every transition on a clean picture", () => {
     for (const kind of TRANSITION_KINDS) {

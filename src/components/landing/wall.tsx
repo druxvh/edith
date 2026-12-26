@@ -9,6 +9,7 @@ import { RECIPES } from "@/lib/library/recipes";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { MOTION_GRAPHICS } from "@/remotion/graphics";
 import { CAPTION_MODES, TRANSITION_KINDS, type PresetId } from "@/types/timeline";
+import { prefersLessMotion } from "@/store/comfort-store";
 
 /** Counted from the library itself, so this page cannot promise more than there is. */
 const COUNTS = [
@@ -46,7 +47,7 @@ export function Wall() {
   const [pointed, setPointed] = useState(-1);
   const ref = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersLessMotion()) return;
     let timer: ReturnType<typeof setInterval> | undefined;
     const watching = new IntersectionObserver(([entry]) => {
       clearInterval(timer);

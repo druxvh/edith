@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Eraser, Eye, Layers2, LockOpen, Magnet, MapPin, Maximize2, Minus, MousePointer2, Plus, Rows3, Scissors, Slice, Trash2, Type } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { IconButton } from "@/components/bench/icon-button";
 import { heldItem } from "@/components/library/drag";
 import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyStage, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, newId, removeEmpty, splitAtPlayhead } from "@/components/studio/actions";
 import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
+import { isMenuKey, itemTowards, openMenuAt } from "@/components/studio/getting-around";
 import { AddLayer } from "@/components/timeline/add-layer";
 import { BlockMenu } from "@/components/timeline/block-menu";
 import { clock, rowAt, snap, SNAP_PX, snapPoints, type DragSurface, type RowTarget } from "@/components/timeline/drag";
@@ -29,6 +30,7 @@ import { MOTION_TEMPLATES } from "@/lib/library/motion";
 import { blockLabel } from "@/lib/library/names";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
+import { TEXT_SCALE, useComfort, useCrowding } from "@/store/comfort-store";
 import { setPreference, useLayout, type RowSize } from "@/store/layout-store";
 import { currentFrame, pausePlayback, seekTo, togglePlayback, usePlaybackStore } from "@/store/playback-store";
 import { adjustView, editProject, useProjectStore } from "@/store/project-store";
@@ -42,7 +44,12 @@ const ROW_HEIGHT: Record<RowSize, Record<LayerKind, number>> = {
 };
 /** Thin enough to stack a dozen, tall enough to still show what is where and to be unfolded. */
 const FOLDED: Record<LayerKind, number> = { captions: 14, graphics: 14, video: 20, sound: 14 };
-export const rowHeight = (layer: Layer, size: RowSize) => (layer.folded ? FOLDED[layer.kind] : (layer.height ?? ROW_HEIGHT[size][layer.kind]));
+/** Rows grow with the letters and buttons in them. A height somebody dragged stays as it is. */
+function useRowHeight(layer: Layer): number {
+  const size = useLayout((state) => state.rows);
+  const larger = useComfort((state) => TEXT_SCALE[state.text] * (state.targets ? 1.18 : 1));
+  return !layer.folded && layer.height ? layer.height : Math.round((layer.folded ? FOLDED : ROW_HEIGHT[size])[layer.kind] * larger);
+}
 
 /** Room before 0:00 for the playhead's handle, and after the end for dragging. */
 const PAD_START = 12;
@@ -78,40 +85,40 @@ function TimelineBar() {
   const selected = useUiStore((state) => state.selection !== null);
   const timecode = useRef<HTMLSpanElement>(null);
   const [measure, size] = useElementSize<HTMLDivElement>();
-  const roomy = (size?.width ?? 0) > 760;
+  const roomy = (size?.width ?? 0) > 760 * useCrowding();
   usePlayhead((frame) => {
     if (timecode.current) timecode.current.textContent = formatTimecode(frame, fps);
   }, [fps]);
   return (
     <div ref={measure} role="toolbar" aria-label="Timeline tools" className="flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
-      <span ref={timecode} className="mr-1 w-[74px] shrink-0 font-mono text-[13px] font-medium text-value tabular" />
+      <span ref={timecode} className="mr-1 w-[4.65rem] shrink-0 font-mono text-[0.8125rem] font-medium text-value tabular" />
       <Rule />
-      <IconButton label="Select and move" shortcut="V" active={tool === "select"} onClick={() => setUi({ tool: "select" })}><MousePointer2 /></IconButton>
-      <IconButton label="Razor: click a clip to cut it" shortcut="C" active={tool === "razor"} className={tool === "razor" ? "bg-value text-black hover:bg-value hover:text-black" : undefined} onClick={() => setUi({ tool: tool === "razor" ? "select" : "razor" })}><Slice /></IconButton>
+      <IconButton label="Select and move" shortcut="select" active={tool === "select"} onClick={() => setUi({ tool: "select" })}><MousePointer2 /></IconButton>
+      <IconButton label="Razor: click a clip to cut it" shortcut="razor" active={tool === "razor"} className={tool === "razor" ? "bg-value text-black hover:bg-value hover:text-black" : undefined} onClick={() => setUi({ tool: tool === "razor" ? "select" : "razor" })}><Slice /></IconButton>
       <Rule />
       {roomy ? (
         <Button variant="ghost" size="xs" onClick={splitAtPlayhead} title="Split at the playhead (⌘K)"><Scissors aria-hidden="true" />Split</Button>
       ) : (
-        <IconButton label="Split at the playhead" shortcut="⌘K" onClick={splitAtPlayhead}><Scissors /></IconButton>
+        <IconButton label="Split at the playhead" shortcut="split" onClick={splitAtPlayhead}><Scissors /></IconButton>
       )}
-      <IconButton label="Duplicate" shortcut="⌘D" disabled={!selected} onClick={duplicateSelection}><Copy /></IconButton>
-      <IconButton label="Delete" shortcut="⌫" disabled={!selected} onClick={deleteSelection}><Trash2 /></IconButton>
+      <IconButton label="Duplicate" shortcut="duplicate" disabled={!selected} onClick={duplicateSelection}><Copy /></IconButton>
+      <IconButton label="Delete" shortcut="delete" disabled={!selected} onClick={deleteSelection}><Trash2 /></IconButton>
       <Rule />
       {roomy ? (
         <Button variant="ghost" size="xs" onClick={() => addGraphic(PLAIN_TEXT)} title="Add text at the playhead (T)"><Type aria-hidden="true" />Text</Button>
       ) : (
-        <IconButton label="Add text at the playhead" shortcut="T" onClick={() => addGraphic(PLAIN_TEXT)}><Type /></IconButton>
+        <IconButton label="Add text at the playhead" shortcut="text" onClick={() => addGraphic(PLAIN_TEXT)}><Type /></IconButton>
       )}
       <AddLayer>
         {roomy ? <Button variant="ghost" size="xs"><Layers2 aria-hidden="true" />Add layer</Button> : <Button variant="ghost" size="icon-sm" aria-label="Add a layer" title="Add a layer"><Layers2 aria-hidden="true" /></Button>}
       </AddLayer>
-      <IconButton label="Add or remove a marker" shortcut="M" onClick={addMarker}><MapPin /></IconButton>
+      <IconButton label="Add or remove a marker" shortcut="marker" onClick={addMarker}><MapPin /></IconButton>
       <span className="min-w-2 flex-1" />
-      <IconButton label={snapping ? "Snapping is on" : "Snapping is off"} shortcut="S" active={snapping} onClick={() => setUi({ snapping: !snapping })}><Magnet /></IconButton>
+      <IconButton label={snapping ? "Snapping is on" : "Snapping is off"} shortcut="snapping" active={snapping} onClick={() => setUi({ snapping: !snapping })}><Magnet /></IconButton>
       <Rule />
-      <IconButton label="Zoom out" shortcut="−" onClick={() => zoomTimeline("out")}><Minus /></IconButton>
-      <IconButton label="Zoom in" shortcut="+" onClick={() => zoomTimeline("in")}><Plus /></IconButton>
-      <IconButton label="Show the whole video" shortcut="\" onClick={() => zoomTimeline("fit")}><Maximize2 /></IconButton>
+      <IconButton label="Zoom out" shortcut="zoomOut" onClick={() => zoomTimeline("out")}><Minus /></IconButton>
+      <IconButton label="Zoom in" shortcut="zoomIn" onClick={() => zoomTimeline("in")}><Plus /></IconButton>
+      <IconButton label="Show the whole video" shortcut="zoomFit" onClick={() => zoomTimeline("fit")}><Maximize2 /></IconButton>
     </div>
   );
 }
@@ -126,7 +133,7 @@ function LayersMenu({ narrow }: { narrow: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Row size, folding and more" title="Row size, folding and more" onPointerDown={(event) => event.stopPropagation()} className={cn("flex h-5 min-w-0 items-center gap-1 rounded-[5px] outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring", narrow ? "px-0.5" : "px-1")}>
+        <button type="button" aria-label="Layers: row size, folding and more" title="Row size, folding and more" onPointerDown={(event) => event.stopPropagation()} className={cn("flex h-5 min-w-0 items-center gap-1 rounded-[5px] outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring", narrow ? "px-0.5" : "px-1")}>
           {narrow ? <Rows3 className="size-3.5" aria-hidden="true" /> : <>Layers<ChevronDown className="size-3" aria-hidden="true" /></>}
         </button>
       </DropdownMenuTrigger>
@@ -152,8 +159,7 @@ function LayersMenu({ narrow }: { narrow: boolean }) {
 /* ------------------------------------------------------------------ */
 
 function Row({ layer, ppf, total, headers, dropping, container, onLine }: { layer: Layer; ppf: number; total: number; headers: number; dropping: boolean; container: () => HTMLElement | null; onLine: (y: number | null) => void }) {
-  const size = useLayout((state) => state.rows);
-  const height = rowHeight(layer, size);
+  const height = useRowHeight(layer);
   const on = useProjectStore((state) => isLayerOn(state.project!, layer));
   const empty = useProjectStore((state) => (layer.kind === "graphics" || layer.kind === "sound") && layerItems(state.project!, layer).length === 0);
   const selected = useUiStore((state) => state.selection?.track === "layer" && state.selection.id === layer.id);
@@ -178,6 +184,7 @@ function Lanes() {
   const dragPxPerSecond = useUiStore((state) => state.dragPxPerSecond);
   const tool = useUiStore((state) => state.tool);
   const wanted = useLayout((state) => state.headers);
+  const larger = useComfort((state) => TEXT_SCALE[state.text]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const bench = useRef<HTMLDivElement>(null);
@@ -199,7 +206,7 @@ function Lanes() {
   );
 
   // On a narrow timeline the names give way to icons, so there is room left for the clips.
-  const headers = (size?.width ?? 1000) < 460 ? NARROW_HEADERS : Math.min(wanted, (size?.width ?? 1000) * 0.4);
+  const headers = (size?.width ?? 1000) < 460 ? NARROW_HEADERS : Math.round(Math.min(wanted * larger, (size?.width ?? 1000) * 0.4));
   const viewport = Math.max(0, (size?.width ?? 0) - headers);
   const seconds = total / fps;
   const fit = Math.max(1, (viewport - PAD_START - PAD_END) / seconds);
@@ -478,6 +485,36 @@ function Lanes() {
     }
   };
 
+  /** Arrow keys walk from item to item while the keyboard is on one. After a click they still move the playhead. */
+  const walk = (event: KeyboardEvent<HTMLDivElement>) => {
+    const item = (event.target as HTMLElement).closest<HTMLElement>("[data-block]");
+    if (!item || item !== event.target || !item.matches(":focus-visible")) return;
+    const [track, id] = item.dataset.block!.split(":") as [TrackId, string];
+    if (isMenuKey(event)) {
+      event.preventDefault();
+      openMenuAt(item);
+      return;
+    }
+    if (event.metaKey || event.ctrlKey) return;
+    if (event.altKey) {
+      // What is moved is what the keyboard is on, so it is selected first. The shortcut itself runs after this.
+      if (event.key.startsWith("Arrow") && !selectedRefs().some((ref) => ref.id === id)) select({ track, id });
+      return;
+    }
+    const next = itemTowards(bench.current!, item, event.key);
+    if (next === undefined || event.shiftKey) return;
+    event.preventDefault();
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    const element = scroller.current!;
+    const [box, at] = [element.getBoundingClientRect(), next.getBoundingClientRect()];
+    // The names on the left and the ruler on top cover part of what scrolls behind them.
+    if (at.left < box.left + headers + 8) element.scrollLeft -= box.left + headers + 24 - at.left;
+    else if (at.right > box.left + element.clientWidth) element.scrollLeft += Math.min(at.right - box.left - element.clientWidth + 24, at.left - box.left - headers - 24);
+    if (at.top < box.top + RULER) element.scrollTop -= box.top + RULER + 4 - at.top;
+    else if (at.bottom > box.top + element.clientHeight) element.scrollTop += at.bottom - box.top - element.clientHeight + 4;
+  };
+
   const openMenu = (event: React.MouseEvent) => {
     // A row's own menu has already answered.
     if (event.defaultPrevented) return;
@@ -490,7 +527,7 @@ function Lanes() {
   const resizeHeaders = (event: PointerEvent<HTMLElement>) => {
     event.stopPropagation();
     const from = { x: event.clientX, width: headers };
-    follow(event, (e) => setPreference({ headers: Math.round(clamp(from.width + e.clientX - from.x, 112, 320)) }));
+    follow(event, (e) => setPreference({ headers: Math.round(clamp((from.width + e.clientX - from.x) / larger, 112, 320)) }));
   };
 
   return (
@@ -500,7 +537,10 @@ function Lanes() {
           <div
             ref={setScroller}
             data-testid="timeline-scroller"
+            role="group"
+            aria-label="Layers and items. Arrow keys go from item to item, Enter selects one, Shift F10 opens its menu."
             onPointerDown={press}
+            onKeyDown={walk}
             onPointerMove={(event) => {
               if (tool !== "razor" || !razor.current || !origin.current) return;
               razor.current.style.transform = `translateX(${event.clientX - origin.current.getBoundingClientRect().left}px)`;
@@ -512,7 +552,7 @@ function Lanes() {
           >
             <div ref={bench} className="relative flex min-h-full flex-col touch-none" style={{ width: headers + PAD_START + total * ppf + PAD_END, "--ripple": "0px" } as React.CSSProperties}>
               <div className="sticky top-0 z-50 flex shrink-0 border-b border-black/50 bg-panel" style={{ height: RULER }}>
-                <div className={cn("sticky left-0 z-50 flex shrink-0 items-center border-r bg-panel text-[11px] text-muted-foreground", headers > NARROW_HEADERS ? "pl-1.5" : "pl-0.5")} style={{ width: headers }}>
+                <div className={cn("sticky left-0 z-50 flex shrink-0 items-center border-r bg-panel text-[0.6875rem] text-muted-foreground", headers > NARROW_HEADERS ? "pl-1.5" : "pl-0.5")} style={{ width: headers }}>
                   <LayersMenu narrow={headers <= NARROW_HEADERS} />
                   <span className="flex-1" />
                   <AddLayer><button type="button" aria-label="Add a layer" title="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="mr-1.5 flex size-5 items-center justify-center rounded-[5px] outline-none hover:bg-white/12 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3.5" aria-hidden="true" /></button></AddLayer>
@@ -526,7 +566,7 @@ function Lanes() {
                   <div className="flex min-h-9 flex-1">
                     <div className="sticky left-0 z-40 shrink-0 border-r bg-panel p-1" style={{ width: headers }}>
                       <AddLayer side="top">
-                        <button type="button" aria-label="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="flex h-6 w-full items-center justify-center gap-1 rounded-md border border-dashed border-input text-[11px] text-muted-foreground outline-none hover:border-[#5e5e66] hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3" aria-hidden="true" />{headers > NARROW_HEADERS ? "Add layer" : null}</button>
+                        <button type="button" aria-label="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="flex h-6 w-full items-center justify-center gap-1 rounded-md border border-dashed border-input text-[0.6875rem] text-muted-foreground outline-none hover:border-[#5e5e66] hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3" aria-hidden="true" />{headers > NARROW_HEADERS ? "Add layer" : null}</button>
                       </AddLayer>
                     </div>
                   </div>
@@ -547,7 +587,7 @@ function Lanes() {
         </ContextMenuTrigger>
         <ContextMenuContent><BlockMenu /></ContextMenuContent>
       </ContextMenu>
-      <div ref={tip} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[100] rounded-md bg-white px-2 py-1 font-mono text-[11px] leading-none whitespace-pre text-black opacity-0 shadow-lg" />
+      <div ref={tip} aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[100] rounded-md bg-white px-2 py-1 font-mono text-[0.6875rem] leading-none whitespace-pre text-black opacity-0 shadow-lg" />
       <ZoomBar header={headers} scroller={scroller} ppf={ppf} total={total} viewport={viewport} fit={fit / fps} max={max / fps} onZoom={(next, at) => zoomTo(next * fps, at)} />
     </div>
   );
@@ -567,12 +607,22 @@ const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120];
 function Ruler({ scale, seconds, onScrub }: { scale: number; seconds: number; onScrub: (event: PointerEvent<HTMLElement>) => void }) {
   const step = STEPS.find((candidate) => candidate * scale >= 72) ?? 300;
   const labels = useMemo(() => Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step), [seconds, step]);
+  const slider = useRef<HTMLDivElement>(null);
+  const fps = useProjectStore((state) => state.project!.fps);
+  const told = useRef(0);
+  usePlayhead((frame) => {
+    // While it plays, once a second is plenty for anything that reads it out.
+    if (usePlaybackStore.getState().playing && Math.abs(frame - told.current) < fps) return;
+    told.current = frame;
+    slider.current?.setAttribute("aria-valuenow", String(frame));
+    slider.current?.setAttribute("aria-valuetext", formatTimecode(frame, fps));
+  }, [fps]);
   return (
-    <div onPointerDown={onScrub} title="Drag to move through the video" className="relative flex-1 cursor-ew-resize touch-none">
+    <div ref={slider} role="slider" tabIndex={0} aria-label="Playhead. Left and right step one frame, up and down go to the cuts" aria-valuemin={0} aria-valuemax={Math.round(seconds * fps) - 1} aria-valuenow={0} onPointerDown={onScrub} title="Drag to move through the video" className="relative flex-1 cursor-ew-resize touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
       <div className="absolute inset-y-0" style={{ left: PAD_START, width: seconds * scale }} aria-hidden="true">
         <span className="absolute inset-x-0 bottom-0 h-1" style={{ backgroundImage: "linear-gradient(to right, #4a4a52 1px, transparent 1px)", backgroundSize: `${(step / 10) * scale}px 100%` }} />
         {labels.map((at) => (
-          <span key={at} className="absolute top-0 bottom-0 border-l border-[#4a4a52] pl-1 font-mono text-[10px] leading-4 text-muted-foreground tabular select-none" style={{ left: at * scale }}>
+          <span key={at} className="absolute top-0 bottom-0 border-l border-[#4a4a52] pl-1 font-mono text-[0.625rem] leading-4 text-muted-foreground tabular select-none" style={{ left: at * scale }}>
             {step < 1 && at % 1 !== 0 ? "" : formatClock(at)}
           </span>
         ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, RotateCcw } from "lucide-react";
-import { useId, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useId, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { IconButton } from "@/components/bench/icon-button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,7 +26,7 @@ export function Section({ title, onReset, actions, children, startFolded }: { ti
     return !folded.has(title);
   });
   return (
-    <section className="border-b">
+    <section className="@container border-b">
       <div className="flex h-9 items-center gap-1 pr-2 pl-1.5">
         <button
           type="button"
@@ -49,11 +49,15 @@ export function Section({ title, onReset, actions, children, startFolded }: { ti
   );
 }
 
+/** Where letters are large or the panel is narrow, the name goes above its control instead of squeezing it. */
+const STACKS = "@max-[18rem]:flex-wrap @max-[18rem]:gap-y-1";
+const LABEL = "w-24 shrink-0 text-muted-foreground @max-[18rem]:w-full";
+
 /** Name on the left, control on the right, on one shared column so values line up. */
 export function Row({ label, htmlFor, children, className }: { label: string; htmlFor?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex min-h-6 items-center gap-3", className)}>
-      <label htmlFor={htmlFor} className="w-24 shrink-0 text-muted-foreground">{label}</label>
+    <div className={cn("flex min-h-6 items-center gap-3", STACKS, className)}>
+      <label htmlFor={htmlFor} className={LABEL}>{label}</label>
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
     </div>
   );
@@ -96,6 +100,13 @@ export function ScrubNumber({ label, value, onChange, min = -Infinity, max = Inf
   const [draft, setDraft] = useState<string | null>(null);
   const text = useRef<HTMLSpanElement>(null);
   const live = useRef(value);
+  // Typing swaps the number for a field. When it ends by key, the keyboard goes back to the number.
+  const back = useRef(false);
+  useEffect(() => {
+    if (draft !== null || !back.current) return;
+    back.current = false;
+    text.current?.focus();
+  }, [draft]);
   const show = (n: number) => `${(Object.is(n, -0) ? 0 : n).toFixed(precision)}${suffix}`;
   const settle = (n: number) => clamp(Number(n.toFixed(precision + 2)), min, max);
 
@@ -161,8 +172,9 @@ export function ScrubNumber({ label, value, onChange, min = -Infinity, max = Inf
         onBlur={() => commit(true)}
         onKeyDown={(event) => {
           event.stopPropagation();
-          if (event.key === "Enter") commit(true);
-          if (event.key === "Escape") commit(false);
+          if (event.key !== "Enter" && event.key !== "Escape") return;
+          back.current = true;
+          commit(event.key === "Enter");
         }}
         className={cn("h-6 w-16 rounded-sm bg-field px-1 text-value ring-1 ring-ring outline-none tabular", className)}
       />
@@ -198,8 +210,8 @@ export function SliderRow({ label, value, onChange, min, max, step = 0.01, neutr
   const share = (n: number) => ((n - min) / (max - min)) * 100;
   const [from, to] = [share(neutral), share(value)].sort((a, b) => a - b);
   return (
-    <div className="flex min-h-6 items-center gap-3">
-      <label htmlFor={id} className="w-24 shrink-0 text-muted-foreground">{label}</label>
+    <div className={cn("flex min-h-6 items-center gap-3", STACKS)}>
+      <label htmlFor={id} className={LABEL}>{label}</label>
       <input
         id={id}
         type="range"

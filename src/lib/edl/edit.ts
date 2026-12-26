@@ -1,6 +1,11 @@
 import type { Keyframe, Marker, OverlayBlock, TimelineProject } from "../../types/timeline";
-import { deleteSegment } from "./segment-edit";
-import { layerById } from "./layers";
+import type { Edge } from "./blocks";
+import { trimCaption } from "./caption-edit";
+import { addLayer, depthOf, layerById } from "./layers";
+import { moveOverlay, trimOverlay } from "./overlays";
+import { deleteSegment, trimSegment } from "./segment-edit";
+import { moveAudio, trimAudio } from "./sound-edit";
+import { updateTransition } from "./transition-edit";
 
 /**
  * Every manual edit, as a pure function from project to project. This file holds what belongs
@@ -131,6 +136,54 @@ export function moveBlocks(project: TimelineProject, refs: BlockRef[], delta: nu
   const slide = <T extends { id: string; startFrame: number }>(blocks: T[]) =>
     blocks.map((b) => (ids.has(b.id) ? { ...b, startFrame: b.startFrame + step } : b)).sort((a, b) => a.startFrame - b.startFrame);
   return { ...project, overlays: slide(project.overlays), captions: slide(project.captions), ...(project.audio && { audio: slide(project.audio) }) };
+}
+
+/** Puts one edge of a block at a frame, whatever sort of block it is, within the room it has. */
+export function trimBlockTo(project: TimelineProject, { track, id }: BlockRef, edge: Edge, frame: number): TimelineProject {
+  switch (track) {
+    case "overlay":
+      return trimOverlay(project, id, edge, frame);
+    case "audio":
+      return trimAudio(project, id, edge, frame);
+    case "caption":
+      return trimCaption(project, id, edge, frame);
+    case "aroll": {
+      const clip = project.aRollSegments.find((s) => s.id === id);
+      return clip ? trimSegment(project, id, edge, frame - (edge === "start" ? clip.startFrame : clip.startFrame + clip.durationInFrames)) : project;
+    }
+    case "transition":
+      return project;
+  }
+}
+
+/** Makes blocks longer or shorter by moving their ends. A transition grows on both sides of its cut. */
+export const resizeBlocks = (project: TimelineProject, refs: BlockRef[], frames: number): TimelineProject =>
+  refs.reduce((next, ref) => {
+    if (isBlockLocked(next, ref)) return next;
+    if (ref.track === "transition") {
+      const found = next.transitions.find((t) => t.id === ref.id);
+      return found ? updateTransition(next, ref.id, { durationInFrames: Math.max(4, found.durationInFrames + frames) }) : next;
+    }
+    const block = blockById(next, ref) as { startFrame: number; durationInFrames: number } | undefined;
+    return block ? trimBlockTo(next, ref, "end", block.startFrame + block.durationInFrames + frames) : next;
+  }, project);
+
+/**
+ * Moves a graphic or a sound to the next layer up (-1) or down (1) that is free while it plays, so
+ * its time does not change. Where there is none, a new layer is made for it.
+ */
+export function moveToNextLayer(project: TimelineProject, ref: BlockRef, by: 1 | -1, newLayer: string): TimelineProject {
+  if ((ref.track !== "overlay" && ref.track !== "audio") || isBlockLocked(project, ref)) return project;
+  const kind = ref.track === "overlay" ? "graphics" : "sound";
+  const block = blockById(project, ref) as { startFrame: number; durationInFrames: number; layer: string } | undefined;
+  if (!block) return project;
+  const items: { id: string; layer: string; startFrame: number; durationInFrames: number }[] = ref.track === "overlay" ? project.overlays : (project.audio ?? []);
+  const free = (layer: string) => !items.some((b) => b.id !== ref.id && b.layer === layer && b.startFrame < block.startFrame + block.durationInFrames && b.startFrame + b.durationInFrames > block.startFrame);
+  const here = depthOf(project, block.layer);
+  const candidates = project.layers.filter((l, i) => l.kind === kind && !l.locked && (by < 0 ? i < here : i > here) && free(l.id));
+  const move = (p: TimelineProject, layer: string) => (ref.track === "overlay" ? moveOverlay : moveAudio)(p, ref.id, block.startFrame, layer);
+  const target = by < 0 ? candidates.at(-1) : candidates[0];
+  return target ? move(project, target.id) : move(addLayer(project, kind, newLayer, { index: by < 0 ? here : here + 1 }), newLayer);
 }
 
 const cleanName = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 60) || undefined;

@@ -69,7 +69,7 @@ export function LibraryPanel() {
                 setQuery("");
                 setUi({ section: id });
               }}
-              className={cn("flex shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-[10.5px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring", roomy ? "h-11.5" : "h-8", open ? "bg-white/12 text-white" : "text-muted-foreground hover:bg-white/6 hover:text-foreground")}
+              className={cn("flex shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-[0.65625rem] leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring", roomy ? "h-11.5" : "h-8", open ? "bg-white/12 text-white" : "text-muted-foreground hover:bg-white/6 hover:text-foreground")}
             >
               <Icon className="size-4" strokeWidth={1.7} aria-hidden="true" />
               {roomy ? label : null}
@@ -210,7 +210,7 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
   const result = useMemo(() => recipe.apply({ ...project, overlays: [], transitions: [], audio: [] }, (prefix) => `${prefix}-preview`), [recipe, project]);
   return (
     <article className="overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/8" onPointerEnter={(event) => event.pointerType === "mouse" && setPlaying(true)} onPointerLeave={() => setPlaying(false)}>
-      <div className="relative aspect-[16/7.5] overflow-hidden bg-black"><span className="absolute inset-x-0 top-1/2 aspect-video -translate-y-1/2"><RecipeThumb presetId={result.activePresetId} style={result.captionStyle} grade={result.aRollSegments[0]?.grade} playing={playing} /></span></div>
+      <div aria-hidden="true" className="relative aspect-[16/7.5] overflow-hidden bg-black"><span className="absolute inset-x-0 top-1/2 aspect-video -translate-y-1/2"><RecipeThumb presetId={result.activePresetId} style={result.captionStyle} grade={result.aRollSegments[0]?.grade} playing={playing} /></span></div>
       <div className="p-3">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
@@ -415,7 +415,7 @@ function SoundRow({ sound }: { sound: SoundTemplate }) {
     <li className="group/sound flex h-9 items-center gap-2 rounded-lg px-1 hover:bg-white/6" {...draggable({ kind: "sound", id: sound.id })}>
       <IconButton label={`Play ${sound.name}`} onClick={play}><Volume2 /></IconButton>
       <span className="flex-1 truncate">{sound.name}</span>
-      <span className="font-mono text-[11px] text-muted-foreground tabular">{(sound.frames / 30).toFixed(1)} s</span>
+      <span className="font-mono text-[0.6875rem] text-muted-foreground tabular">{(sound.frames / 30).toFixed(1)} s</span>
       <IconButton label={`Add ${sound.name} at the playhead`} onClick={() => addSound(sound)}><Plus /></IconButton>
     </li>
   );

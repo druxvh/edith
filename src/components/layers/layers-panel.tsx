@@ -6,6 +6,7 @@ import { SliderRow } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { removeEmpty, reveal } from "@/components/studio/actions";
 import { overlayIcon } from "@/components/studio/overlay-meta";
+import { onLayerKey } from "@/components/studio/getting-around";
 import { AddLayer } from "@/components/timeline/add-layer";
 import { dragLayer, LayerMenu, LayerName, LayerSwitches } from "@/components/timeline/layer-header";
 import { LayerIcon } from "@/components/timeline/layer-meta";
@@ -63,6 +64,7 @@ function LayerItem({ layer, showing, container, onLine }: { layer: Layer; showin
   const items = layerItems(project, layer);
   const [open, setOpen] = useState(layer.kind === "graphics" || layer.kind === "sound");
   const selected = selection?.track === "layer" && selection.id === layer.id;
+  const stop = useUiStore((state) => (state.layerCursor ?? (state.selection?.track === "layer" ? state.selection.id : project.layers[0].id)) === layer.id);
   const live = items.some((item) => showing.has(item.id));
   const set = (patch: Partial<Layer>, field: string) => editProject((p) => updateLayer(p, layer.id, patch), { mergeKey: `${layer.id}:${field}` });
   return (
@@ -72,20 +74,26 @@ function LayerItem({ layer, showing, container, onLine }: { layer: Layer; showin
           <div
             data-layer={layer.id}
             data-kind={layer.kind}
+            data-layer-row
+            role="group"
+            tabIndex={stop ? 0 : -1}
+            aria-label={`Layer ${layer.name}, ${items.length === 1 ? "1 item" : `${items.length} items`}`}
+            onFocus={(event) => event.target === event.currentTarget && setUi({ layerCursor: layer.id })}
+            onKeyDown={(event) => onLayerKey(event, layer.id, "[data-layer-row]")}
             onPointerDown={(event) => {
               if (event.button !== 0) return;
               select({ track: "layer", id: layer.id });
               dragLayer(event, layer.id, container(), onLine);
             }}
             onDoubleClick={(event) => !(event.target as Element).closest("button") && setUi({ renaming: layer.id })}
-            className={cn("group/layer relative mx-1 flex h-8 cursor-grab touch-none items-center gap-1.5 rounded-md pr-1 pl-1 select-none active:cursor-grabbing", selected ? "bg-white/12" : "hover:bg-white/6")}
+            className={cn("group/layer relative mx-1 flex h-8 cursor-grab touch-none items-center gap-1.5 rounded-md pr-1 pl-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing", selected ? "bg-white/12" : "hover:bg-white/6")}
           >
             <button type="button" aria-label={open ? `Hide what is on ${layer.name}` : `Show what is on ${layer.name}`} aria-expanded={open} disabled={items.length === 0} onPointerDown={(event) => event.stopPropagation()} onClick={() => setOpen(!open)} className="flex size-5 shrink-0 items-center justify-center rounded-[5px] text-muted-foreground outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-25">
               <ChevronRight className={cn("size-3.5 transition-transform", open && items.length > 0 && "rotate-90")} aria-hidden="true" />
             </button>
             <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-label text-label-ink"><LayerIcon layer={layer} className="size-3" /></span>
-            <LayerName layer={layer} className="text-[13px]" />
-            <span className={cn("shrink-0 text-[11px] tabular", live ? "text-value" : "text-muted-foreground")} title={live ? "Something here is on screen now" : undefined}>{items.length || ""}</span>
+            <LayerName layer={layer} className="text-[0.8125rem]" />
+            <span className={cn("shrink-0 text-[0.6875rem] tabular", live ? "text-value" : "text-muted-foreground")} title={live ? "Something here is on screen now" : undefined}>{items.length || ""}</span>
             <LayerSwitches layer={layer} />
           </div>
         </ContextMenuTrigger>
@@ -111,7 +119,7 @@ function LayerItem({ layer, showing, container, onLine }: { layer: Layer; showin
               >
                 {Kind ? <Kind className="size-3.5 shrink-0 text-label-ink" aria-hidden="true" /> : <LayerIcon layer={layer} className="size-3.5 shrink-0 text-label-ink" />}
                 <span className="min-w-0 flex-1 truncate">{blockLabel(project, ref)}</span>
-                <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular">{clock(spanOf(project, ref)?.[0] ?? 0, project.fps)}</span>
+                <span className="shrink-0 font-mono text-[0.65625rem] text-muted-foreground tabular">{clock(spanOf(project, ref)?.[0] ?? 0, project.fps)}</span>
                 <span className={cn("size-1.5 shrink-0 rounded-full", visible ? "bg-value" : "bg-white/12")} title={visible ? "At the playhead now" : "Not at the playhead"} />
               </button>
             );

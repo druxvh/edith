@@ -3,7 +3,7 @@
 import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Maximize2, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Separator, TabCloseButton, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
+import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
 import { IconButton } from "@/components/bench/icon-button";
 import { DirectorPanel } from "@/components/director/director-panel";
 import { ExportView } from "@/components/export/export-view";
@@ -13,7 +13,10 @@ import { ProgramMonitor } from "@/components/monitor/program-monitor";
 import { PropertiesPanel } from "@/components/properties/properties-panel";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { TopBar } from "@/components/shell/top-bar";
+import { Announcer } from "@/components/studio/announcer";
+import { CheckDialog } from "@/components/studio/check-dialog";
 import { CommandPalette } from "@/components/studio/command-palette";
+import { focusPanel, focusTimelineItem } from "@/components/studio/getting-around";
 import { HistoryPanel } from "@/components/studio/history-panel";
 import { LayoutMenu } from "@/components/studio/layout-menu";
 import { StatusBar } from "@/components/studio/status-bar";
@@ -24,7 +27,7 @@ import { TranscriptPanel } from "@/components/transcript/transcript-panel";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
-import { attachWorkspace, isPanelShown, keepModel, neighbourOf, PANELS, showPanel, startingModel, useLayout, useSheet, type PanelId, type Size } from "@/store/layout-store";
+import { attachWorkspace, isPanelShown, keepModel, neighbourOf, PANELS, showPanel, startingModel, togglePanel, useLayout, useSheet, type PanelId, type Size } from "@/store/layout-store";
 import { pausePlayback, seekTo } from "@/store/playback-store";
 import { editProject, listProjects, openProject, readProject, redo, startAutosave, undo, useHistory, useProjectStore } from "@/store/project-store";
 import { resetUi, setUi, useUiStore } from "@/store/ui-store";
@@ -73,6 +76,8 @@ function Bench({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-app">
+      {mode === "edit" && !phone ? <SkipLinks /> : null}
+      <Announcer />
       <TopBar
         left={<TitleField />}
         right={
@@ -81,7 +86,7 @@ function Bench({ projectId }: { projectId: string }) {
               <>
                 <HistoryButtons />
                 {phone ? null : <LayoutMenu size={size} />}
-                <IconButton label="Find a command" shortcut="/" onClick={() => setUi({ dialog: "commands" })}><Command /></IconButton>
+                <IconButton label="Find a command" shortcut="commands" onClick={() => setUi({ dialog: "commands" })}><Command /></IconButton>
               </>
             ) : null}
             <IconButton label="Settings" onClick={() => setUi({ dialog: "settings" })}><Settings /></IconButton>
@@ -105,8 +110,27 @@ function Bench({ projectId }: { projectId: string }) {
       {mode === "edit" && !phone ? <StatusBar /> : null}
       <SettingsDialog />
       <CommandPalette />
+      <CheckDialog />
       {mode === "edit" ? <VoiceRecorder /> : null}
     </div>
+  );
+}
+
+/** The first thing Tab reaches. They stay out of sight until then. */
+function SkipLinks() {
+  const jumps: [string, () => void][] = [
+    ["Go to the timeline", focusTimelineItem],
+    ["Go to the preview", () => focusPanel("monitor")],
+    ["Go to the library", () => focusPanel("library")],
+    ["Go to properties", () => focusPanel("properties")],
+    ["Accessibility settings", () => setUi({ dialog: "settings", settingsPage: "Accessibility" })],
+  ];
+  return (
+    <nav aria-label="Skip to" className="pointer-events-none absolute inset-x-0 top-0 z-[90] flex justify-center">
+      <span className="flex -translate-y-full gap-1 rounded-b-xl bg-white p-1.5 opacity-0 shadow-2xl focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100">
+        {jumps.map(([name, go]) => <button key={name} type="button" onClick={go} className="h-8 rounded-lg px-3 text-sm font-medium text-black outline-none hover:bg-black/8 focus-visible:bg-black focus-visible:text-white">{name}</button>)}
+      </span>
+    </nav>
   );
 }
 
@@ -116,7 +140,7 @@ function Bench({ projectId }: { projectId: string }) {
 
 const renderContent = (tab: TabNode<null>) => {
   const Content = CONTENT[tab.id as PanelId];
-  return <section aria-label={PANELS[tab.id as PanelId]} className="h-full min-h-0 overflow-hidden"><Content /></section>;
+  return <section aria-label={PANELS[tab.id as PanelId]} data-bench-panel={tab.id} tabIndex={-1} className="edith-panel h-full min-h-0 overflow-hidden outline-none"><Content /></section>;
 };
 
 const renderTab = (tab: TabNode<null>, { className, ...props }: TabRenderProps) => {
@@ -126,11 +150,12 @@ const renderTab = (tab: TabNode<null>, { className, ...props }: TabRenderProps) 
     <div
       {...props}
       title={`${PANELS[tab.id as PanelId]}. Drag to move it`}
-      className={cn("group/tab relative flex h-full cursor-grab items-center gap-1.5 px-2 text-[13px] whitespace-nowrap outline-none select-none focus-visible:text-value", selected ? "text-white" : "text-muted-foreground hover:text-foreground", className)}
+      className={cn("group/tab relative flex h-full cursor-grab items-center gap-1.5 px-2 text-[0.8125rem] whitespace-nowrap outline-none select-none focus-visible:text-value", selected ? "text-white" : "text-muted-foreground hover:text-foreground", className)}
     >
       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
       <span className="edith-tab-label">{PANELS[tab.id as PanelId]}</span>
-      <TabCloseButton aria-label={`Close ${PANELS[tab.id as PanelId]}`} title="Close. Bring it back from the Layout menu" className="edith-tab-label -mr-1 flex size-4 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 outline-none group-hover/tab:opacity-100 hover:bg-white/15 hover:text-white focus-visible:opacity-100"><X className="size-3" aria-hidden="true" /></TabCloseButton>
+      {/* For the pointer only: with the keyboard on a tab, Delete closes it. */}
+      <span aria-hidden="true" title="Close. Bring it back from the Layout menu" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); togglePanel(tab.id as PanelId); }} className="edith-tab-label -mr-1 flex size-4 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 group-hover/tab:opacity-100 hover:bg-white/15 hover:text-white"><X className="size-3" /></span>
       {selected ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-white" aria-hidden="true" /> : null}
     </div>
   );
@@ -233,7 +258,7 @@ function PhoneBench() {
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div className="h-full bg-panel"><Timeline /></div>
         {Content && open ? (
-          <section aria-label={PANELS[open]} className="absolute inset-0 z-[70] flex animate-in flex-col bg-panel duration-200 slide-in-from-bottom-10">
+          <section aria-label={PANELS[open]} data-bench-panel={open} tabIndex={-1} className="absolute inset-0 z-[70] outline-none flex animate-in flex-col bg-panel duration-200 slide-in-from-bottom-10">
             <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-sm text-white"><GripVertical className="size-3.5 text-muted-foreground" aria-hidden="true" />{PANELS[open]}<span className="flex-1" /><IconButton label={`Close ${PANELS[open]}`} onClick={() => useSheet.setState({ panel: null })}><X /></IconButton></div>
             <div className="min-h-0 flex-1"><Content /></div>
           </section>
@@ -243,7 +268,7 @@ function PhoneBench() {
         {SHEET_PANELS.map((id) => {
           const Icon = PANEL_ICONS[id];
           return (
-            <button key={id} type="button" aria-pressed={open === id} onClick={() => useSheet.setState({ panel: open === id ? null : id })} className={cn("flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10.5px] outline-none focus-visible:text-value", open === id ? "text-white" : "text-muted-foreground")}>
+            <button key={id} type="button" aria-pressed={open === id} onClick={() => useSheet.setState({ panel: open === id ? null : id })} className={cn("flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.65625rem] outline-none focus-visible:text-value", open === id ? "text-white" : "text-muted-foreground")}>
               <Icon className="size-4.5" aria-hidden="true" />
               {id === "director" ? "Director" : PANELS[id]}
             </button>
@@ -263,8 +288,8 @@ function HistoryButtons() {
   const canRedo = useHistory((history) => history.futureStates.length > 0);
   return (
     <>
-      <IconButton label="Undo" shortcut="⌘Z" onClick={undo} disabled={!canUndo}><Undo2 /></IconButton>
-      <IconButton label="Redo" shortcut="⇧⌘Z" onClick={redo} disabled={!canRedo}><Redo2 /></IconButton>
+      <IconButton label="Undo" shortcut="undo" onClick={undo} disabled={!canUndo}><Undo2 /></IconButton>
+      <IconButton label="Redo" shortcut="redo" onClick={redo} disabled={!canRedo}><Redo2 /></IconButton>
     </>
   );
 }
@@ -272,6 +297,8 @@ function HistoryButtons() {
 function TitleField() {
   const title = useProjectStore((state) => state.project!.title);
   return (
+    <>
+    <h1 className="sr-only">{title}, in Edith</h1>
     <input
       value={title}
       aria-label="Project title"
@@ -283,8 +310,9 @@ function TitleField() {
         editProject((project) => ({ ...project, title: next }), { mergeKey: "title" });
       }}
       onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-      className="h-7 max-w-[34vw] min-w-12 truncate rounded-md bg-transparent px-1.5 text-[13px] text-foreground outline-none [field-sizing:content] hover:bg-white/7 focus:bg-field focus-visible:ring-1 focus-visible:ring-ring"
+      className="h-7 max-w-[34vw] min-w-12 truncate rounded-md bg-transparent px-1.5 text-[0.8125rem] text-foreground outline-none [field-sizing:content] hover:bg-white/7 focus:bg-field focus-visible:ring-1 focus-visible:ring-ring"
     />
+    </>
   );
 }
 

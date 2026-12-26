@@ -3,6 +3,7 @@
 import { Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { prefersLessMotion } from "@/store/comfort-store";
 
 /** The same seconds twice: the footage under the finished edit, with a playhead to pull between them. */
 export function Compare({ before, after, poster, posterBefore, label }: { before: string; after: string; poster: string; posterBefore: string; label: string }) {
@@ -15,7 +16,7 @@ export function Compare({ before, after, poster, posterBefore, label }: { before
 
   useEffect(() => {
     const [a, b] = [first.current!, second.current!];
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = prefersLessMotion();
     // Two files never keep time on their own, so the footage follows the edit.
     const follow = () => {
       if (Math.abs(a.currentTime - b.currentTime) > 0.06) a.currentTime = b.currentTime;

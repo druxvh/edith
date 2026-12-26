@@ -4,6 +4,7 @@ import { ChevronDown, ChevronsDownUp, ChevronsUpDown, ClipboardPaste, Copy, Eye,
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { foldLayer, mergeLayer, newId, newLayer, openLibrary, removeLayer, selectContents, sendLayerTo, shiftLayer } from "@/components/studio/actions";
 import { copyEffects, pasteEffects } from "@/components/studio/effect-actions";
+import { onLayerKey } from "@/components/studio/getting-around";
 import { LayerIcon } from "@/components/timeline/layer-meta";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,12 +17,13 @@ import { LABELS, type Label, type Layer } from "@/types/timeline";
 export const LABEL_NAMES: Record<Label, string> = { violet: "Violet", blue: "Blue", cyan: "Cyan", green: "Green", amber: "Amber", orange: "Orange", rose: "Rose", grey: "Grey" };
 
 /** A small switch in a layer's row. It stays quiet until it is on or the row is pointed at. */
-export function LayerToggle({ label, on, warn, onClick, children }: { label: string; on: boolean; warn?: boolean; onClick: () => void; children: ReactNode }) {
+export function LayerToggle({ label, on, warn, reachable = true, onClick, children }: { label: string; on: boolean; warn?: boolean; reachable?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
+          tabIndex={reachable ? 0 : -1}
           aria-label={label}
           aria-pressed={on}
           onPointerDown={(event) => event.stopPropagation()}
@@ -51,28 +53,28 @@ function LayerState({ layer }: { layer: Layer }) {
 }
 
 /** The switches every layer has: solo, lock, and shown or heard. They wait at the right edge until the row is pointed at. */
-export function LayerSwitches({ layer }: { layer: Layer }) {
+export function LayerSwitches({ layer, reachable = true }: { layer: Layer; /** Whether Tab stops at them. */ reachable?: boolean }) {
   return (
     <>
       <LayerState layer={layer} />
-      <span className="absolute inset-y-0 right-1 flex items-center gap-px rounded-md bg-raised pl-1 opacity-0 shadow-[-10px_0_10px_-2px_var(--raised)] group-hover/layer:opacity-100 focus-within:opacity-100"><Switches layer={layer} /></span>
+      <span className="absolute inset-y-0 right-1 flex items-center gap-px rounded-md bg-raised pl-1 opacity-0 shadow-[-10px_0_10px_-2px_var(--raised)] group-hover/layer:opacity-100 focus-within:opacity-100"><Switches layer={layer} reachable={reachable} /></span>
     </>
   );
 }
 
-function Switches({ layer }: { layer: Layer }) {
+function Switches({ layer, reachable }: { layer: Layer; reachable: boolean }) {
   const { id, name, kind } = layer;
   const set = (patch: Partial<Layer>) => editProject((p) => updateLayer(p, id, patch));
   const sound = kind === "sound";
   return (
     <>
       {kind === "video" ? (
-        <LayerToggle label={layer.muted ? "Turn the voice on" : "Mute the voice"} on={layer.muted ?? false} warn onClick={() => set({ muted: layer.muted ? undefined : true })}>{layer.muted ? <MicOff /> : <Mic />}</LayerToggle>
+        <LayerToggle reachable={reachable} label={layer.muted ? "Turn the voice on" : "Mute the voice"} on={layer.muted ?? false} warn onClick={() => set({ muted: layer.muted ? undefined : true })}>{layer.muted ? <MicOff /> : <Mic />}</LayerToggle>
       ) : (
-        <LayerToggle label={layer.solo ? `Stop showing only ${name}` : sound ? `Hear only ${name}` : `Show only ${name}`} on={layer.solo ?? false} warn onClick={() => set({ solo: layer.solo ? undefined : true })}><Headphones /></LayerToggle>
+        <LayerToggle reachable={reachable} label={layer.solo ? `Stop showing only ${name}` : sound ? `Hear only ${name}` : `Show only ${name}`} on={layer.solo ?? false} warn onClick={() => set({ solo: layer.solo ? undefined : true })}><Headphones /></LayerToggle>
       )}
-      <LayerToggle label={layer.locked ? `Unlock ${name}` : `Lock ${name}`} on={layer.locked ?? false} warn onClick={() => set({ locked: layer.locked ? undefined : true })}>{layer.locked ? <Lock /> : <LockOpen />}</LayerToggle>
-      <LayerToggle label={sound ? (layer.hidden ? `Unmute ${name}` : `Mute ${name}`) : layer.hidden ? `Show ${name}` : `Hide ${name}`} on={layer.hidden ?? false} warn onClick={() => set({ hidden: layer.hidden ? undefined : true })}>
+      <LayerToggle reachable={reachable} label={layer.locked ? `Unlock ${name}` : `Lock ${name}`} on={layer.locked ?? false} warn onClick={() => set({ locked: layer.locked ? undefined : true })}>{layer.locked ? <Lock /> : <LockOpen />}</LayerToggle>
+      <LayerToggle reachable={reachable} label={sound ? (layer.hidden ? `Unmute ${name}` : `Mute ${name}`) : layer.hidden ? `Show ${name}` : `Hide ${name}`} on={layer.hidden ?? false} warn onClick={() => set({ hidden: layer.hidden ? undefined : true })}>
         {sound ? layer.hidden ? <VolumeX /> : <Volume2 /> : layer.hidden ? <EyeOff /> : <Eye />}
       </LayerToggle>
     </>
@@ -128,7 +130,7 @@ export function LayerMenu({ layer }: { layer: Layer }) {
   const target = { on: "layer" as const, id };
   return (
     <>
-      <ContextMenuItem shortcut="F2" onSelect={() => setTimeout(() => setUi({ renaming: id }))}><Pencil />Rename</ContextMenuItem>
+      <ContextMenuItem shortcut="rename" onSelect={() => setTimeout(() => setUi({ renaming: id }))}><Pencil />Rename</ContextMenuItem>
       <ContextMenuSub label="Colour">
         {LABELS.map((label) => (
           <ContextMenuItem key={label} onSelect={() => editProject((p) => updateLayer(p, id, { label }))}>
@@ -210,6 +212,8 @@ export function LayerHeader({ layer, width, height, container, onLine }: { layer
   const { folded = false, name, id } = layer;
   const on = useProjectStore((state) => isLayerOn(state.project!, layer));
   const header = useRef<HTMLDivElement>(null);
+  // Tab stops at one layer. Its own switches come next, and the arrow keys go to the other layers.
+  const stop = useUiStore((state) => (state.layerCursor ?? (state.selection?.track === "layer" ? state.selection.id : useProjectStore.getState().project?.layers[0].id)) === id);
   // A layer that was just added, or picked in the Layers panel, may be below what fits.
   useEffect(() => {
     if (selected) header.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -240,19 +244,25 @@ export function LayerHeader({ layer, width, height, container, onLine }: { layer
         <div
           ref={header}
           data-layer-header={id}
+          role="group"
+          tabIndex={stop ? 0 : -1}
+          aria-label={`Layer ${name}${[layer.hidden && (layer.kind === "sound" ? "muted" : "hidden"), layer.locked && "locked", layer.solo && "solo", folded && "folded"].filter(Boolean).map((word) => `, ${word}`).join("")}`}
+          onFocus={(event) => event.target === event.currentTarget && setUi({ layerCursor: id })}
+          onKeyDown={(event) => onLayerKey(event, id, "[data-layer-header]")}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             select({ track: "layer", id });
             dragLayer(event, id, container(), onLine);
           }}
           onDoubleClick={(event) => !(event.target as Element).closest("button") && setUi({ renaming: id })}
-          className={cn("group/layer sticky left-0 z-40 flex shrink-0 scroll-my-8 cursor-grab touch-none items-center gap-1 border-r border-b border-b-black/50 pr-1 pl-1.5 select-none active:cursor-grabbing", selected ? "bg-[#26262b]" : "bg-panel hover:bg-raised")}
+          className={cn("group/layer sticky left-0 z-40 flex shrink-0 scroll-my-8 cursor-grab touch-none items-center gap-1 border-r border-b border-b-black/50 pr-1 pl-1.5 outline-none select-none focus-visible:z-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing", selected ? "bg-[#26262b]" : "bg-panel hover:bg-raised")}
           style={{ width }}
         >
           <span className="absolute inset-y-0 left-0 w-[3px] bg-label" />
           {/* The icon turns into the switch that folds the row, once the row is pointed at. */}
           <button
             type="button"
+            tabIndex={stop ? 0 : -1}
             aria-label={folded ? `Unfold ${name}` : `Fold ${name}`}
             title={folded ? "Unfold" : "Fold to a thin strip"}
             aria-expanded={!folded}
@@ -263,11 +273,12 @@ export function LayerHeader({ layer, width, height, container, onLine }: { layer
             <LayerIcon layer={layer} className={narrow ? undefined : "group-focus-visible/fold:hidden group-hover/layer:hidden"} />
             {narrow ? null : <ChevronDown className={cn("hidden transition-transform group-focus-visible/fold:block group-hover/layer:block", folded && "-rotate-90")} aria-hidden="true" />}
           </button>
-          {narrow ? <span className="sr-only">{name}</span> : <LayerName layer={layer} className={folded ? "text-[10.5px] leading-none text-muted-foreground" : undefined} />}
-          {narrow || folded ? null : <LayerSwitches layer={layer} />}
+          {narrow ? <span className="sr-only">{name}</span> : <LayerName layer={layer} className={folded ? "text-[0.65625rem] leading-none text-muted-foreground" : undefined} />}
+          {narrow || folded ? null : <LayerSwitches layer={layer} reachable={stop} />}
           {/* It reaches over the row above, so it takes no clicks until it can be seen. */}
           <button
             type="button"
+            tabIndex={stop ? 0 : -1}
             aria-label={`Add a layer above ${name}`}
             title="Add a layer here"
             onPointerDown={(event) => event.stopPropagation()}

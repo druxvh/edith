@@ -22,6 +22,10 @@ interface UiState {
   extra: BlockRef[];
   /** What the pointer is over, on the timeline or the canvas, so the other one can show it. */
   hover: BlockRef | null;
+  /** The timeline item the keyboard is on. Tab stops at this one only, and arrow keys reach the rest. */
+  cursor: BlockRef | null;
+  /** The same for the layers’ names. */
+  layerCursor: string | null;
   tool: Tool;
   snapping: boolean;
   /** Dragging the picture moves the clip inside its frame. Off, so a stray drag changes nothing. */
@@ -41,7 +45,7 @@ interface UiState {
   /** Program monitor size: a fraction, or null to fit. */
   zoom: number | null;
   safeMargins: boolean;
-  dialog: "settings" | "shortcuts" | "commands" | null;
+  dialog: "settings" | "shortcuts" | "commands" | "check" | null;
   /** The voice-over recorder, which floats over the editor. */
   recorder: boolean;
   /** Opens Settings on a certain page, when something sent the person there. */
@@ -55,6 +59,8 @@ const initial: UiState = {
   selection: null,
   extra: [],
   hover: null,
+  cursor: null,
+  layerCursor: null,
   tool: "select",
   snapping: true,
   reframing: false,
@@ -94,8 +100,10 @@ export function toggleSelected(ref: BlockRef): void {
 
 /** Lets go of whatever is no longer there, as when adding it was undone. */
 export function dropMissing(exists: (selection: NonNullable<Selection>) => boolean): void {
-  const { selection, extra, hover } = useUiStore.getState();
+  const { selection, extra, hover, cursor, layerCursor } = useUiStore.getState();
   if (hover && !exists(hover)) useUiStore.setState({ hover: null });
+  if (cursor && !exists(cursor)) useUiStore.setState({ cursor: null });
+  if (layerCursor && !exists({ track: "layer", id: layerCursor })) useUiStore.setState({ layerCursor: null });
   if (!selection && extra.length === 0) return;
   const left = extra.filter(exists);
   const kept = selection && exists(selection) ? selection : (left.shift() ?? null);
@@ -105,6 +113,12 @@ export function dropMissing(exists: (selection: NonNullable<Selection>) => boole
 export const setHover = (hover: BlockRef | null) => {
   if (!sameRef(useUiStore.getState().hover, hover)) useUiStore.setState({ hover });
 };
+
+/** Whether Tab stops at this item: where the keyboard was last, else the selected one, else the first of all. */
+export function isTabStop({ cursor, selection }: Pick<UiState, "cursor" | "selection">, ref: BlockRef, first: boolean): boolean {
+  const at = cursor ?? (selection?.track === "layer" ? null : selection);
+  return at ? sameRef(at, ref) : first;
+}
 export const setTimelineScale = (pxPerSecond: number | null) => useUiStore.setState({ pxPerSecond });
 /** Per-edit state goes back to its start when another project opens. */
-export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, extra: [], hover: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null, recorder: false });
+export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, extra: [], hover: null, cursor: null, layerCursor: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null, recorder: false });

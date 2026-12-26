@@ -4,9 +4,10 @@ import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, RefreshCw } fro
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Field, Segmented, Switch } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
+import { ComfortPage } from "@/components/settings/comfort-page";
 import { useServerStatus } from "@/components/settings/model-status";
+import { ShortcutsPage } from "@/components/settings/shortcuts-page";
 import { SpeechChoices } from "@/components/settings/speech-page";
-import { SHORTCUTS } from "@/components/studio/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ import { resetWorkspace, setPreference, useLayout } from "@/store/layout-store";
 import { setKey, updateSettings, useSettings } from "@/store/settings-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 
-const PAGES = ["AI Director", "Transcription", "First cut", "Editor", "Privacy", "Shortcuts"] as const;
+const PAGES = ["AI Director", "Transcription", "First cut", "Editor", "Accessibility", "Shortcuts", "Privacy"] as const;
 export type SettingsPage = (typeof PAGES)[number];
 type Page = SettingsPage;
 
@@ -31,7 +32,7 @@ export function SettingsDialog() {
     <Dialog open={dialog === "settings" || dialog === "shortcuts"} onOpenChange={(open) => !open && setUi({ dialog: null, settingsPage: null })}>
       <DialogContent className="flex h-[min(640px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         <DialogTitle className="flex h-11 shrink-0 items-center border-b px-4 text-sm font-semibold">Settings</DialogTitle>
-        <DialogDescription className="sr-only">Models, keys, first-cut choices and shortcuts</DialogDescription>
+        <DialogDescription className="sr-only">Models, keys, first-cut choices, accessibility and shortcuts</DialogDescription>
         <div className="flex min-h-0 flex-1 max-sm:flex-col">
           <nav aria-label="Settings pages" className="flex w-44 shrink-0 flex-col gap-0.5 border-r p-2 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:border-r-0 max-sm:border-b">
             {PAGES.map((name) => (
@@ -54,6 +55,7 @@ export function SettingsDialog() {
             {shown === "Transcription" ? <TranscriptionPage /> : null}
             {shown === "First cut" ? <FirstCutPage /> : null}
             {shown === "Editor" ? <EditorPage /> : null}
+            {shown === "Accessibility" ? <ComfortPage /> : null}
             {shown === "Privacy" ? <PrivacyPage /> : null}
             {shown === "Shortcuts" ? <ShortcutsPage /> : null}
           </div>
@@ -91,7 +93,7 @@ function KeyInput({ id, value, onChange, placeholder }: { id: string; value: str
         onChange={(event) => onChange(event.target.value.trim())}
         className="pr-8 font-mono text-xs"
       />
-      <IconButton label={shown ? "Hide key" : "Show key"} size="icon-xs" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setShown(!shown)}>{shown ? <EyeOff /> : <Eye />}</IconButton>
+      <IconButton label={shown ? "Hide key" : "Show key"} size="icon-xs" className="absolute top-1/2 right-1 size-6 -translate-y-1/2" onClick={() => setShown(!shown)}>{shown ? <EyeOff /> : <Eye />}</IconButton>
     </div>
   );
 }
@@ -289,29 +291,6 @@ function PrivacyPage() {
           <div><dt className="font-semibold">Your words</dt><dd className="text-muted-foreground">The transcript goes to the model you choose. With Ollama it never leaves your computer.</dd></div>
           <div><dt className="font-semibold">Your projects</dt><dd className="text-muted-foreground">Saved in this browser. Clearing its data removes them, so download the edit list from Export to keep a copy.</dd></div>
         </dl>
-      </div>
-    </>
-  );
-}
-
-function ShortcutsPage() {
-  return (
-    <>
-      <h2 className="mb-3 text-base font-semibold text-white">Keyboard shortcuts</h2>
-      <div className="columns-1 gap-8 sm:columns-2">
-        {SHORTCUTS.map((group) => (
-          <section key={group.title} className="mb-5 break-inside-avoid">
-            <h3 className="mb-1 text-xs text-muted-foreground">{group.title}</h3>
-            <dl>
-              {group.keys.map(([keys, what]) => (
-                <div key={what} className="flex items-center justify-between gap-3 border-b border-white/6 py-1.5">
-                  <dt>{what}</dt>
-                  <dd className="shrink-0 text-xs text-muted-foreground">{keys}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
       </div>
     </>
   );

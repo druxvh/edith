@@ -2,12 +2,12 @@
 
 import { Plus, Shuffle } from "lucide-react";
 import { createContext, memo, use, useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { newId, replay, reveal } from "@/components/studio/actions";
+import { addTransitionInto, replay, reveal } from "@/components/studio/actions";
 import { overlayIcon } from "@/components/studio/overlay-meta";
 import { beginDrag, dragKeyframe, type DragMode, type DragSurface } from "@/components/timeline/drag";
 import { THUMB, useFilmstrip, type Filmstrip } from "@/components/timeline/use-filmstrip";
 import { PEAKS_PER_SECOND, useWaveform } from "@/components/timeline/use-waveform";
-import { addTransition, canTransitionInto, isBlockLocked, keyframeFrames, type BlockRef } from "@/lib/edl/edit";
+import { canTransitionInto, isBlockLocked, keyframeFrames, type BlockRef } from "@/lib/edl/edit";
 import { isLocked, videoLayer } from "@/lib/edl/layers";
 import { speedOf } from "@/lib/edl/segments";
 import { formatTimecode } from "@/lib/edl/time";
@@ -17,8 +17,8 @@ import { TRANSITION_NAMES } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
 import { getPreset } from "@/remotion/presets";
 import { showPanel } from "@/store/layout-store";
-import { editProject, useProjectStore } from "@/store/project-store";
-import { sameRef, setHover, useUiStore } from "@/store/ui-store";
+import { useProjectStore } from "@/store/project-store";
+import { isTabStop, sameRef, setHover, setUi, toggleSelected, useUiStore } from "@/store/ui-store";
 import type { ARollSegment, AudioBlock, Layer } from "@/types/timeline";
 
 export const SurfaceContext = createContext<() => DragSurface | null>(() => null);
@@ -30,7 +30,7 @@ const ROOM_FOR_HANDLES = 36;
 const usePulse = (ref: BlockRef): number =>
   useProjectStore((state) => (state.change?.refs.some((r) => sameRef(r, ref)) ? state.change.count : 0));
 
-const Block = memo(function Block({ track, id, start, frames, ppf, label, description, icon, badges, keys, minWidth = 4, className, children }: {
+const Block = memo(function Block({ track, id, start, frames, ppf, label, description, icon, badges, keys, first = false, minWidth = 4, className, children }: {
   track: BlockRef["track"];
   id: string;
   start: number;
@@ -42,6 +42,8 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
   /** Short words for what has been done to it, such as "150%" or "fx". */
   badges?: string;
   keys?: string;
+  /** Where Tab goes in the timeline while nothing is selected. */
+  first?: boolean;
   minWidth?: number;
   className?: string;
   children?: ReactNode;
@@ -52,6 +54,7 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
   const surfaceOf = use(SurfaceContext);
   const ref = useMemo((): BlockRef => ({ track, id }), [track, id]);
   const pulse = usePulse(ref);
+  const stop = useUiStore((state) => isTabStop(state, ref, first));
   // One pixel of air so neighbouring blocks read as separate.
   const natural = frames * ppf - 1;
   const width = Math.max(minWidth, natural);
@@ -76,7 +79,7 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
   return (
     <div
       role="button"
-      tabIndex={0}
+      tabIndex={stop ? 0 : -1}
       aria-pressed={selected}
       aria-label={`${description}${locked ? ", locked" : ""}`}
       data-block={`${track}:${id}`}
@@ -84,10 +87,12 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
       onPointerEnter={() => setHover(ref)}
       onPointerLeave={() => setHover(null)}
       onDoubleClick={() => (track === "transition" ? replay(ref) : showPanel("properties"))}
+      onFocus={() => setUi({ cursor: ref })}
       onKeyDown={(event: KeyboardEvent) => {
         if (event.key !== "Enter") return;
         event.preventDefault();
-        reveal(ref);
+        if (event.shiftKey) toggleSelected(ref);
+        else reveal(ref);
       }}
       className={cn(
         "group/block absolute inset-y-0.5 touch-none rounded-[5px] in-data-folded:rounded-[3px] text-left outline-none select-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
@@ -102,10 +107,10 @@ const Block = memo(function Block({ track, id, start, frames, ppf, label, descri
       <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[5px]">
         {children}
         {width > 18 && (label || icon) ? (
-          <span className={cn("absolute inset-x-0 top-0 flex items-center in-data-folded:hidden gap-1 px-1.5 text-[11px] leading-none text-white", track === "aroll" ? "h-[18px] bg-black/45" : "h-full")}>
+          <span className={cn("absolute inset-x-0 top-0 flex items-center in-data-folded:hidden gap-1 px-1.5 text-[0.6875rem] leading-none text-white", track === "aroll" ? "h-[1.125rem] bg-black/45" : "h-full")}>
             {icon ? <span className="shrink-0 text-label-ink [&_svg]:size-3">{icon}</span> : null}
             {width > 34 ? <span className="min-w-0 flex-1 truncate">{label}</span> : null}
-            {badges && width > 84 ? <span className="shrink-0 text-[10px] text-label-ink">{badges}</span> : null}
+            {badges && width > 84 ? <span className="shrink-0 text-[0.625rem] text-label-ink">{badges}</span> : null}
           </span>
         ) : null}
       </span>
@@ -171,6 +176,7 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
               start={segment.startFrame}
               frames={segment.durationInFrames}
               ppf={ppf}
+              first={i === 0}
               label={segment.name ?? `Clip ${i + 1}`}
               badges={[speed !== 1 ? `${Math.round(speed * 100)}%` : null, treated ? "fx" : null].filter(Boolean).join("  ")}
               keys={keysOf(segment)}
@@ -268,22 +274,18 @@ function Transitions({ ppf }: { ppf: number }) {
   }, [segments, transitions]);
   const resolved = resolveTransitions(segments, transitions, sourceFrames);
 
-  const add = (segmentId: string) => {
-    const id = newId("transition");
-    editProject((project) => addTransition(project, segmentId, id));
-    replay({ track: "transition", id });
-  };
-
   return (
     <>
       {locked ? null : spaced(open, resolved.map((t) => t.cutFrame), ADD_ROOM / ppf).map((segment) => (
         <button
           key={segment.id}
           type="button"
+          // One of these stands on every cut. The keyboard has them in the clip's own menu and in the library.
+          tabIndex={-1}
           aria-label={`Add a transition at ${formatTimecode(segment.startFrame, fps)}`}
           title="Add a transition here"
           onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => add(segment.id)}
+          onClick={() => addTransitionInto(segment.id)}
           className="absolute top-1/2 z-[5] flex size-4 -translate-1/2 items-center justify-center rounded-full bg-white/8 text-white/55 outline-none hover:z-10 hover:scale-125 hover:bg-white hover:text-black focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring"
           style={{ left: segment.startFrame * ppf }}
         >
@@ -310,7 +312,7 @@ function Transitions({ ppf }: { ppf: number }) {
               label=""
               description={`Transition ${name} at ${formatTimecode(transition.cutFrame, fps)}`}
             >
-              <span className="absolute inset-0 flex items-center justify-center gap-1 px-1.5 text-[10.5px] leading-none font-medium text-black">
+              <span className="absolute inset-0 flex items-center justify-center gap-1 px-1.5 text-[0.65625rem] leading-none font-medium text-black">
                 <Shuffle className="size-2.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
                 {wide ? <span className="truncate">{name}</span> : null}
               </span>

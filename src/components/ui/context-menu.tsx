@@ -2,6 +2,7 @@
 
 import { ContextMenu as Primitive } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
+import { useKeys, type ActionId } from "@/components/studio/shortcuts";
 import { cn } from "@/lib/utils";
 
 const surface = "z-50 min-w-52 rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-2xl ring-1 ring-white/12 outline-none";
@@ -12,10 +13,11 @@ export const ContextMenuTrigger = Primitive.Trigger;
 export const ContextMenuContent = ({ className, ...props }: ComponentProps<typeof Primitive.Content>) => (
   <Primitive.Portal><Primitive.Content className={cn(surface, className)} {...props} /></Primitive.Portal>
 );
-export const ContextMenuItem = ({ children, shortcut, ...props }: Omit<ComponentProps<typeof Primitive.Item>, "className"> & { shortcut?: string }) => (
+const Keys = ({ of }: { of: ActionId }) => <kbd className="font-sans text-xs opacity-55">{useKeys(of).shown}</kbd>;
+export const ContextMenuItem = ({ children, shortcut, ...props }: Omit<ComponentProps<typeof Primitive.Item>, "className"> & { shortcut?: ActionId }) => (
   <Primitive.Item className={row} {...props}>
     <span className="flex flex-1 items-center gap-2">{children}</span>
-    {shortcut ? <kbd className="font-sans text-xs opacity-55">{shortcut}</kbd> : null}
+    {shortcut ? <Keys of={shortcut} /> : null}
   </Primitive.Item>
 );
 export const ContextMenuSeparator = () => <Primitive.Separator className="my-1 h-px bg-line" />;

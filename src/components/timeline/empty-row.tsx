@@ -41,10 +41,10 @@ export function EmptyRow({ layer, left }: { layer: Layer; left: number }) {
     <span className="sticky z-[1] flex h-full w-max items-center pl-1" style={{ left }}>
       <button
         type="button"
-        aria-label={`${label} to ${layer.name}`}
+        title={`${label} to ${layer.name}`}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={start}
-        className="flex h-5 items-center gap-1 rounded-[5px] px-1.5 text-[11px] text-muted-foreground outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-5 items-center gap-1 rounded-[5px] px-1.5 text-[0.6875rem] text-muted-foreground outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus className="size-3" aria-hidden="true" />{label}, or drop {record ? "a file" : "one"} here
       </button>

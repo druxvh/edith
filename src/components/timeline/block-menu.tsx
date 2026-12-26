@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Pencil, Play, Scissors, Trash2 } from "lucide-react";
-import { applyStage, applyTransitionEverywhere, bringForward, copySelection, deleteSelection, duplicateSelection, newLayer, openLibrary, openPanel, paste, replay, rippleTrim, splitAtPlayhead } from "@/components/studio/actions";
+import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Pencil, Play, Scissors, Shuffle, Trash2 } from "lucide-react";
+import { addTransitionInto, applyStage, applyTransitionEverywhere, bringForward, copySelection, deleteSelection, duplicateSelection, moveToLayer, newLayer, openLibrary, openPanel, paste, replay, rippleTrim, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
 import { copyEffects, everyClipLike, pasteEffects } from "@/components/studio/effect-actions";
 import { ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from "@/components/ui/context-menu";
-import { applyToAllSegments, clearEffects, effectsOf, mergeCaption, resetTransform, setSpeed } from "@/lib/edl/edit";
+import { applyToAllSegments, canTransitionInto, clearEffects, effectsOf, mergeCaption, resetTransform, setSpeed } from "@/lib/edl/edit";
 import { STAGE_NAMES } from "@/lib/edl/stage";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { useUiStore } from "@/store/ui-store";
@@ -17,8 +17,8 @@ export function BlockMenu() {
   const clipboard = useUiStore((state) => state.clipboard);
   const effectClipboard = useUiStore((state) => state.effectClipboard);
   const project = useProjectStore((state) => state.project)!;
-  const pasteItem = <ContextMenuItem disabled={!clipboard} shortcut="⌘V" onSelect={() => paste()}><ClipboardPaste />Paste at the playhead</ContextMenuItem>;
-  const split = <ContextMenuItem shortcut="⌘K" onSelect={splitAtPlayhead}><Scissors />Split at the playhead</ContextMenuItem>;
+  const pasteItem = <ContextMenuItem disabled={!clipboard} shortcut="paste" onSelect={() => paste()}><ClipboardPaste />Paste at the playhead</ContextMenuItem>;
+  const split = <ContextMenuItem shortcut="split" onSelect={splitAtPlayhead}><Scissors />Split at the playhead</ContextMenuItem>;
   if (!selection || selection.track === "layer") {
     return (
       <>
@@ -31,12 +31,12 @@ export function BlockMenu() {
     );
   }
   const { track, id } = selection;
-  const remove = <ContextMenuItem shortcut="⌫" onSelect={deleteSelection}><Trash2 />Delete</ContextMenuItem>;
+  const remove = <ContextMenuItem shortcut="delete" onSelect={deleteSelection}><Trash2 />Delete</ContextMenuItem>;
   const copies = (
     <>
-      <ContextMenuItem shortcut="⌘C" onSelect={() => copySelection()}><Copy />Copy</ContextMenuItem>
+      <ContextMenuItem shortcut="copy" onSelect={() => copySelection()}><Copy />Copy</ContextMenuItem>
       {pasteItem}
-      <ContextMenuItem shortcut="⌘D" onSelect={duplicateSelection}><CopyPlus />Duplicate</ContextMenuItem>
+      <ContextMenuItem shortcut="duplicate" onSelect={duplicateSelection}><CopyPlus />Duplicate</ContextMenuItem>
     </>
   );
   if (several) return <>{copies}<ContextMenuSeparator />{remove}</>;
@@ -57,8 +57,9 @@ export function BlockMenu() {
       <>
         {edit}
         {split}
-        <ContextMenuItem shortcut="Q" onSelect={() => rippleTrim("previous")}>Trim start to the playhead</ContextMenuItem>
-        <ContextMenuItem shortcut="W" onSelect={() => rippleTrim("next")}>Trim end to the playhead</ContextMenuItem>
+        <ContextMenuItem shortcut="trimStart" onSelect={() => rippleTrim("previous")}>Trim start to the playhead</ContextMenuItem>
+        <ContextMenuItem shortcut="trimEnd" onSelect={() => rippleTrim("next")}>Trim end to the playhead</ContextMenuItem>
+        <ContextMenuItem disabled={!canTransitionInto(project, id) || project.transitions.some((t) => t.toSegmentId === id)} onSelect={() => addTransitionInto(id)}><Shuffle />Add a transition into it</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuSub label="Speed">
           {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => <ContextMenuItem key={speed} onSelect={() => editProject((p) => setSpeed(p, id, speed))}>{speed * 100}%</ContextMenuItem>)}
@@ -105,6 +106,11 @@ export function BlockMenu() {
       <ContextMenuSeparator />
       {copies}
       {split}
+      <ContextMenuItem shortcut="startHere" onSelect={() => setEdgeHere("start")}>Start it at the playhead</ContextMenuItem>
+      <ContextMenuItem shortcut="endHere" onSelect={() => setEdgeHere("end")}>End it at the playhead</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem shortcut="layerUp" onSelect={() => moveToLayer(-1)}>Move to the layer above</ContextMenuItem>
+      <ContextMenuItem shortcut="layerDown" onSelect={() => moveToLayer(1)}>Move to the layer below</ContextMenuItem>
       {track === "overlay" ? (
         <>
           <ContextMenuSeparator />

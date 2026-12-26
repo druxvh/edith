@@ -174,7 +174,7 @@ function Recorder() {
     <section role="dialog" aria-label="Record a voice-over" className="fixed inset-x-0 bottom-10 z-[85] mx-auto w-[min(25rem,calc(100vw-1.5rem))] animate-in rounded-xl bg-popover p-3 shadow-2xl ring-1 ring-white/14 duration-150 fade-in-0 slide-in-from-bottom-3">
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-sm font-semibold text-white">Voice-over</h2>
-        <span ref={clock} className="font-mono text-[13px] text-value tabular" />
+        <span ref={clock} className="font-mono text-[0.8125rem] text-value tabular" />
         <IconButton label="Close" size="icon-xs" onClick={close}><X /></IconButton>
       </div>
       <div className="mt-2 flex items-center gap-3">
@@ -186,7 +186,7 @@ function Recorder() {
           <button type="button" autoFocus disabled={step === "saving"} aria-label="Record from the playhead" title="Record from the playhead" onClick={() => void record()} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#e5484d] text-white outline-none hover:bg-[#f2555a] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"><Mic className="size-4.5" aria-hidden="true" /></button>
         )}
         <div className="min-w-0 flex-1">
-          <p role="status" className={cn("text-[13px] text-pretty", error ? "text-[#ffb4b0]" : "text-foreground")}>
+          <p role="status" className={cn("text-[0.8125rem] text-pretty", error ? "text-[#ffb4b0]" : "text-foreground")}>
             {error ?? (step === "count" ? `Starts in ${count}` : step === "recording" ? "Recording. The video plays without sound." : step === "saving" ? "Adding it to the timeline" : (said ?? "Speak while the video plays, starting at the playhead."))}
           </p>
           <span aria-hidden="true" className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/10"><span ref={meter} className={cn("block h-full origin-left scale-x-0 rounded-full", busy ? "bg-[#3ccf7e]" : "bg-transparent")} /></span>

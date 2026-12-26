@@ -96,9 +96,10 @@
   * {
     @apply border-border outline-ring/60;
   }
+  /* Relative, so a larger letter size set in the browser still counts. */
   html {
     @apply font-sans;
-    font-size: 16px;
+    font-size: 100%;
   }
   body {
     @apply bg-app text-sm text-foreground;
@@ -190,12 +191,90 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 55%, transparent);
 }
 
+/*
+ * Comfort. The choices from Settings stand on the page as data attributes, and nothing below
+ * touches the video itself: graphics move by frame, not by CSS.
+ */
+html[data-text="small"] { font-size: 90%; }
+html[data-text="large"] { font-size: 114%; }
+html[data-text="largest"] { font-size: 130%; }
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
+  html:not([data-motion="full"]) :is(*, ::before, ::after) {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+html[data-motion="less"] :is(*, ::before, ::after) {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* White on black, lines that can be seen, and an edge around everything that can be pressed. */
+html[data-contrast="more"] {
+  --app: #000;
+  --panel: #0a0a0b;
+  --raised: #161618;
+  --field: #000;
+  --lane: #000;
+  --line: #6c6c76;
+  --value: #9cc6ff;
+  --foreground: #fff;
+  --popover: #0a0a0b;
+  --secondary: #2c2c32;
+  --muted: #1b1b1e;
+  --muted-foreground: #dcdce2;
+  --accent: #3a3a41;
+  --destructive: #ffa8a1;
+  --input: #9a9aa5;
+  --ring: #ffe14d;
+}
+html[data-contrast="more"] :is(button, [role="button"], [role="tab"], input, textarea, [role="combobox"], [role="spinbutton"]):not([data-block], .edith-range) {
+  outline: 1px solid rgb(255 255 255 / 0.5);
+  outline-offset: -1px;
+}
+html[data-contrast="more"] :disabled {
+  opacity: 0.62;
+}
+@media (prefers-contrast: more) {
+  html {
+    --line: #55555e;
+    --foreground: #fff;
+    --muted-foreground: #cfcfd6;
+    --input: #83838e;
+  }
+}
+
+/* Larger things to press. 24 pixels is what the guidelines ask for; this goes well past it. */
+html[data-targets="large"] [data-slot="button"] { min-height: 2.25rem; min-width: 2.25rem; }
+html[data-targets="large"] [data-layer-header] button { min-height: 1.75rem; min-width: 1.75rem; }
+html[data-targets="large"] [data-handle] { width: 1.125rem; }
+html[data-targets="large"] .edith-range::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -10px; }
+html[data-targets="large"] .edith-range::-moz-range-thumb { width: 22px; height: 22px; }
+html[data-targets="large"] .edith-range { height: 26px; }
+html[data-targets="large"] [role="slider"], html[data-targets="large"] [role="switch"] { min-height: 1.5rem; }
+
+/* Where the keyboard is, impossible to miss. */
+html[data-focus="strong"] :focus-visible {
+  outline: 3px solid #ffd60a !important;
+  outline-offset: 2px !important;
+}
+html[data-focus="strong"] :is(.edith-panel, .edith-canvas, [data-layer-header], [data-block]):focus-visible {
+  outline-offset: -3px !important;
+}
+/* A panel that was jumped to says so for a moment, even without the thick ring. */
+.edith-panel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+/* Windows replaces colours and drops shadows, which would take the rings with them. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+  [data-block] {
+    border: 1px solid CanvasText;
   }
 }
 
@@ -215,12 +294,12 @@
 
 /* Landing page: things settle into place as they come into view. Without scripts or with less motion they are simply there. */
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .reveal {
+  html:not([data-motion="less"]) .reveal {
     opacity: 0;
     translate: 0 28px;
     transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), translate 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .reveal[data-seen] {
+  html:not([data-motion="less"]) .reveal[data-seen] {
     opacity: 1;
     translate: 0 0;
   }

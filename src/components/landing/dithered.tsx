@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { LOGO, LOGO_ASPECT } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { bayer, noise2 } from "@/remotion/fx/shapes";
+import { prefersLessMotion } from "@/store/comfort-store";
 
 const TONES: [number, number, number][] = [[58, 63, 82], [118, 126, 154], [196, 204, 226], [255, 255, 255]];
 
@@ -74,7 +75,7 @@ function useDither(paint: Paint) {
     };
     const run = () => {
       cancelAnimationFrame(raf);
-      if (visible && !document.hidden && !still.matches) raf = requestAnimationFrame(tick);
+      if (visible && !document.hidden && !prefersLessMotion()) raf = requestAnimationFrame(tick);
     };
     const watching = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;

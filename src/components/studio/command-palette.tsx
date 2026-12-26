@@ -2,8 +2,11 @@
 
 import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { addGraphic, addMarker, applyRecipe, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, jumpToEdit, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
+import { addGraphic, addMarker, applyRecipe, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, jumpToEdit, moveToLayer, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
 import { applyEffect } from "@/components/studio/effect-actions";
+import { focusPanel, focusTimelineItem } from "@/components/studio/getting-around";
+import { describeScreen } from "@/components/studio/on-screen";
+import { useKeys, type ActionId } from "@/components/studio/shortcuts";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ROLE_NAMES } from "@/lib/edl/layers";
@@ -13,7 +16,7 @@ import { MOTION_TEMPLATES } from "@/lib/library/motion";
 import { RECIPES } from "@/lib/library/recipes";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
-import { openWorkspace, PANEL_IDS, PANELS, resetWorkspace, setPreference, showPanel, WORKSPACES } from "@/store/layout-store";
+import { openWorkspace, PANEL_IDS, PANELS, resetWorkspace, setPreference, WORKSPACES } from "@/store/layout-store";
 import { togglePlayback } from "@/store/playback-store";
 import { redo, undo } from "@/store/project-store";
 import { setUi, useUiStore } from "@/store/ui-store";
@@ -22,35 +25,35 @@ import { LAYER_ROLES } from "@/types/timeline";
 interface Command {
   name: string;
   group: string;
-  keys?: string;
+  keys?: ActionId;
   run: () => void;
 }
 
 const ACTIONS: Command[] = [
-  { name: "Play or pause", group: "Playback", keys: "Space", run: () => togglePlayback() },
-  { name: "Next cut", group: "Playback", keys: "↓", run: () => jumpToEdit(1) },
-  { name: "Previous cut", group: "Playback", keys: "↑", run: () => jumpToEdit(-1) },
-  { name: "Split at the playhead", group: "Edit", keys: "⌘K", run: splitAtPlayhead },
-  { name: "Trim start to the playhead", group: "Edit", keys: "Q", run: () => rippleTrim("previous") },
-  { name: "Trim end to the playhead", group: "Edit", keys: "W", run: () => rippleTrim("next") },
-  { name: "Delete the selection", group: "Edit", keys: "⌫", run: deleteSelection },
-  { name: "Duplicate the selection", group: "Edit", keys: "⌘D", run: duplicateSelection },
-  { name: "Select every graphic and sound", group: "Edit", keys: "⌘A", run: selectAll },
-  { name: "Undo", group: "Edit", keys: "⌘Z", run: undo },
-  { name: "Redo", group: "Edit", keys: "⇧⌘Z", run: redo },
-  ...LAYER_ROLES.map((role): Command => ({ name: `Add a layer: ${ROLE_NAMES[role]}`, group: "Layers", ...(role === "graphics" && { keys: "N" }), run: () => newLayers(role) })),
+  { name: "Play or pause", group: "Playback", keys: "play", run: () => togglePlayback() },
+  { name: "Next cut", group: "Playback", keys: "nextCut", run: () => jumpToEdit(1) },
+  { name: "Previous cut", group: "Playback", keys: "previousCut", run: () => jumpToEdit(-1) },
+  { name: "Split at the playhead", group: "Edit", keys: "split", run: splitAtPlayhead },
+  { name: "Trim start to the playhead", group: "Edit", keys: "trimStart", run: () => rippleTrim("previous") },
+  { name: "Trim end to the playhead", group: "Edit", keys: "trimEnd", run: () => rippleTrim("next") },
+  { name: "Delete the selection", group: "Edit", keys: "delete", run: deleteSelection },
+  { name: "Duplicate the selection", group: "Edit", keys: "duplicate", run: duplicateSelection },
+  { name: "Select every graphic and sound", group: "Edit", keys: "selectAll", run: selectAll },
+  { name: "Undo", group: "Edit", keys: "undo", run: undo },
+  { name: "Redo", group: "Edit", keys: "redo", run: redo },
+  ...LAYER_ROLES.map((role): Command => ({ name: `Add a layer: ${ROLE_NAMES[role]}`, group: "Layers", ...(role === "graphics" && { keys: "layer" }), run: () => newLayers(role) })),
   { name: "Add a layer behind the video", group: "Layers", run: () => newLayers("graphics", { place: "behind" }) },
   { name: "Fold all layers but the video", group: "Layers", run: () => foldEveryLayer(true) },
   { name: "Unfold all layers", group: "Layers", run: () => foldEveryLayer(false) },
   { name: "Remove empty layers", group: "Layers", run: removeEmpty },
   ...(["small", "medium", "large"] as const).map((rows): Command => ({ name: `Timeline rows: ${rows}`, group: "Layers", run: () => setPreference({ rows }) })),
   { name: "Record a voice-over", group: "Sound", run: () => setUi({ recorder: true }) },
-  { name: "Add or remove a marker", group: "Edit", keys: "M", run: addMarker },
+  { name: "Add or remove a marker", group: "Edit", keys: "marker", run: addMarker },
   { name: "Reframe the clip", group: "Preview", run: () => setUi({ reframing: true }) },
   { name: "Show safe margins", group: "Preview", run: () => setUi({ safeMargins: !useUiStore.getState().safeMargins }) },
-  { name: "Show the whole timeline", group: "Timeline", keys: "\\", run: () => zoomTimeline("fit") },
-  { name: "Zoom the timeline in", group: "Timeline", keys: "+", run: () => zoomTimeline("in") },
-  { name: "Zoom the timeline out", group: "Timeline", keys: "−", run: () => zoomTimeline("out") },
+  { name: "Show the whole timeline", group: "Timeline", keys: "zoomFit", run: () => zoomTimeline("fit") },
+  { name: "Zoom the timeline in", group: "Timeline", keys: "zoomIn", run: () => zoomTimeline("in") },
+  { name: "Zoom the timeline out", group: "Timeline", keys: "zoomOut", run: () => zoomTimeline("out") },
   { name: "Browse transitions", group: "Library", run: () => openLibrary("transitions") },
   { name: "Browse motion graphics", group: "Library", run: () => openLibrary("motion") },
   { name: "Browse effects", group: "Library", run: () => openLibrary("effects") },
@@ -58,20 +61,33 @@ const ACTIONS: Command[] = [
   { name: "Browse recipes", group: "Library", run: () => openLibrary("recipes") },
   { name: "Export the video", group: "Project", run: () => setUi({ mode: "export" }) },
   { name: "Settings", group: "Project", run: () => setUi({ dialog: "settings" }) },
-  { name: "Keyboard shortcuts", group: "Project", keys: "?", run: () => setUi({ dialog: "shortcuts" }) },
+  { name: "Keyboard shortcuts", group: "Project", keys: "shortcuts", run: () => setUi({ dialog: "shortcuts" }) },
+  { name: "Accessibility settings", group: "Project", run: () => setUi({ dialog: "settings", settingsPage: "Accessibility" }) },
+  { name: "Check whether everyone can follow the video", group: "Project", run: () => setUi({ dialog: "check" }) },
+  { name: "Say what is on screen now", group: "Preview", keys: "describe", run: describeScreen },
+  { name: "Move the selected item to the layer above", group: "Edit", keys: "layerUp", run: () => moveToLayer(-1) },
+  { name: "Move the selected item to the layer below", group: "Edit", keys: "layerDown", run: () => moveToLayer(1) },
+  { name: "Start the selected item at the playhead", group: "Edit", keys: "startHere", run: () => setEdgeHere("start") },
+  { name: "End the selected item at the playhead", group: "Edit", keys: "endHere", run: () => setEdgeHere("end") },
+  { name: "Go to the timeline’s items", group: "Timeline", keys: "toTimeline", run: focusTimelineItem },
   { name: "Put every panel back", group: "Layout", run: resetWorkspace },
 ];
 
 function commands(): Command[] {
   return [
     ...ACTIONS,
-    ...PANEL_IDS.map((id) => ({ name: `Show ${PANELS[id]}`, group: "Panels", run: () => showPanel(id) })),
+    ...PANEL_IDS.map((id) => ({ name: `Show ${PANELS[id]}`, group: "Panels", run: () => focusPanel(id) })),
     ...WORKSPACES.map((w) => ({ name: `Layout: ${w.name}`, group: "Layout", run: () => openWorkspace(w.id) })),
     ...RECIPES.map((r) => ({ name: `Recipe: ${r.name}`, group: "Recipes", run: () => applyRecipe(r.id) })),
     ...[...GRAPHICS, ...MOTION_TEMPLATES].map((g) => ({ name: `Add ${g.name}`, group: g.category, run: () => addGraphic(g) })),
     ...EFFECT_TEMPLATES.map((t) => ({ name: `Effect: ${t.name}`, group: t.group, run: () => applyEffect(t) })),
     ...TRANSITIONS.map((t) => ({ name: `Transition: ${t.name}`, group: "Transitions", run: () => applyTransition(t) })),
   ];
+}
+
+function Keys({ of }: { of?: ActionId }) {
+  const { shown } = useKeys(of);
+  return shown ? <kbd className="shrink-0 rounded-[5px] bg-white/10 px-1.5 py-0.5 font-sans text-[0.6875rem]">{shown}</kbd> : null;
 }
 
 /** Everything the editor can do, by name. Opens with the / key. */
@@ -142,7 +158,7 @@ function Finder() {
               run(found[chosen]);
             }
           }}
-          className="h-full flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-muted-foreground"
+          className="h-full flex-1 bg-transparent text-[0.9375rem] text-white outline-none placeholder:text-muted-foreground"
         />
       </div>
       <div ref={list} id="edith-commands" role="listbox" aria-label="Commands" className="thin-scroll max-h-[min(24rem,52dvh)] overflow-y-auto p-1.5">
@@ -158,7 +174,7 @@ function Finder() {
           >
             <span className="min-w-0 flex-1 truncate">{command.name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{command.group}</span>
-            {command.keys ? <kbd className="shrink-0 rounded-[5px] bg-white/10 px-1.5 py-0.5 font-sans text-[11px]">{command.keys}</kbd> : null}
+            <Keys of={command.keys} />
           </div>
         ))}
         {found.length === 0 ? <p className="px-3 py-8 text-center text-muted-foreground">Nothing matches “{query}”</p> : null}

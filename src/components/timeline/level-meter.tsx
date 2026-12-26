@@ -57,7 +57,7 @@ export function LevelMeter() {
         <span ref={bar} className="absolute inset-0 bg-[linear-gradient(to_top,#2fae6b_0_62%,#d9c33a_82%,#ef4b3f_96%)]" style={{ clipPath: "inset(100% 0 0 0)" }} />
         <span ref={hold} className="absolute inset-x-0 h-0.5 bg-white opacity-0" />
       </div>
-      <div className="relative flex-1 text-[9px] leading-none text-muted-foreground tabular" aria-hidden="true">
+      <div className="relative flex-1 text-[0.5625rem] leading-none text-muted-foreground tabular" aria-hidden="true">
         {MARKS.map((db, i) => <span key={db} className="absolute right-0" style={i === 0 ? { top: 0 } : { bottom: `${(1 - db / FLOOR_DB) * 100}%`, transform: db === FLOOR_DB ? undefined : "translateY(50%)" }}>{db}</span>)}
       </div>
     </div>

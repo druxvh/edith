@@ -10,6 +10,7 @@ import { dragCaptions, dragOnCanvas, NO_GUIDES, type Guides } from "@/components
 import { HoverBox, TransformBox } from "@/components/monitor/transform-box";
 import { addFile, addGraphic, applyFix, applyLook, applyMotion, applyMove, applyStage, applyTransition, jumpToEdit, nudgeOnCanvas, reveal } from "@/components/studio/actions";
 import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
+import { useKeys } from "@/components/studio/shortcuts";
 import { templateById } from "@/components/timeline/timeline";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,12 +22,13 @@ import { ASPECTS, aspectOf, framingAt, setAspect, setFraming, type AspectRatio, 
 import { isLocked, videoLayer } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
 import { clamp, formatTimecode } from "@/lib/edl/time";
-import { visibilityOf, type Visibility } from "@/lib/edl/visibility";
+import { coversFrame, visibilityOf, type Visibility } from "@/lib/edl/visibility";
 import { blockLabel, overlayLabel, shorten } from "@/lib/library/names";
 import { effectTemplate } from "@/lib/library/effects";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { graphicDef } from "@/remotion/graphics";
 import { MainComposition } from "@/remotion/MainComposition";
+import { useCrowding } from "@/store/comfort-store";
 import { attachPlayer, currentFrame, pausePlayback, seekTo, stepBy, togglePlayback, usePlaybackStore } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { select, setHover, setUi, useUiStore } from "@/store/ui-store";
@@ -35,7 +37,7 @@ import { MAX_ZOOM, type OverlayBlock } from "@/types/timeline";
 const ZOOMS = ["fit", "0.25", "0.5", "0.75", "1", "1.5"] as const;
 
 /** Dressing that fills the frame but lets the picture through is picked on the timeline, or it would swallow every click. */
-const letsThrough = (overlay: OverlayBlock) => (overlay.type === "adjustment" ? overlay.props.area === "frame" || overlay.props.inverted === true : false) || overlay.type === "motion" && graphicDef(overlay.props.kind)?.layout === "fill" && overlay.props.params.cover !== true && !overlay.props.kind.startsWith("backdrop_");
+const letsThrough = (overlay: OverlayBlock) => overlay.type === "adjustment" ? overlay.props.area === "frame" || overlay.props.inverted === true : overlay.type === "motion" && graphicDef(overlay.props.kind)?.layout === "fill" && !coversFrame(overlay);
 
 export function ProgramMonitor() {
   const project = useProjectStore((state) => state.project)!;
@@ -341,7 +343,9 @@ function Transport({ durationInFrames, fps, player }: { durationInFrames: number
   const aspect = useProjectStore((state) => aspectOf(state.project!));
   const [muted, setMuted] = useState(false);
   const [measure, size] = useElementSize<HTMLDivElement>();
-  const room = size?.width ?? 0;
+  const crowding = useCrowding();
+  const room = (size?.width ?? 0) / crowding;
+  const keys = useKeys("play").shown;
   const timecode = useRef<HTMLSpanElement>(null);
   const head = useRef<HTMLSpanElement>(null);
   const fill = useRef<HTMLSpanElement>(null);
@@ -399,7 +403,7 @@ function Transport({ durationInFrames, fps, player }: { durationInFrames: number
         aria-valuemax={last}
         aria-valuenow={0}
         onPointerDown={scrub}
-        className="group/scrub relative flex h-4 cursor-pointer touch-none items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group/scrub relative -my-1 flex h-6 cursor-pointer touch-none items-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span aria-hidden="true" className="absolute inset-x-0 h-1 rounded-full bg-[#2c2c31]" />
         <span ref={fill} aria-hidden="true" className="absolute left-0 h-1 rounded-full bg-value" />
@@ -407,30 +411,30 @@ function Transport({ durationInFrames, fps, player }: { durationInFrames: number
         <span ref={head} aria-hidden="true" className="pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-white shadow ring-2 ring-black/50 transition-transform group-hover/scrub:scale-120" />
       </div>
       <div className="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-1">
-        <div className="flex min-w-0 items-center gap-1.5 font-mono text-[12.5px] whitespace-nowrap tabular">
+        <div className="flex min-w-0 items-center gap-1.5 font-mono text-[0.78125rem] whitespace-nowrap tabular">
           <span ref={timecode} data-testid="timecode" className="font-medium text-value">{formatTimecode(0, fps)}</span>
           {room > 480 ? <span className="text-muted-foreground">/ {formatTimecode(durationInFrames, fps)}</span> : null}
         </div>
         <div className="flex items-center">
-          {room > 330 ? <IconButton label="Previous cut" shortcut="↑" onClick={() => jumpToEdit(-1)}><ChevronFirst /></IconButton> : null}
-          <IconButton label="Back one frame" shortcut="←" onClick={() => stepBy(-1)}><StepBack /></IconButton>
-          <button type="button" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"} onClick={togglePlayback} className="mx-1 flex size-8 items-center justify-center rounded-full bg-white text-black outline-none hover:bg-[#dcdce2] focus-visible:ring-2 focus-visible:ring-ring">
+          {room > 330 ? <IconButton label="Previous cut" shortcut="previousCut" onClick={() => jumpToEdit(-1)}><ChevronFirst /></IconButton> : null}
+          <IconButton label="Back one frame" shortcut="frameBack" onClick={() => stepBy(-1)}><StepBack /></IconButton>
+          <button type="button" aria-label={playing ? "Pause" : "Play"} title={`${playing ? "Pause" : "Play"}${keys ? ` (${keys})` : ""}`} onClick={togglePlayback} className="mx-1 flex size-8 items-center justify-center rounded-full bg-white text-black outline-none hover:bg-[#dcdce2] focus-visible:ring-2 focus-visible:ring-ring">
             {playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 translate-x-px fill-current" />}
           </button>
-          <IconButton label="Forward one frame" shortcut="→" onClick={() => stepBy(1)}><StepForward /></IconButton>
-          {room > 330 ? <IconButton label="Next cut" shortcut="↓" onClick={() => jumpToEdit(1)}><ChevronLast /></IconButton> : null}
+          <IconButton label="Forward one frame" shortcut="frameOn" onClick={() => stepBy(1)}><StepForward /></IconButton>
+          {room > 330 ? <IconButton label="Next cut" shortcut="nextCut" onClick={() => jumpToEdit(1)}><ChevronLast /></IconButton> : null}
         </div>
         <div className="flex min-w-0 items-center justify-end gap-0.5">
           {room > 460 ? <IconButton label={muted ? "Turn sound on" : "Turn sound off"} onClick={mute}>{muted ? <VolumeX /> : <Volume2 />}</IconButton> : null}
           {room > 380 ? (
             <Select value={aspect} onValueChange={(value) => editProject((p) => setAspect(p, value as AspectRatio))}>
-              <SelectTrigger size="sm" aria-label="Shape of the video" title="Shape of the video" className="w-[62px] border-0 bg-transparent px-1.5 hover:bg-white/8"><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" aria-label="Shape of the video" title="Shape of the video" className="w-[3.9rem] border-0 bg-transparent px-1.5 hover:bg-white/8"><SelectValue /></SelectTrigger>
               <SelectContent align="end">{(Object.keys(ASPECTS) as AspectRatio[]).map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
             </Select>
           ) : null}
           {room > 520 ? (
             <Select value={zoom === null ? "fit" : String(zoom)} onValueChange={(value) => setUi({ zoom: value === "fit" ? null : Number(value) })}>
-              <SelectTrigger size="sm" aria-label="Preview size" title="Preview size" className="w-[58px] border-0 bg-transparent px-1.5 hover:bg-white/8"><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" aria-label="Preview size" title="Preview size" className="w-[3.65rem] border-0 bg-transparent px-1.5 hover:bg-white/8"><SelectValue /></SelectTrigger>
               <SelectContent align="end">{ZOOMS.map((z) => <SelectItem key={z} value={z}>{z === "fit" ? "Fit" : `${Number(z) * 100}%`}</SelectItem>)}</SelectContent>
             </Select>
           ) : null}

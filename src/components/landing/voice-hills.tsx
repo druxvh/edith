@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { bayer, fbm, noise2 } from "@/remotion/fx/shapes";
 import { hash } from "@/remotion/fx/noise";
+import { prefersLessMotion } from "@/store/comfort-store";
 
 /**
  * A night landscape whose hills are a real conversation: every ridge is the loudness of the
@@ -154,7 +155,7 @@ export function VoiceHills({ levels, seconds, onMove, className }: Props) {
     };
     const run = () => {
       cancelAnimationFrame(raf);
-      if (visible && !document.hidden && !still.matches) raf = requestAnimationFrame(tick);
+      if (visible && !document.hidden && !prefersLessMotion()) raf = requestAnimationFrame(tick);
     };
     const move = (event: PointerEvent) => {
       const box = canvas.getBoundingClientRect();

@@ -213,7 +213,7 @@ function Start({ entries, now, reading, onChoose, onSample, onChange }: { entrie
       <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-9 px-5 pt-4 pb-10 sm:px-8 sm:pt-7">
         <div className="grid items-stretch gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <section aria-labelledby="new-edit" className="flex flex-col rounded-2xl bg-panel p-6">
-            <h1 id="new-edit" className="text-[26px] leading-[1.1] font-semibold tracking-[-0.02em] text-balance text-white">Start with someone talking</h1>
+            <h1 id="new-edit" className="text-[1.625rem] leading-[1.1] font-semibold tracking-[-0.02em] text-balance text-white">Start with someone talking</h1>
             <p className="mt-2.5 text-pretty text-muted-foreground">A podcast, an interview, a lesson. Edith makes the first cut and hands you every piece of it.</p>
             <ul className="mt-5 space-y-2 text-foreground/80 max-lg:hidden">
               <li className="flex items-center gap-2.5"><Scissors className="size-4 text-muted-foreground" aria-hidden="true" />Pauses and ums cut out</li>

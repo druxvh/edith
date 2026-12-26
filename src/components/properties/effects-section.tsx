@@ -97,7 +97,7 @@ function EffectItem({ effect, target, first, last, open, onToggle }: { effect: E
     <li className={cn("rounded-lg ring-1 ring-line", open ? "bg-white/4" : "bg-transparent")}>
       <div className="flex h-8 items-center gap-0.5 pr-1 pl-0.5">
         <IconButton label={effect.off ? `Switch ${name} on` : `Switch ${name} off`} size="icon-xs" onClick={() => set({ off: effect.off ? undefined : true })}>{effect.off ? <EyeOff className="text-[#ffc56b]" /> : <Eye />}</IconButton>
-        <button type="button" aria-expanded={open} onClick={onToggle} className={cn("flex h-full min-w-0 flex-1 items-center gap-1 rounded-md px-1 text-left text-[13px] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-ring", effect.off ? "text-muted-foreground line-through decoration-white/30" : "text-foreground")}>
+        <button type="button" aria-expanded={open} onClick={onToggle} className={cn("flex h-full min-w-0 flex-1 items-center gap-1 rounded-md px-1 text-left text-[0.8125rem] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-ring", effect.off ? "text-muted-foreground line-through decoration-white/30" : "text-foreground")}>
           <span className="min-w-0 flex-1 truncate">{name}</span>
           {effect.amount < 1 ? <span className="text-xs text-muted-foreground tabular">{Math.round(effect.amount * 100)}%</span> : null}
           <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} aria-hidden="true" />

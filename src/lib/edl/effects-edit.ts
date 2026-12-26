@@ -53,6 +53,9 @@ export function addEffects(project: TimelineProject, target: EffectTarget, seeds
 export const updateEffect = (project: TimelineProject, target: EffectTarget, id: string, patch: Partial<Omit<Effect, "id" | "params">>): TimelineProject =>
   setEffects(project, target, (effects) => effects.map((e) => (e.id === id ? { ...e, ...patch } : e)));
 
+/** Changes one effect with a function, settings and all. */
+export const changeEffect = (project: TimelineProject, target: EffectTarget, id: string, change: (effect: Effect) => Effect): TimelineProject => setEffects(project, target, (effects) => effects.map((e) => (e.id === id ? change(e) : e)));
+
 export const setEffectParam = (project: TimelineProject, target: EffectTarget, id: string, key: string, value: Param): TimelineProject =>
   setEffects(project, target, (effects) => effects.map((e) => (e.id === id ? { ...e, params: { ...e.params, [key]: value } } : e)));
 

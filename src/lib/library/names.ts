@@ -1,4 +1,5 @@
 import { blockById, type BlockRef } from "../edl/edit";
+import { MARK_NAMES } from "../../remotion/components/marks";
 import { effectName } from "../../remotion/effects";
 import { graphicParams } from "../../remotion/graphics";
 import type { OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
@@ -42,7 +43,7 @@ export function overlayLabel(overlay: OverlayBlock): string {
     case "media":
       return overlay.props.kind === "video" ? "Video" : "Picture";
     case "annotation":
-      return kindName(overlay.props.shape);
+      return MARK_NAMES[overlay.props.shape];
     case "adjustment": {
       const [first, ...others] = overlay.effects ?? [];
       return first ? `${effectName(first.kind)}${others.length > 0 ? ` and ${others.length} more` : ""}` : "No effects yet";

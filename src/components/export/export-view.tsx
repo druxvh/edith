@@ -1,20 +1,22 @@
 "use client";
 
 import { Thumbnail } from "@remotion/player";
-import { Braces, Captions, Download, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Braces, Captions, Check, CircleAlert, Download, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { Row, Segmented, SelectRow } from "@/components/bench/fields";
 import { Panel, PanelTitle } from "@/components/bench/panel";
 import { downloadBlob, exportStill, fileSlug } from "@/components/export/still";
+import { useCheck } from "@/components/studio/check-dialog";
 import { Button } from "@/components/ui/button";
 import { useElementSize } from "@/hooks/use-element-size";
 import { formatClock, formatTimecode } from "@/lib/edl/time";
-import { toSrt } from "@/lib/edl/srt";
+import { toSrt, toTranscript, toVtt } from "@/lib/edl/srt";
 import { MainComposition } from "@/remotion/MainComposition";
 import { getPreset } from "@/remotion/presets";
 import { currentFrame, seekTo } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
+import { setUi } from "@/store/ui-store";
 import type { RenderOptions, TimelineProject } from "@/types/timeline";
 
 const StatusSchema = z.object({
@@ -156,6 +158,7 @@ export function ExportView() {
                 {stale ? <p className="text-xs text-pretty text-muted-foreground">Something changed since your last export. <a href={href} download className="text-value hover:underline">Download that version</a></p> : null}
               </>
             )}
+            <CheckLine />
             {error ? <p role="alert" className="rounded-md bg-destructive/12 p-2.5 text-pretty text-destructive">{error}</p> : null}
           </div>
 
@@ -163,6 +166,8 @@ export function ExportView() {
             <h3 className="mb-2 font-semibold">Other files</h3>
             <Other icon={<ImageIcon />} title="This frame" detail="PNG picture" onClick={() => { seekTo(frame); void exportStill(); }} />
             <Other icon={<Captions />} title="Subtitles" detail="SRT, for YouTube and players" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toSrt(project)], { type: "application/x-subrip" }), `${fileSlug(project.title)}.srt`)} />
+            <Other icon={<Captions />} title="Subtitles for the web" detail="VTT, with the speakers’ names" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toVtt(project)], { type: "text/vtt" }), `${fileSlug(project.title)}.vtt`)} />
+            <Other icon={<FileText />} title="Transcript" detail="Text, to read instead of watch" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toTranscript(project)], { type: "text/plain" }), `${fileSlug(project.title)}.txt`)} />
             <Other icon={<Braces />} title="Edit list" detail="JSON, everything on the timeline" onClick={() => downloadBlob(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), `${fileSlug(project.title)}.edl.json`)} />
           </div>
         </div>
@@ -187,6 +192,18 @@ export function ExportView() {
         </div>
       </Panel>
     </div>
+  );
+}
+
+/** Says before the export, not after, when people would be shut out. */
+function CheckLine() {
+  const { findings } = useCheck();
+  const problems = findings.filter((f) => f.level === "problem").length;
+  const [Icon, tone, text] = problems > 0 ? ([CircleAlert, "text-destructive", problems === 1 ? "One thing shuts people out" : `${problems} things shut people out`] as const) : findings.length > 0 ? ([CircleAlert, "text-[#ffc56b]", findings.length === 1 ? "One thing could be easier to follow" : `${findings.length} things could be easier to follow`] as const) : ([Check, "text-[#5fd38d]", "Everyone can follow it, as far as Edith can see"] as const);
+  return (
+    <button type="button" onClick={() => setUi({ dialog: "check" })} className="flex w-full items-center gap-2 rounded-md bg-white/4 px-2.5 py-2 text-left text-xs outline-none hover:bg-white/9 focus-visible:ring-2 focus-visible:ring-ring">
+      <Icon className={`size-3.5 shrink-0 ${tone}`} aria-hidden="true" /><span className="min-w-0 flex-1 text-pretty">{text}</span><span className="shrink-0 text-value">{findings.length > 0 ? "See" : "Details"}</span>
+    </button>
   );
 }
 

@@ -32,13 +32,13 @@ export function RecentEdits({ entries, now, onChange }: { entries: ProjectEntry[
   const [removing, setRemoving] = useState<ProjectEntry | null>(null);
   return (
     <section aria-labelledby="recent-edits">
-      <h2 id="recent-edits" className="mb-3 text-[15px] font-semibold text-white">Recent edits</h2>
+      <h2 id="recent-edits" className="mb-3 text-[0.9375rem] font-semibold text-white">Recent edits</h2>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-x-3 gap-y-4">
         {entries.map((entry) => (
           <li key={entry.id} className="group/entry relative">
             <span className="flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-panel ring-1 ring-white/10 transition-shadow group-hover/entry:ring-white/50">
               <Picture src={entry.thumb} />
-              <span className="absolute top-2 left-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[11px] text-white tabular">{formatClock(entry.seconds)}</span>
+              <span className="absolute top-2 left-2 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[0.6875rem] text-white tabular">{formatClock(entry.seconds)}</span>
             </span>
             <div className="mt-2 flex items-start gap-1 pl-0.5">
               <span className="min-w-0 flex-1">

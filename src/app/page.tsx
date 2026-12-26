@@ -49,7 +49,7 @@ const Heading = ({ children, id }: { children: React.ReactNode; id?: string }) =
 
 export default function LandingPage() {
   return (
-    <div className="overflow-x-clip bg-app text-[15px]">
+    <div className="overflow-x-clip bg-app text-[0.9375rem]">
       <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-[1320px] justify-center px-6 pt-6">
         <Link href="/" aria-label="Edith" className="rounded-md text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"><Logo className="h-[30px]" /></Link>
       </header>
@@ -66,7 +66,7 @@ export default function LandingPage() {
         <section className="mx-auto mt-32 max-w-[1320px] px-6 sm:mt-44">
           <Reveal className="mb-10 flex flex-wrap items-end justify-between gap-x-12 gap-y-5">
             <Heading id="before-and-after">Twelve seconds, before and after</Heading>
-            <p className="max-w-[25rem] text-[17px] leading-[1.5] text-pretty text-[#c4c8d4]">A real podcast, and what Edith made of it. Pull the playhead across.</p>
+            <p className="max-w-[25rem] text-[1.0625rem] leading-[1.5] text-pretty text-[#c4c8d4]">A real podcast, and what Edith made of it. Pull the playhead across.</p>
           </Reveal>
           <Compare before="/landing/footage.mp4" after="/landing/edit.mp4" poster="/landing/edit.webp" posterBefore="/landing/footage.webp" label="Two podcast hosts, with a confidence dial, a quote, a name tag and a sticker added as they talk" />
         </section>
@@ -86,7 +86,7 @@ export default function LandingPage() {
             {FACTS.map(([name, value]) => (
               <div key={name} className="grid gap-x-8 gap-y-1 border-t border-white/12 py-4 last:border-b sm:grid-cols-[9rem_1fr]">
                 <dt className="text-[#aab0c2]">{name}</dt>
-                <dd className="text-[17px] leading-[1.45] text-pretty text-white">{value}</dd>
+                <dd className="text-[1.0625rem] leading-[1.45] text-pretty text-white">{value}</dd>
               </div>
             ))}
           </dl>
@@ -94,13 +94,13 @@ export default function LandingPage() {
 
         <section id="start" className="mt-40 flex flex-col items-center px-6 text-center sm:mt-56">
           <Heading>Say something</Heading>
-          <p className="mt-5 max-w-[27rem] text-[17px] leading-[1.5] text-pretty text-[#c4c8d4]">Bring a clip, or open the podcast from this page and take it apart.</p>
+          <p className="mt-5 max-w-[27rem] text-[1.0625rem] leading-[1.5] text-pretty text-[#c4c8d4]">Bring a clip, or open the podcast from this page and take it apart.</p>
           <div className="mt-8"><TryIt /></div>
         </section>
       </main>
 
       <footer className="relative mt-28 overflow-hidden">
-        <div className="relative z-10 mx-auto flex max-w-[1320px] flex-wrap justify-between gap-x-10 gap-y-2 px-6 text-[13px] text-[#9298a8]">
+        <div className="relative z-10 mx-auto flex max-w-[1320px] flex-wrap justify-between gap-x-10 gap-y-2 px-6 text-[0.8125rem] text-[#9298a8]">
           <p className="text-pretty">Footage: “Cross-origin fetches” by <a href={SAMPLE_CREDIT.url} target="_blank" rel="noreferrer" className="underline decoration-white/30 underline-offset-2 hover:text-white">{SAMPLE_CREDIT.author}</a>, <a href={SAMPLE_CREDIT.licenceUrl} target="_blank" rel="noreferrer" className="underline decoration-white/30 underline-offset-2 hover:text-white">{SAMPLE_CREDIT.licence}</a>, shortened and edited.</p>
           <p>Drawn and rendered with Remotion.</p>
         </div>

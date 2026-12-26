@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { COMFORT_SCRIPT } from "@/store/comfort-script";
 import "./globals.css";
 
 const instrument = Instrument_Sans({ variable: "--font-instrument", subsets: ["latin"] });
@@ -17,7 +18,9 @@ export const viewport: Viewport = { themeColor: "#070708", colorScheme: "dark" }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`dark ${instrument.variable} ${mono.variable} h-full antialiased`}>
+    // The script below writes the chosen text size and contrast onto this element before React sees it.
+    <html lang="en" suppressHydrationWarning className={`dark ${instrument.variable} ${mono.variable} h-full antialiased`}>
+      <head><script dangerouslySetInnerHTML={{ __html: COMFORT_SCRIPT }} /></head>
       <body className="min-h-full">
         <TooltipProvider delayDuration={450}>{children}</TooltipProvider>
         <Toaster position="bottom-center" />

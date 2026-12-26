@@ -50,8 +50,8 @@ function Picker({ onDone }: { onDone: () => void }) {
           <button key={role} type="button" data-role={role} onClick={() => add(role)} className="flex min-h-13 items-start gap-2 rounded-lg bg-white/5 p-2 text-left outline-none hover:bg-white/12 focus-visible:ring-2 focus-visible:ring-ring">
             <Icon className="mt-0.5 size-3.5 shrink-0 text-foreground" aria-hidden="true" />
             <span className="min-w-0">
-              <span className="block text-[13px] leading-4.5 font-medium text-white">{ROLE_NAMES[role]}</span>
-              <span className="block text-[11px] leading-3.5 text-pretty text-muted-foreground">{ROLE_HINTS[role]}</span>
+              <span className="block text-[0.8125rem] leading-4.5 font-medium text-white">{ROLE_NAMES[role]}</span>
+              <span className="block text-[0.6875rem] leading-3.5 text-pretty text-muted-foreground">{ROLE_HINTS[role]}</span>
             </span>
           </button>
         );
@@ -65,7 +65,7 @@ function Picker({ onDone }: { onDone: () => void }) {
         <span className="text-xs text-muted-foreground" id="layer-count">How many</span>
         <span role="group" aria-labelledby="layer-count" className="flex items-center rounded-md bg-field ring-1 ring-line">
           <IconButton label="One fewer" size="icon-xs" disabled={count === 1} onClick={() => setCount(count - 1)}><Minus /></IconButton>
-          <span aria-live="polite" className="w-5 text-center text-[13px] text-value tabular">{count}</span>
+          <span aria-live="polite" className="w-5 text-center text-[0.8125rem] text-value tabular">{count}</span>
           <IconButton label="One more" size="icon-xs" disabled={count === MOST_AT_ONCE} onClick={() => setCount(count + 1)}><Plus /></IconButton>
         </span>
       </div>
@@ -78,7 +78,7 @@ function Picker({ onDone }: { onDone: () => void }) {
           onChange={(layerPlace) => setPreference({ layerPlace })}
           options={[{ value: "front", label: "In front" }, { value: "above", label: "Above selected" }, { value: "behind", label: "Behind video" }]}
         />
-        {place === "above" ? <p className="truncate text-[11px] text-muted-foreground">{chosen ? `Right above ${chosen}` : "Nothing is selected, so in front of the other graphics"}</p> : null}
+        {place === "above" ? <p className="truncate text-[0.6875rem] text-muted-foreground">{chosen ? `Right above ${chosen}` : "Nothing is selected, so in front of the other graphics"}</p> : null}
       </div>
       <div className="space-y-1.5">
         <p className="text-xs text-muted-foreground">Heard</p>

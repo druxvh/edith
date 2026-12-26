@@ -42,7 +42,7 @@ export function Walk({ steps }: { steps: Step[] }) {
         <ol className="sticky top-[34vh] space-y-1">
           {steps.map((step, i) => (
             <li key={step.id}>
-              <a href={`#${step.id}`} aria-current={i === active ? "step" : undefined} className={cn("block rounded-md py-1 text-[clamp(1.35rem,2.5vw,2rem)] leading-tight font-semibold tracking-[-0.03em] transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-ring", i === active ? "text-white" : "text-white/28 hover:text-white/60")}>{step.name}</a>
+              <a href={`#${step.id}`} aria-current={i === active ? "step" : undefined} className={cn("block rounded-md py-1 text-[clamp(1.35rem,2.5vw,2rem)] leading-tight font-semibold tracking-[-0.03em] transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-ring", i === active ? "text-white" : "text-white/38 hover:text-white/65")}>{step.name}</a>
             </li>
           ))}
         </ol>

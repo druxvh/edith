@@ -51,7 +51,7 @@ export function HoverBox({ id, name, canvas, scale }: { id: string; name: string
   });
   return (
     <div ref={box} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 rounded-[2px] outline-[1.5px] outline-value/90 outline-dashed" style={{ visibility: "hidden" }}>
-      <span className="absolute -top-5 left-0 max-w-52 truncate rounded-[4px] bg-value px-1.5 py-0.5 text-[10.5px] leading-tight font-medium whitespace-nowrap text-black">{name}</span>
+      <span className="absolute -top-5 left-0 max-w-52 truncate rounded-[4px] bg-value px-1.5 py-0.5 text-[0.65625rem] leading-tight font-medium whitespace-nowrap text-black">{name}</span>
     </div>
   );
 }
@@ -104,7 +104,7 @@ export function TransformBox({ overlay, canvas, scale, onGuides, editing, onEdit
         onDoubleClick={() => (mainText(overlay) ? onEditing(true) : openPanel("properties"))}
       >
         {locked ? (
-          <span className="absolute -top-6 left-0 flex items-center gap-1 rounded-[4px] bg-black/80 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-white"><Lock className="size-3" aria-hidden="true" />Locked layer</span>
+          <span className="absolute -top-6 left-0 flex items-center gap-1 rounded-[4px] bg-black/80 px-1.5 py-0.5 text-[0.6875rem] whitespace-nowrap text-white"><Lock className="size-3" aria-hidden="true" />Locked layer</span>
         ) : (
           <>
             {CORNERS.map((corner) => (
@@ -165,8 +165,8 @@ function QuickBar({ ref, overlay, editing, onEditing }: { ref: RefObject<HTMLDiv
           <IconButton label="Colours and settings" onClick={() => openPanel("properties")}><Palette /></IconButton>
           <IconButton label="Bring to the front" onClick={() => bringForward(id, "front")}><ArrowUpToLine /></IconButton>
           <IconButton label="Send back" onClick={() => bringForward(id, "back")}><ArrowDownToLine /></IconButton>
-          <IconButton label="Duplicate" shortcut="⌘D" onClick={duplicateSelection}><CopyPlus /></IconButton>
-          <IconButton label="Delete" shortcut="⌫" onClick={deleteSelection}><Trash2 /></IconButton>
+          <IconButton label="Duplicate" shortcut="duplicate" onClick={duplicateSelection}><CopyPlus /></IconButton>
+          <IconButton label="Delete" shortcut="delete" onClick={deleteSelection}><Trash2 /></IconButton>
         </div>
       )}
     </div>

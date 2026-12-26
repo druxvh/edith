@@ -10,6 +10,7 @@ import { shorten } from "@/lib/library/names";
 import { RECIPES } from "@/lib/library/recipes";
 import type { TransitionTemplate } from "@/lib/library/transitions";
 import { newId } from "@/lib/utils";
+import { say } from "@/store/announcer";
 import { edgeFor } from "@/remotion/fx/motion";
 import { showPanel, useLayout, type PanelId } from "@/store/layout-store";
 import { currentFrame, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
@@ -161,6 +162,34 @@ export function rippleTrim(side: "previous" | "next"): void {
 export function nudgeSelection(frames: number): void {
   const refs = selectedRefs();
   if (refs.length > 0) editProject((p) => edit.moveBlocks(p, refs, frames), { mergeKey: `nudge:${refs.map((r) => r.id).join()}` });
+}
+
+/** Moves the selected item, or the selected layer, up or down in the stack. */
+export function moveToLayer(by: 1 | -1): void {
+  const current = selection();
+  const before = project();
+  if (!current || !before) return void toast("Select a graphic, a sound or a layer first.");
+  if (current.track === "layer") return shiftLayer(current.id, by);
+  if (current.track !== "overlay" && current.track !== "audio") return void toast("Only graphics and sounds can change layers.");
+  editProject((p) => edit.moveToNextLayer(p, current, by, newId("layer")));
+  const after = project()!;
+  if (after === before) toast("It cannot move any further that way.");
+  else say(`Now on ${layerById(after, edit.layerIdOf(after, current) ?? "")?.name ?? "another layer"}`);
+}
+
+/** Starts or ends the selected items at the playhead. */
+export function setEdgeHere(edge: edit.Edge): void {
+  const refs = selectedRefs();
+  const before = project();
+  if (refs.length === 0) return void toast("Select something on the timeline first.");
+  const frame = currentFrame() + (edge === "end" ? 1 : 0);
+  editProject((p) => refs.reduce((next, ref) => (edit.isBlockLocked(next, ref) ? next : edit.trimBlockTo(next, ref, edge, frame)), p));
+  if (project() === before) toast("There is no room for that here.");
+}
+
+export function resizeSelection(frames: number): void {
+  const refs = selectedRefs();
+  if (refs.length > 0) editProject((p) => edit.resizeBlocks(p, refs, frames), { mergeKey: `resize:${refs.map((r) => r.id).join()}` });
 }
 
 /** Moves the selected graphics on the picture. */
@@ -391,6 +420,13 @@ export function applyTransitionEverywhere(template: Omit<TransitionTemplate, "id
 
 /** Plays a transition again, from a moment before it. */
 export const replay = present;
+
+/** The look's own transition on the cut that leads into a clip. */
+export function addTransitionInto(segmentId: string): void {
+  const id = newId("transition");
+  editProject((p) => edit.addTransition(p, segmentId, id));
+  replay({ track: "transition", id });
+}
 
 export function applyRecipe(id: string): void {
   const recipe = RECIPES.find((r) => r.id === id);
