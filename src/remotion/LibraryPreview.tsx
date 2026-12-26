@@ -6,6 +6,7 @@ import { Backdrop } from "./components/Backdrop";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { OverlayLayer } from "./components/OverlayLayer";
 import "./fonts";
+import { CanvasReset, canvasStyle } from "./canvas";
 import { gradeLook } from "./fx/grade";
 import { getPreset } from "./presets";
 import { ThemeProvider } from "./theme";
@@ -30,7 +31,8 @@ export function LibraryPreview({ presetId, length, block, captions, captionStyle
   const overlay = block && ({ placement: "center", ...block, id: "preview", layer: "preview", startFrame: 0, durationInFrames: length } as OverlayBlock);
   return (
     <ThemeProvider theme={getPreset(presetId)}>
-      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 30%, #4a4f59, #24262b 75%)" }}>
+      <AbsoluteFill data-canvas style={{ ...canvasStyle(getPreset(presetId)), background: "radial-gradient(ellipse at 50% 30%, #4a4f59, #24262b 75%)" }}>
+        <CanvasReset />
         {still ? (
           <>
             <Backdrop kind="look" />

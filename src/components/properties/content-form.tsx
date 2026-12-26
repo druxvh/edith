@@ -12,6 +12,7 @@ import { uploadFile } from "@/lib/client/api";
 import { updateOverlay } from "@/lib/edl/edit";
 import { cn } from "@/lib/utils";
 import { editProject, useProjectStore } from "@/store/project-store";
+import { MARK_NAMES } from "@/remotion/components/marks";
 import { ANNOTATION_SHAPES, LOWER_THIRD_DESIGNS, TITLE_DESIGNS, type OverlayBlock, type OverlayOf, type OverlayProps, type OverlayType } from "@/types/timeline";
 
 /** Which part of the picture a block of effects changes, and how it comes and goes. */
@@ -224,7 +225,7 @@ function DonutForm({ props, patch }: FormProps<"donut_chart">) {
 }
 
 function LowerThirdForm({ props, patch }: FormProps<"lower_third">) {
-  const names = { bar: "Accent bar", boxed: "Two boxes", line: "Underline", tag: "Name tag", split: "Split" };
+  const names: Record<(typeof LOWER_THIRD_DESIGNS)[number], string> = { bar: "Accent bar", boxed: "Two boxes", line: "Underline", tag: "Name tag", split: "Split", glass: "Glass", slanted: "Slanted", drawn: "Drawn outline", corners: "Corners", chip: "Role on top", marker: "Marker pen", offset: "Hard shadow", dot: "One line", grand: "Large name" };
   return (
     <>
       <SelectRow label="Design" value={props.design ?? "bar"} options={LOWER_THIRD_DESIGNS.map((value) => ({ value, label: names[value] }))} onChange={(design) => patch("design", { design })} />
@@ -292,7 +293,7 @@ function QuoteForm({ props, patch }: FormProps<"kinetic_quote">) {
 }
 
 function TitleForm({ props, patch }: FormProps<"title_card">) {
-  const names = { center: "Centred", block: "Colour block", outline: "Outline", stack: "Stacked", minimal: "Corner" };
+  const names: Record<(typeof TITLE_DESIGNS)[number], string> = { center: "Centred", block: "Colour block", outline: "Outline", stack: "Stacked", minimal: "Corner", half: "Half and half", framed: "Framed", cinema: "Cinema", poster: "Poster", echo: "Echo", band: "Band", rules: "Between lines" };
   return (
     <>
       <SelectRow label="Design" value={props.design ?? "center"} options={TITLE_DESIGNS.map((value) => ({ value, label: names[value] }))} onChange={(design) => patch("design", { design })} />
@@ -349,10 +350,10 @@ function MessageForm({ props, patch }: FormProps<"message">) {
 function AnnotationForm({ props, patch }: FormProps<"annotation">) {
   return (
     <>
-      <SelectRow label="Shape" value={props.shape} options={ANNOTATION_SHAPES.map((value) => ({ value, label: title(value) }))} onChange={(shape) => patch("shape", { shape })} />
+      <SelectRow label="Shape" value={props.shape} options={ANNOTATION_SHAPES.map((value) => ({ value, label: MARK_NAMES[value] }))} onChange={(shape) => patch("shape", { shape })} />
       <NumberRow label="Width" value={props.width} min={20} max={1800} suffix=" px" onChange={(width) => patch("width", { width })} />
       <NumberRow label="Height" value={props.height} min={10} max={1200} suffix=" px" onChange={(height) => patch("height", { height })} />
-      <NumberRow label="Thickness" value={props.thickness} min={2} max={40} step={0.2} suffix=" px" onChange={(thickness) => patch("thickness", { thickness })} />
+      {props.shape === "highlight" ? null : <NumberRow label="Thickness" value={props.thickness} min={2} max={40} step={0.2} suffix=" px" onChange={(thickness) => patch("thickness", { thickness })} />}
     </>
   );
 }

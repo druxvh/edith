@@ -188,7 +188,7 @@ export const DonutChartPropsSchema = z.object({
   label: z.string(),
 });
 
-export const LOWER_THIRD_DESIGNS = ["bar", "boxed", "line", "tag", "split"] as const;
+export const LOWER_THIRD_DESIGNS = ["bar", "boxed", "line", "tag", "split", "glass", "slanted", "drawn", "corners", "chip", "marker", "offset", "dot", "grand"] as const;
 export const LowerThirdPropsSchema = z.object({
   heading: z.string(),
   subheading: z.string(),
@@ -213,7 +213,7 @@ export const BrollCardPropsSchema = z.object({
   imageSrc: z.string().optional(),
 });
 
-export const TITLE_DESIGNS = ["center", "block", "outline", "stack", "minimal"] as const;
+export const TITLE_DESIGNS = ["center", "block", "outline", "stack", "minimal", "half", "framed", "cinema", "poster", "echo", "band", "rules"] as const;
 export const TitleCardPropsSchema = z.object({
   eyebrow: z.string().optional(),
   title: z.string(),
@@ -287,7 +287,7 @@ export const MediaPropsSchema = z.object({
   volume: z.number().min(0).max(2).optional(),
 });
 
-export const ANNOTATION_SHAPES = ["circle", "box", "underline", "arrow", "cross", "bracket"] as const;
+export const ANNOTATION_SHAPES = ["circle", "box", "underline", "arrow", "cross", "bracket", "check", "loop", "wave", "double", "scribble", "highlight", "corners", "burst", "star", "heart"] as const;
 export const AnnotationPropsSchema = z.object({
   shape: z.enum(ANNOTATION_SHAPES),
   width: z.number().min(20).max(1800),

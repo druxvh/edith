@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Img } from "remotion";
-import { hue, mix } from "../fx/colour";
+import { bright, hue, mix } from "../fx/colour";
 import { useSheet } from "../motion";
 import { hash, useGraphic } from "./kit";
 
@@ -59,7 +59,7 @@ export function Pane({ tint = "clear", radius, sweep, style, children }: { tint?
   );
 }
 
-export { hue, mix };
+export { bright, hue, mix };
 
 /** Holds a value for a few frames at a time, like artwork shot by hand. */
 export const stepped = (seconds: number, perSecond: number) => Math.floor(seconds * perSecond + 0.001);

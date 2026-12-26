@@ -1,14 +1,21 @@
 import type { Param } from "../../types/timeline";
 import * as accents from "./accents";
+import * as atmosphere from "./atmosphere";
+import * as audience from "./audience";
 import * as backdrops from "./backdrops";
 import * as camera from "./camera";
+import * as charts from "./charts";
 import * as data from "./data";
 import { resolveParams, type GraphicDef } from "./define";
 import * as glass from "./glass";
+import * as grounds from "./grounds";
 import * as interfaces from "./interface";
 import * as kinetic from "./kinetic";
+import * as lettering from "./lettering";
 import * as light from "./light";
 import * as mockups from "./mockups";
+import * as objects from "./objects";
+import * as scenes from "./scenes";
 import * as sketch from "./sketch";
 import * as social from "./social";
 import * as sound from "./sound";
@@ -31,6 +38,13 @@ export const MOTION_GRAPHICS: Record<string, GraphicDef> = {
   viewfinder: camera.viewfinder, cinema_bars: camera.letterbox, camcorder: camera.camcorder, progress_bar: camera.progressBar, news_bar: camera.newsTicker, border: camera.borderFrame,
   voice_visualiser: sound.visualizer,
   subscribe: social.subscribe, poll: social.poll, where_to_follow: social.handles, end_screen: social.endScreen,
+  radar: charts.radarChart, funnel: charts.funnel, hundred_squares: charts.waffle, solid_columns: charts.solidColumns, price_candles: charts.candles, pyramid: charts.pyramid, overlap: charts.venn, world_map: charts.worldMap,
+  podium: scenes.podium, roadmap: scenes.roadmap, for_and_against: scenes.prosCons, myth_and_fact: scenes.mythFact, before_and_after: scenes.beforeAfter, task_board: scenes.kanban, credits: scenes.credits, chapter: scenes.chapter, magazine_cover: scenes.magazineCover,
+  email: objects.email, video_player: objects.videoPlayer, incoming_call: objects.incomingCall, spreadsheet: objects.spreadsheet, qr_code: objects.qrCode, ticket: objects.ticket, receipt: objects.receipt, route: objects.routeMap, weather: objects.weather, record_player: objects.vinyl,
+  falling: atmosphere.falling, fireworks: atmosphere.fireworks, targeting: atmosphere.hud, pointer_label: atmosphere.pointerLabel, film_countdown: atmosphere.filmLeader,
+  letter_tiles: lettering.letterTiles, balloon_letters: lettering.balloons, chalkboard: lettering.chalkboard, rubber_stamp: lettering.rubberStamp, glitch_title: lettering.glitchTitle,
+  milestone: audience.milestone, comment: audience.comment,
+  backdrop_waves: grounds.waves, backdrop_lava: grounds.lava, backdrop_contours: grounds.contours, backdrop_tiles: grounds.tileWall, backdrop_tunnel: grounds.wireTunnel,
   backdrop_mesh: light.meshBackdrop, backdrop_beams: light.beamsBackdrop, backdrop_stars: light.starfield, backdrop_silk: light.silkBackdrop,
   backdrop_aurora: backdrops.aurora, backdrop_grid: backdrops.gridFloor, backdrop_dots: backdrops.dotWave, backdrop_dither: backdrops.ditherHills, backdrop_shapes: backdrops.floatingShapes, backdrop_sunburst: backdrops.sunburst,
 };

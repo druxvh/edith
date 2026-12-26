@@ -1,11 +1,18 @@
 import type { CSSProperties } from "react";
 import { AbsoluteFill, interpolate } from "remotion";
 import type { OverlayProps } from "../../types/timeline";
+import { bright } from "../fx/colour";
 import { clamp01, useEnter, useExit } from "../motion";
 import { useCanvas, useTextStyles, useTheme } from "../theme";
 import { Hit } from "./Hit";
+import { TITLES } from "./titles";
 
-export function TitleCard({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"title_card">) {
+export function TitleCard(props: OverlayProps<"title_card">) {
+  const Design = TITLES[props.design ?? "center"];
+  return Design ? <Design {...props} /> : <Classic {...props} />;
+}
+
+function Classic({ eyebrow, title, subtitle, design = "center" }: OverlayProps<"title_card">) {
   const { palette, card, fonts } = useTheme();
   const { u, portrait, height } = useCanvas();
   const text = useTextStyles();
@@ -31,7 +38,7 @@ export function TitleCard({ eyebrow, title, subtitle, design = "center" }: Overl
           <div style={{ display: "flex", gap: u(30) }}>
             {small ? null : <div style={{ width: u(12), background: palette.accent, transform: `scaleY(${back})`, transformOrigin: "bottom" }} />}
             <div>
-              {eyebrow ? <div style={{ ...label, color: palette.accent, fontWeight: 700, ...line(first) }}>{eyebrow}</div> : null}
+              {eyebrow ? <div style={{ ...label, color: bright(palette.accent), fontWeight: 700, ...line(first) }}>{eyebrow}</div> : null}
               <div style={{ ...text.heading, color: "#fff", fontSize: small ? u(60) : size * 0.74, lineHeight: 1.02, marginTop: u(8), ...line(main) }}>{title}</div>
               {subtitle ? <div style={{ ...label, color: "rgba(255,255,255,0.9)", marginTop: u(14), ...line(last) }}>{subtitle}</div> : null}
             </div>

@@ -6,6 +6,7 @@ import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
 import { coversFrame } from "../lib/edl/visibility";
 import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
 import { buildClips } from "./clips";
+import { CanvasReset, canvasStyle } from "./canvas";
 import { ARollStage } from "./components/ARollStage";
 import { ARollTrack } from "./components/ARollTrack";
 import { Backdrop } from "./components/Backdrop";
@@ -82,7 +83,8 @@ export function MainComposition({ project }: MainCompositionProps) {
   return (
     <ThemeProvider theme={theme}>
       <LevelsProvider value={levels}>
-        <AbsoluteFill style={{ background: theme.palette.background, isolation: "isolate" }}>
+        <AbsoluteFill data-canvas style={{ ...canvasStyle(theme), background: theme.palette.background, isolation: "isolate" }}>
+          <CanvasReset />
           {open || !on.has(footage.id) ? <AbsoluteFill style={{ zIndex: 0 }}>{backdrop === "blur" && aRollSrc && on.has(footage.id) ? <BlurredFootage src={aRollSrc} segments={aRollSegments} sourceDurationInFrames={sourceDurationInFrames} /> : <Backdrop kind={backdrop} />}</AbsoluteFill> : null}
           <AbsoluteFill style={{ ...layerStyle(footage, layers.indexOf(footage)), ...(!on.has(footage.id) && { visibility: "hidden" }) }}>
             <LayerEffects effects={footage.effects}>

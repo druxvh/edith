@@ -22,6 +22,13 @@ export type Visibility = { seen: true } | { seen: false; reason: string; action?
 
 const no = (reason: string, action?: string, fix?: VisibilityFix): Visibility => ({ seen: false, reason, action, fix });
 
+/**
+ * Motion graphics with a ground of their own, and how much of the video that ground hides unless
+ * the graphic says otherwise. Written out because this file cannot load the graphics themselves; a test compares the two.
+ */
+export const GROUNDS: Record<string, number> = { article: 0.86, chalkboard: 0.97, chapter: 1, credits: 0.78, end_screen: 1, film_countdown: 1, stacked_type: 1, text_rows: 1, versus: 1 };
+const HIDES = 0.9;
+
 /** Graphics that paint over the whole frame, so whatever is behind them cannot be seen. */
 export function coversFrame(overlay: OverlayBlock): boolean {
   switch (overlay.type) {
@@ -32,7 +39,7 @@ export function coversFrame(overlay: OverlayBlock): boolean {
     case "media":
       return overlay.props.fit === "full" && Boolean(overlay.props.src);
     case "motion":
-      return overlay.props.params.cover === true || overlay.props.kind.startsWith("backdrop_");
+      return overlay.props.kind.startsWith("backdrop_") || Number(overlay.props.params.cover ?? GROUNDS[overlay.props.kind] ?? 0) >= HIDES;
     default:
       return false;
   }

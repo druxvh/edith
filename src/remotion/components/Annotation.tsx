@@ -4,6 +4,7 @@ import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useEnter, useExit, useThemeSpring } from "../motion";
 import { useCanvas, useTextStyles, useTheme } from "../theme";
 import { Hit } from "./Hit";
+import { markPath } from "./marks";
 
 /** Marks drawn on the picture, a little imperfect on purpose so they read as drawn. */
 export function Annotation({ shape, width, height, thickness }: OverlayProps<"annotation">) {
@@ -12,20 +13,16 @@ export function Annotation({ shape, width, height, thickness }: OverlayProps<"an
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const exit = useExit();
+  const marker = shape === "highlight";
   const draw = interpolate(frame, [0, fps * 0.55], [0, 1], { extrapolateRight: "clamp", easing: (t) => 1 - (1 - t) ** 3 });
-  const w = width;
-  const h = height;
-  const paths: Record<typeof shape, string> = {
-    circle: `M ${w * 0.56} ${h * 0.02} C ${w * 0.1} ${-h * 0.05}, ${-w * 0.05} ${h * 0.4}, ${w * 0.05} ${h * 0.66} C ${w * 0.17} ${h * 1.03}, ${w * 0.74} ${h * 1.08}, ${w * 0.95} ${h * 0.66} C ${w * 1.08} ${h * 0.28}, ${w * 0.78} ${-h * 0.03}, ${w * 0.4} ${h * 0.05}`,
-    box: `M 0 ${h * 0.01} L ${w} 0 L ${w * 0.995} ${h} L ${w * 0.004} ${h * 0.995} Z`,
-    underline: `M 0 ${h * 0.5} C ${w * 0.3} ${h * 0.2}, ${w * 0.7} ${h * 0.25}, ${w} ${h * 0.42} C ${w * 0.7} ${h * 0.45}, ${w * 0.4} ${h * 0.6}, ${w * 0.16} ${h * 0.86}`,
-    arrow: `M 0 ${h} C ${w * 0.12} ${h * 0.35}, ${w * 0.5} ${h * 0.05}, ${w} ${h * 0.24} M ${w * 0.78} 0 L ${w} ${h * 0.24} L ${w * 0.8} ${h * 0.56}`,
-    cross: `M 0 0 L ${w} ${h} M ${w} 0 L 0 ${h}`,
-    bracket: `M ${w * 0.18} 0 L 0 0 L 0 ${h} L ${w * 0.18} ${h} M ${w * 0.82} 0 L ${w} 0 L ${w} ${h} L ${w * 0.82} ${h}`,
-  };
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: u(w), height: u(h), overflow: "visible", display: "block", opacity: 1 - exit, filter: `drop-shadow(0 ${u(3)}px ${u(8)}px rgba(0,0,0,0.45))` }}>
-      <path d={paths[shape]} fill="none" stroke={palette.accent} strokeWidth={thickness} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: u(width), height: u(height), overflow: "visible", display: "block", opacity: 1 - exit, filter: `drop-shadow(0 ${u(3)}px ${u(8)}px rgba(0,0,0,0.45))` }}>
+      {shape === "burst" ? (
+        // Rays all shoot out at once instead of one after another.
+        <g fill="none" stroke={palette.accent} strokeWidth={thickness} strokeLinecap="round">{markPath(shape, width, height, thickness).split("M").filter(Boolean).map((ray, i) => <path key={i} d={`M${ray}`} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />)}</g>
+      ) : (
+        <path d={markPath(shape, width, height, thickness)} fill="none" stroke={palette.accent} strokeWidth={marker ? height * 0.86 : thickness} opacity={marker ? 0.46 : 1} strokeLinecap={marker ? "butt" : "round"} strokeLinejoin="round" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
+      )}
     </svg>
   );
 }

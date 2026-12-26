@@ -9,6 +9,7 @@ import { closestWeight, TYPEFACES } from "../../remotion/typefaces";
 import { sampleProject } from "../../data/sample-project";
 import { CaptionOverrideSchema, EASES, LOOP_KINDS, MOTION_KINDS, PresetIdSchema, TimelineProjectSchema, TRANSITION_KINDS, TYPEFACE_IDS, type Ease, type MotionKind } from "../../types/timeline";
 import { refit, setAspect } from "../edl/edit";
+import { GROUNDS } from "../edl/visibility";
 import { CAPTION_TEMPLATES } from "./animations";
 import { MOTION_TEMPLATES } from "./motion";
 import { RECIPES } from "./recipes";
@@ -23,14 +24,14 @@ describe("everything in the library", () => {
   const wide = { width: 1920, height: 1080 };
   const drawAt = (kind: (typeof TRANSITION_KINDS)[number], settings: TransitionSettings, p: number, size = wide) => JSON.stringify(transitionLook(kind, p, transitionParams(kind, settings, palette, size)));
 
-  it("draws every transition without a broken number, in every direction and shape of frame", () => {
+  it.each([["wide", wide], ["tall", { width: 1080, height: 1920 }]])("draws every transition without a broken number in a %s frame", (_, size) => {
+    const wrong: string[] = [];
     for (const kind of TRANSITION_KINDS) {
-      for (const size of [wide, { width: 1080, height: 1920 }]) {
-        for (const direction of ["left", "right", "up", "down"] as const) for (const p of steps) expect(drawAt(kind, { direction }, p, size), `${kind} ${direction} at ${p}`).not.toMatch(broken);
-        const [, least, most] = TRANSITION_USES[kind].pieces ?? ["", 2, 80];
-        for (const settings of [{ pieces: least }, { pieces: most }, { intensity: 0 }, { intensity: 1 }, { blur: 1 }, { x: 0, y: 0 }, { x: 1, y: 0.3 }, { ease: "elastic" as const }, { ease: "back" as const }]) for (const p of steps) expect(drawAt(kind, settings, p, size), `${kind} ${JSON.stringify(settings)} at ${p}`).not.toMatch(broken);
-      }
+      const [, least, most] = TRANSITION_USES[kind].pieces ?? ["", 2, 80];
+      const tries: TransitionSettings[] = [{ direction: "left" }, { direction: "right" }, { direction: "up" }, { direction: "down" }, { pieces: least }, { pieces: most }, { intensity: 0 }, { intensity: 1 }, { blur: 1 }, { x: 0, y: 0 }, { x: 1, y: 0.3 }, { ease: "elastic" }, { ease: "back" }];
+      for (const settings of tries) for (const p of steps) if (broken.test(drawAt(kind, settings, p, size))) wrong.push(`${kind} ${JSON.stringify(settings)} at ${p}`);
     }
+    expect(wrong).toEqual([]);
   });
 
   it("starts and ends every transition on a clean picture", () => {
@@ -129,6 +130,11 @@ describe("everything in the library", () => {
     }
     expect([...used].sort()).toEqual(Object.keys(MOTION_GRAPHICS).sort());
     expect(new Set(MOTION_TEMPLATES.map((t) => t.id)).size).toBe(MOTION_TEMPLATES.length);
+  });
+
+  it("knows which motion graphics hide the video", () => {
+    const grounds = Object.entries(MOTION_GRAPHICS).filter(([, def]) => "cover" in def.fields).map(([kind, def]) => [kind, Number(def.fields.cover.value)]);
+    expect(GROUNDS).toEqual(Object.fromEntries(grounds));
   });
 
   it("has caption styles, typefaces and looks that hold together", () => {

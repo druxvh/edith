@@ -2,9 +2,15 @@ import type { CSSProperties } from "react";
 import type { OverlayProps } from "../../types/timeline";
 import { clamp01, useEnter, useExit } from "../motion";
 import { useCanvas, useTextStyles, useTheme } from "../theme";
+import { STRAPS } from "./straps";
 
 /** Name straps. The design changes the construction; colour and type still come from the look. */
-export function LowerThird({ heading, subheading, design = "bar" }: OverlayProps<"lower_third">) {
+export function LowerThird(props: OverlayProps<"lower_third">) {
+  const Strap = STRAPS[props.design ?? "bar"];
+  return Strap ? <Strap heading={props.heading} subheading={props.subheading} /> : <Classic {...props} />;
+}
+
+function Classic({ heading, subheading, design = "bar" }: OverlayProps<"lower_third">) {
   const { palette, card } = useTheme();
   const { u } = useCanvas();
   const text = useTextStyles();

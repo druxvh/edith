@@ -14,3 +14,5 @@ function towardViolet(color: string): 1 | -1 {
 export const hue = (color: string, degrees: number) => (degrees === 0 ? color : `oklch(from ${color} l c calc(h + ${(degrees * towardViolet(color)).toFixed(1)}))`);
 /** `share` of the second colour in the first. */
 export const mix = (a: string, b: string, share: number) => `color-mix(in oklab, ${b} ${(Math.min(1, Math.max(0, share)) * 100).toFixed(1)}%, ${a})`;
+/** The same colour, light enough to be read on footage or a dark ground. A colour that already is stays as it is. */
+export const bright = (color: string, least = 0.74) => `oklch(from ${color} max(l, ${least}) c h)`;
