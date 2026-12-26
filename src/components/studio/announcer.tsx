@@ -65,7 +65,9 @@ export function Announcer() {
         if (state.playing || state.currentFrame === before.currentFrame) return;
         // Stepping through frames would talk without end, so it waits until the playhead rests.
         clearTimeout(resting);
-        resting = setTimeout(() => !usePlaybackStore.getState().playing && Date.now() - busy > 1800 && say(spokenTime(currentFrame(), fps)), 700);
+        // Asked when the playhead moves, not when the timer runs out, which on a busy computer can be much later.
+        const along = Date.now() - busy < 600;
+        resting = setTimeout(() => !along && !usePlaybackStore.getState().playing && say(spokenTime(currentFrame(), fps)), 700);
       }),
     ];
     return () => {
