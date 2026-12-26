@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { graphicDef, MOTION_GRAPHICS } from "../../remotion/graphics";
 import { resolveParam } from "../../remotion/graphics/define";
 import { placeFrom } from "../../remotion/graphics/land";
-import { loopLook, MOTION_DEFAULTS, motionLook } from "../../remotion/fx/motion";
-import { defaultColor, defaultDirection, transitionLook, TRANSITION_USES } from "../../remotion/fx/transitions";
+import { loopLook, MOTION_DEFAULTS, MOTION_USES, motionLook, motionStyles, VOICE_LOOPS } from "../../remotion/fx/motion";
+import { defaultDirection, transitionLook, transitionParams, TRANSITION_USES, type TransitionSettings } from "../../remotion/fx/transitions";
 import { PRESETS } from "../../remotion/presets";
 import { closestWeight, TYPEFACES } from "../../remotion/typefaces";
 import { sampleProject } from "../../data/sample-project";
-import { CaptionOverrideSchema, LOOP_KINDS, MOTION_KINDS, PresetIdSchema, TimelineProjectSchema, TRANSITION_KINDS, TYPEFACE_IDS } from "../../types/timeline";
+import { CaptionOverrideSchema, EASES, LOOP_KINDS, MOTION_KINDS, PresetIdSchema, TimelineProjectSchema, TRANSITION_KINDS, TYPEFACE_IDS, type Ease, type MotionKind } from "../../types/timeline";
 import { refit, setAspect } from "../edl/edit";
 import { CAPTION_TEMPLATES } from "./animations";
 import { MOTION_TEMPLATES } from "./motion";
@@ -19,32 +19,104 @@ const steps = Array.from({ length: 21 }, (_, i) => i / 20);
 const broken = /NaN|Infinity|undefined/;
 
 describe("everything in the library", () => {
+  const { palette } = PRESETS[0];
+  const wide = { width: 1920, height: 1080 };
+  const drawAt = (kind: (typeof TRANSITION_KINDS)[number], settings: TransitionSettings, p: number, size = wide) => JSON.stringify(transitionLook(kind, p, transitionParams(kind, settings, palette, size)));
+
   it("draws every transition without a broken number, in every direction and shape of frame", () => {
     for (const kind of TRANSITION_KINDS) {
-      for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
-        for (const direction of ["left", "right", "up", "down"] as const) {
-          for (const p of steps) {
-            const look = transitionLook(kind, p, { direction, ease: "smooth", intensity: 0.5, color: defaultColor(kind), accents: ["#10B981", "#FFFFFF", "#0B0D12"], width, height });
-            expect(JSON.stringify(look), `${kind} ${direction} at ${p}`).not.toMatch(broken);
-          }
-        }
+      for (const size of [wide, { width: 1080, height: 1920 }]) {
+        for (const direction of ["left", "right", "up", "down"] as const) for (const p of steps) expect(drawAt(kind, { direction }, p, size), `${kind} ${direction} at ${p}`).not.toMatch(broken);
+        const [, least, most] = TRANSITION_USES[kind].pieces ?? ["", 2, 80];
+        for (const settings of [{ pieces: least }, { pieces: most }, { intensity: 0 }, { intensity: 1 }, { blur: 1 }, { x: 0, y: 0 }, { x: 1, y: 0.3 }, { ease: "elastic" as const }, { ease: "back" as const }]) for (const p of steps) expect(drawAt(kind, settings, p, size), `${kind} ${JSON.stringify(settings)} at ${p}`).not.toMatch(broken);
       }
     }
   });
 
-  it("only offers transition settings that the kind uses", () => {
-    for (const { name, kind, direction, intensity, color } of TRANSITIONS) {
-      const uses = TRANSITION_USES[kind];
-      expect([name, direction !== undefined && direction !== defaultDirection(kind) && !uses.direction, intensity !== undefined && !uses.intensity, color !== undefined && !uses.color]).toEqual([name, false, false, false]);
+  it("starts and ends every transition on a clean picture", () => {
+    for (const kind of TRANSITION_KINDS) {
+      const [start, end] = [0, 1].map((p) => transitionLook(kind, p, transitionParams(kind, {}, palette, wide)));
+      // Whatever else is drawn at the very start or end, the scene that should fill the frame is not cut, filtered or see-through.
+      for (const [scene, edge, key] of [[start.outgoing, start, "outgoing"], [end.incoming, end, "incoming"]] as const) {
+        expect(scene.opacity ?? 1, `${kind} ${key}`).toBe(1);
+        expect(edge.svgFilter?.[key] ?? edge.stageFilter?.[key], `${kind} ${key}`).toBeUndefined();
+      }
     }
   });
 
+  it("has a control for every setting that does something, and none that do nothing", () => {
+    const tries: Record<string, TransitionSettings[]> = {
+      direction: [{ direction: "left" }, { direction: "right" }, { direction: "up" }, { direction: "down" }],
+      intensity: [{ intensity: 0.05 }, { intensity: 0.95 }],
+      color: [{ color: "#123456" }],
+      color2: [{ color2: "#654321" }],
+      pieces: [{ pieces: 3 }, { pieces: 13 }],
+      ease: [{ ease: "linear" }, { ease: "ease_in" }],
+      blur: [{ blur: 1 }],
+      center: [{ x: 0.2, y: 0.7 }],
+    };
+    const wrong: string[] = [];
+    for (const kind of TRANSITION_KINDS) {
+      const plain = steps.map((p) => drawAt(kind, {}, p));
+      for (const [setting, options] of Object.entries(tries)) {
+        const works = options.some((settings) => steps.some((p, i) => drawAt(kind, settings, p) !== plain[i]));
+        const offered = setting === "ease" || Boolean(TRANSITION_USES[kind][setting as keyof (typeof TRANSITION_USES)[typeof kind]]);
+        if (works !== offered) wrong.push(`${kind}.${setting} ${works ? "works but is not offered" : "is offered but does nothing"}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("only offers transition settings that the kind uses", () => {
+    const keys = ["direction", "intensity", "color", "color2", "pieces", "blur"] as const;
+    const extra = TRANSITIONS.flatMap((t) => keys.filter((key) => t[key] !== undefined && !(key === "direction" && t.direction === defaultDirection(t.kind)) && !TRANSITION_USES[t.kind][key]).map((key) => `${t.name}: ${key}`));
+    expect(extra).toEqual([]);
+    expect(new Set(TRANSITIONS.map((t) => t.kind)).size).toBe(TRANSITION_KINDS.length);
+    expect(new Set(TRANSITIONS.map((t) => t.id)).size).toBe(TRANSITIONS.length);
+  });
+
+  const voice = (offset = 0) => 0.5 + 0.4 * Math.sin(offset);
+
   it("moves blocks in and out without a broken number, and lets them rest", () => {
     for (const kind of MOTION_KINDS) {
-      for (const p of steps) expect(JSON.stringify(motionLook(kind, p, MOTION_DEFAULTS[kind].ease, 1)), `${kind} at ${p}`).not.toMatch(broken);
-      expect(motionLook(kind, 1, "smooth", 1)).toEqual({});
+      for (const settings of [{}, { amount: 0 }, { amount: 3 }, { flip: true }, { amount: 2, flip: true }]) {
+        for (const p of steps) expect(JSON.stringify(motionLook(kind, p, MOTION_DEFAULTS[kind].ease, 1, settings)), `${kind} at ${p}`).not.toMatch(broken);
+        expect(motionLook(kind, 1, "smooth", 1, settings)).toEqual({});
+      }
     }
-    for (const kind of LOOP_KINDS) for (let frame = 0; frame < 240; frame += 7) expect(JSON.stringify(loopLook(kind, frame, 30, 0.8, 1)), kind).not.toMatch(broken);
+    for (const kind of LOOP_KINDS) for (const speed of [0.1, 1, 4]) for (let frame = 0; frame < 240; frame += 7) expect(JSON.stringify(loopLook(kind, frame, 30, 0.8, 1, { speed, voice })), kind).not.toMatch(broken);
+  });
+
+  it("has a control for every setting of an animation that does something, and none that do nothing", () => {
+    const wrong: string[] = [];
+    const looks = (kind: MotionKind, easing: Ease, settings = {}) => JSON.stringify(steps.map((p) => motionLook(kind, p, easing, 1, settings)));
+    for (const kind of MOTION_KINDS) {
+      const { ease } = MOTION_DEFAULTS[kind];
+      const plain = looks(kind, ease);
+      const works = {
+        amount: [0.2, 2.5].some((amount) => looks(kind, ease, { amount }) !== plain),
+        flip: looks(kind, ease, { flip: true }) !== plain,
+        ease: EASES.some((other) => looks(kind, other) !== plain),
+      };
+      for (const key of ["amount", "flip", "ease"] as const) if (works[key] !== Boolean(MOTION_USES[kind][key])) wrong.push(`${kind}.${key} ${works[key] ? "works but is not offered" : "is offered but does nothing"}`);
+    }
+    for (const kind of LOOP_KINDS.filter((k) => k !== "none")) {
+      const loop = (amount: number, options = {}) => JSON.stringify(Array.from({ length: 60 }, (_, i) => loopLook(kind, i * 5, 30, amount, 1, { voice: (offset = 0) => 0.5 + 0.4 * Math.sin(i + offset), ...options })));
+      if (loop(0.3) === loop(0.9)) wrong.push(`${kind}: strength does nothing`);
+      if (loop(0.5, { speed: 0.4 }) === loop(0.5)) wrong.push(`${kind}: speed does nothing`);
+      if ((loop(0.5, { voice: () => 0 }) !== loop(0.5)) !== VOICE_LOOPS.has(kind)) wrong.push(`${kind}: voice`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("waits before an entrance, and is gone before the end when asked", () => {
+    const edge = { kind: "fade" as const, ease: "linear" as const, durationInFrames: 10, wait: 20 };
+    const at = (frame: number) => motionStyles({ in: edge, out: edge }, frame, 120, 30, 1).edge;
+    expect(at(5)).toEqual({ opacity: 0 });
+    expect(at(24).opacity).toBeGreaterThan(0);
+    expect(at(60)).toEqual({});
+    expect(at(95).opacity).toBeLessThan(1);
+    expect(at(110)).toEqual({ opacity: 0 });
   });
 
   it("gives every motion graphic settings it understands", () => {

@@ -8,11 +8,14 @@ export const MOTION_NAMES: Record<MotionKind, string> = {
   hinge: "Hinge", diamond: "Diamond", tilt_up: "Stand up", whip: "Whip in",
   blur_rise: "Blur rise", mask_up: "Behind a line", mask_side: "Side reveal", glide_in: "Glide in", float_3d: "3D float", zoom_blur: "Zoom blur", soft_wipe: "Soft wipe", soft_circle: "Soft circle",
   flash_in: "Flash in", squash: "Squash", page_open: "Page open", slant: "Slant", halftone: "Halftone",
+  blinds: "Blinds", checker: "Checkers", line_open: "Screen on", stretch_in: "Stretch in", somersault: "Somersault", pendulum: "Pendulum", parachute: "Parachute", rocket: "Rocket", stop_motion: "Stop motion", ghosts: "Ghosts", corner_grow: "From the corner",
+  barrel_roll: "Barrel roll", ta_da: "Ta-da", double_pop: "Double pop", land_and_grow: "Land and grow",
 };
 export const LOOP_NAMES: Record<LoopKind, string> = {
   none: "None", float: "Float", pulse: "Pulse", breathe: "Breathe", sway: "Sway", wiggle: "Wiggle", shake: "Shake", tilt: "3D tilt", spin: "Spin", blink: "Blink",
   bob: "Bob", orbit: "Orbit", heartbeat: "Heartbeat", swing: "Swing", glow: "Glow", flicker: "Flicker", drift: "Drift", stutter: "Stutter",
   levitate: "Levitate", sway_3d: "3D sway", shimmer: "Shimmer", push_in: "Slow push", nudge: "Nudge", boil: "Hand-drawn", hue: "Colour cycle",
+  voice_grow: "Grows with the voice", voice_glow: "Glows with the voice", voice_shake: "Shakes with the voice", hop: "Hop", rubber: "Rubber", spin_3d: "3D spin", tick: "Tick", jello: "Jello", stomp: "Stomp", lean: "Lean", dance: "Dance", soft_focus: "Soft focus", slow_pan: "Slow pan", ghosts: "Ghosts",
 };
 export const EASE_NAMES: Record<Ease, string> = {
   smooth: "Smooth", linear: "Linear", ease_in: "Ease in", ease_out: "Ease out", snappy: "Snappy", back: "Overshoot", bounce: "Bounce", elastic: "Elastic",

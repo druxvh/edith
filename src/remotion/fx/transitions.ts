@@ -1,10 +1,12 @@
 import type { CSSProperties } from "react";
 import { ease } from "../../lib/edl/animate";
-import type { Direction, Ease, TransitionKind } from "../../types/timeline";
+import type { Direction, Ease, PresetTheme, TransitionBlock, TransitionKind } from "../../types/timeline";
 import { coverScale } from "./camera";
 import { hash, jitter } from "./noise";
 import { drawnLook, type DrawnKind } from "./drawn-transitions";
 import { modernLook, type ModernKind } from "./modern-transitions";
+import { pieceLook, type PieceKind } from "./piece-transitions";
+import { playfulLook, type PlayfulKind } from "./playful-transitions";
 
 /**
  * Every transition as plain styles for a progress from 0 to 1. The video, the export and the
@@ -16,6 +18,14 @@ export interface TransitionParams {
   intensity: number;
   /** Used by dips, flashes and panels. */
   color: string;
+  color2: string;
+  /** Strips, tiles, teeth or rays. For grids, how many fit along the shorter side of the frame. */
+  pieces: number;
+  /** Motion blur, from 0 to 1. */
+  blur: number;
+  /** Where it opens from, in fractions of the frame. */
+  x: number;
+  y: number;
   accents: [string, string, string];
   width: number;
   height: number;
@@ -32,8 +42,12 @@ export interface TransitionLook {
   clip?: { incoming?: string; outgoing?: string };
   /** Lines and fills drawn above both scenes, in a frame 1000 units tall. */
   shapes?: DrawnShape[];
+  /** The same, right behind the incoming scene. */
+  under?: DrawnShape[];
   /** Markup for an SVG filter on a scene, for what CSS filters cannot do. */
   svgFilter?: { incoming?: string; outgoing?: string };
+  /** The same for the whole frame, after the scene has been moved and masked in it. */
+  stageFilter?: { incoming?: string; outgoing?: string };
 }
 export interface DrawnShape {
   d: string;
@@ -90,15 +104,42 @@ const DRAWN: ReadonlySet<TransitionKind> = new Set<DrawnKind>([
 const MODERN: ReadonlySet<TransitionKind> = new Set<ModernKind>([
   "depth_push", "card_swap", "feed_swipe", "parallax", "glide_blur", "fluted", "glass_orb", "light_edge", "curve", "stairs", "gradient_wash", "shockwave", "focus_pull", "warp", "aperture", "snapshot", "paper_tear",
 ]);
+const PIECES: ReadonlySet<TransitionKind> = new Set<PieceKind>(["reels", "ribbons", "tiles_fall", "melt", "dust", "video_wall", "echo_slide", "colour_echo", "shatter", "puzzle", "spiral"]);
+const PLAYFUL: ReadonlySet<TransitionKind> = new Set<PlayfulKind>(["shuffle", "jelly_push", "drop_in", "newspaper", "room", "zipper", "digital_rain", "tunnel", "heart", "bubbles", "chevrons", "speed_lines", "equalizer", "soundwave"]);
+const isPiece = (kind: TransitionKind): kind is PieceKind => PIECES.has(kind);
+const isPlayful = (kind: TransitionKind): kind is PlayfulKind => PLAYFUL.has(kind);
 const isModern = (kind: TransitionKind): kind is ModernKind => MODERN.has(kind);
 const isDrawn = (kind: TransitionKind): kind is DrawnKind => DRAWN.has(kind);
 
 export function transitionLook(kind: TransitionKind, progress: number, params: TransitionParams): TransitionLook {
+  if (params.ease !== "smooth" && !MOVES_AS_ONE.has(kind)) return transitionLook(kind, ease(params.ease, clamp01(progress)), { ...params, ease: "smooth" });
   const p = clamp01(progress);
-  if (isDrawn(kind)) return drawnLook(kind, p, params);
-  if (isModern(kind)) return modernLook(kind, p, params);
+  if (isPiece(kind)) return pieceLook(kind, p, params);
+  if (isPlayful(kind)) return playfulLook(kind, p, params);
+  const look = isDrawn(kind) ? drawnLook(kind, p, params) : isModern(kind) ? modernLook(kind, p, params) : plainLook(kind, p, params);
+  return params.blur > 0 && TRANSITION_USES[kind].blur && !look.svgFilter ? smeared(look, p, params) : look;
+}
+
+/**
+ * Transitions that move as one, and follow an easing by themselves. The others are made of parts
+ * that each keep their own time, so there an easing bends the time they all share.
+ */
+const MOVES_AS_ONE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["fade", "blur_fade", "glow", "luma", "slide", "push", "cover", "split", "strips", "wipe", "soft_wipe", "clock", "iris", "diamond", "blinds", "zigzag", "zoom_in", "zoom_out", "rgb_split", "light_leak", "cube", "doors", "swing", "fold", "carousel", "slices", "star", "dolly", "depth_push", "feed_swipe", "parallax", "glide_blur", "light_edge", "reels", "ribbons", "echo_slide", "colour_echo", "jelly_push", "drop_in", "newspaper", "room", "zipper", "tunnel", "heart", "chevrons", "soundwave"]);
+
+/** Blurs both scenes along the way they move, by how fast they are moving at that moment. */
+function smeared(look: TransitionLook, p: number, { ease: curve, direction, blur, width, height }: TransitionParams): TransitionLook {
+  const speed = Math.abs(ease(curve, Math.min(1, p + 0.02)) - ease(curve, Math.max(0, p - 0.02))) / 0.04;
+  const size = Math.min(2.6, speed) * blur * 34 * (Math.min(width, height) / 1080);
+  if (size < 0.6) return look;
+  const markup = `<feGaussianBlur stdDeviation="${direction === "left" || direction === "right" ? `${size.toFixed(1)} 0` : `0 ${size.toFixed(1)}`}"/>`;
+  return { ...look, svgFilter: { incoming: markup, outgoing: markup } };
+}
+
+function plainLook(kind: Exclude<TransitionKind, DrawnKind | ModernKind | PieceKind | PlayfulKind>, p: number, params: TransitionParams): TransitionLook {
   const e = ease(params.ease, p);
-  const { direction, intensity, width, height, color, accents } = params;
+  const { direction, intensity, width, height, color, color2, pieces, x, y, accents } = params;
+  // The corner furthest from the chosen centre, across and down.
+  const [farX, farY] = [Math.max(x, 1 - x), Math.max(y, 1 - y)];
   const [dx, dy] = VECTOR[direction];
   const horizontal = dx !== 0;
   const unit = Math.min(width, height) / 1080;
@@ -127,8 +168,8 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
       return look({ opacity: e, filter }, { filter });
     }
     case "luma": {
-      const edge = e * 1.5;
-      return look(mask(`radial-gradient(ellipse at 50% 42%, #000 ${pct(edge - 0.42)}, transparent ${pct(edge)})`));
+      const edge = e * (0.42 + 1.08 * Math.max(farX, farY) * 2);
+      return look(mask(`radial-gradient(ellipse 71% 71% at ${pct(x)} ${pct(y)}, #000 ${pct(edge - 0.42)}, transparent ${pct(edge)})`));
     }
 
     /* Slide */
@@ -143,7 +184,7 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
       return look({ clipPath: horizontal ? `inset(0 ${hidden})` : `inset(${hidden} 0)` });
     }
     case "strips": {
-      const count = 7;
+      const count = pieces;
       return look(
         rects(
           Array.from({ length: count }, (_, i): [number, number, number, number] => {
@@ -165,22 +206,22 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
       return look(mask(`linear-gradient(${ANGLE[direction]}deg, #000 ${pct(edge - soft)}, transparent ${pct(edge)})`));
     }
     case "clock":
-      return look(mask(`conic-gradient(from 0deg, #000 ${(e * 360).toFixed(2)}deg, transparent ${(e * 360 + 0.6).toFixed(2)}deg)`));
+      return look(mask(`conic-gradient(from 0deg at ${pct(x)} ${pct(y)}, #000 ${(e * 360).toFixed(2)}deg, transparent ${(e * 360 + 0.6).toFixed(2)}deg)`));
     case "iris":
-      return look({ clipPath: `circle(${pct(e * 0.73)} at 50% 50%)` });
+      return look({ clipPath: `circle(${(e * 1.03 * Math.hypot(farX * width, farY * height)).toFixed(1)}px at ${pct(x)} ${pct(y)})` });
     case "diamond": {
-      const r = e * 1.02;
-      return look({ clipPath: `polygon(50% ${pct(0.5 - r)}, ${pct(0.5 + r)} 50%, 50% ${pct(0.5 + r)}, ${pct(0.5 - r)} 50%)` });
+      const r = e * 1.02 * (farX + farY);
+      return look({ clipPath: `polygon(${pct(x)} ${pct(y - r)}, ${pct(x + r)} ${pct(y)}, ${pct(x)} ${pct(y + r)}, ${pct(x - r)} ${pct(y)})` });
     }
     case "blinds": {
-      const slats = 9;
+      const slats = pieces;
       const size = 100 / slats;
       const open = (e * size).toFixed(3);
       return look(mask(`repeating-linear-gradient(${ANGLE[direction]}deg, #000 0 ${open}%, transparent ${open}% ${size.toFixed(3)}%)`));
     }
     case "checker": {
-      const columns = width >= height ? 8 : 5;
-      const rows = width >= height ? 5 : 8;
+      const long = Math.round(pieces * 1.6);
+      const [columns, rows] = width >= height ? [long, pieces] : [pieces, long];
       return look(
         rects(
           Array.from({ length: columns * rows }, (_, i): [number, number, number, number] => {
@@ -196,7 +237,7 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
       );
     }
     case "zigzag": {
-      const teeth = 9;
+      const teeth = pieces;
       const depth = 0.09;
       const edge = e * (1 + depth * 2) - depth;
       const points: string[] = [];
@@ -267,7 +308,7 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
         right: 0,
         top: pct(hash(step * 13 + i)),
         height: pct(0.006 + hash(step * 17 + i) * 0.05),
-        background: [accents[0], "#00f0ff", "#ff004c", "#ffffff"][i % 4],
+        background: [color, color2, accents[0], "#ffffff"][i % 4],
         opacity: hash(step * 19 + i) < force * 0.9 ? 0.75 : 0,
         transform: `translateX(${pct(jitter(step * 23 + i) * 0.5)})`,
         mixBlendMode: "screen",
@@ -299,7 +340,7 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
       ]);
     }
     case "color_panels":
-      return cut({}, {}, accents.map((accent, i) => {
+      return cut({}, {}, [color, color2, accents[2]].map((accent, i) => {
         // Panels arrive in order, meet in the middle where the cut hides, and leave in the same order.
         const arrive = ease("smooth", clamp01((p - i * 0.08) / 0.34));
         const leave = ease("smooth", clamp01((p - 0.5 - i * 0.08) / 0.34));
@@ -354,96 +395,168 @@ export function transitionLook(kind: TransitionKind, progress: number, params: T
   }
 }
 
-/** Which controls mean something for a transition, so the inspector only shows those. */
-export const TRANSITION_USES: Record<TransitionKind, { direction?: boolean; intensity?: boolean; color?: boolean; ease?: boolean }> = {
-  fade: { ease: true },
+/** How a setting is called for a transition, or `true` where the usual name will do. */
+type Use = boolean | string;
+export interface TransitionUses {
+  direction?: boolean;
+  intensity?: Use;
+  color?: Use;
+  color2?: Use;
+  /** Motion blur. */
+  blur?: boolean;
+  /** Can open from a point that is chosen. */
+  center?: boolean;
+  /** What it is made of, the fewest and the most, and how many it has to begin with. */
+  pieces?: readonly [name: string, least: number, most: number, usual: number];
+}
+
+/** Which controls mean something for a transition, so the inspector only shows those. Every one of them can be eased. */
+export const TRANSITION_USES: Record<TransitionKind, TransitionUses> = {
+  fade: {},
   dip: { color: true },
-  blur_fade: { intensity: true, ease: true },
-  glow: { intensity: true, ease: true },
-  luma: { ease: true },
-  slide: { direction: true, ease: true },
-  push: { direction: true, ease: true },
-  cover: { direction: true, ease: true },
-  split: { direction: true, ease: true },
-  strips: { direction: true, ease: true },
-  wipe: { direction: true, ease: true },
-  soft_wipe: { direction: true, intensity: true, ease: true },
-  clock: { ease: true },
-  iris: { ease: true },
-  diamond: { ease: true },
-  blinds: { direction: true, ease: true },
-  checker: { direction: true },
-  zigzag: { direction: true, ease: true },
+  blur_fade: { intensity: "Blur" },
+  glow: { intensity: true },
+  luma: { center: true },
+  slide: { direction: true, blur: true },
+  push: { direction: true, blur: true },
+  cover: { direction: true, blur: true },
+  split: { direction: true },
+  strips: { direction: true, pieces: ["Strips", 2, 30, 7] },
+  wipe: { direction: true },
+  soft_wipe: { direction: true, intensity: "Softness" },
+  clock: { center: true },
+  iris: { center: true },
+  diamond: { center: true },
+  blinds: { direction: true, pieces: ["Slats", 2, 40, 9] },
+  checker: { direction: true, pieces: ["Squares", 2, 14, 5] },
+  zigzag: { direction: true, pieces: ["Teeth", 2, 30, 9] },
   push_cut: { intensity: true },
-  zoom_in: { intensity: true, ease: true },
-  zoom_out: { intensity: true, ease: true },
+  zoom_in: { intensity: "Zoom" },
+  zoom_out: { intensity: "Zoom" },
   spin: { direction: true, intensity: true },
-  whip: { direction: true, intensity: true },
-  glitch: { intensity: true },
-  rgb_split: { intensity: true, ease: true },
+  whip: { direction: true, intensity: "Blur" },
+  glitch: { intensity: true, color: "Bars", color2: "More bars" },
+  rgb_split: { intensity: "Split" },
   shake: { intensity: true },
   flash: { color: true },
-  light_leak: { intensity: true, ease: true },
-  color_panels: { direction: true },
+  light_leak: { intensity: true },
+  color_panels: { direction: true, color: "First panel", color2: "Second panel" },
   shutter: { direction: true, color: true },
-  cube: { direction: true, ease: true },
+  cube: { direction: true, blur: true },
   flip: { direction: true },
-  doors: { direction: true, ease: true },
-  swing: { direction: true, ease: true },
-  fold: { direction: true, ease: true, color: true },
+  doors: { direction: true },
+  swing: { direction: true },
+  fold: { direction: true, color: "Back of the page" },
   tumble: { direction: true },
-  carousel: { direction: true, ease: true },
-  dither: { direction: true, intensity: true, color: true },
-  pixelate: { intensity: true },
-  scanlines: { intensity: true, color: true },
-  tiles: { direction: true, color: true },
-  slices: { direction: true, color: true, ease: true },
+  carousel: { direction: true, blur: true },
+  dither: { direction: true, intensity: "Coarseness", color: "Edge" },
+  pixelate: { intensity: "Block size" },
+  scanlines: { intensity: true, color: "Beam", pieces: ["Lines", 6, 60, 27] },
+  tiles: { direction: true, color: true, pieces: ["Tiles", 2, 14, 5] },
+  slices: { direction: true, color: true, pieces: ["Slices", 2, 24, 7] },
   datamosh: { intensity: true },
-  ink: { intensity: true, color: true },
-  liquid: { direction: true, intensity: true },
-  burn: { direction: true, intensity: true },
-  ripple: { intensity: true, color: true },
-  smoke: { direction: true, color: true },
-  circles: { direction: true, color: true },
-  hexagons: { color: true },
-  star: { ease: true },
-  brush: { direction: true, color: true },
-  blocks: { direction: true },
+  ink: { intensity: "Roughness", color: true },
+  liquid: { direction: true, intensity: "Waves", color: "First wave", color2: "Second wave" },
+  burn: { direction: true, intensity: "Roughness" },
+  ripple: { intensity: "Wobble", color: "Rings", center: true, pieces: ["Rings", 3, 24, 9] },
+  smoke: { direction: true, color: true, pieces: ["Puffs", 6, 40, 15] },
+  circles: { direction: true, color: "Edge", pieces: ["Dots", 4, 24, 9] },
+  hexagons: { color: true, center: true, pieces: ["Cells", 3, 20, 7] },
+  star: { center: true, color: "First edge", color2: "Second edge", pieces: ["Points", 3, 12, 5] },
+  brush: { direction: true, color: "Paint", pieces: ["Strokes", 2, 14, 5] },
+  blocks: { direction: true, color: "First colour", color2: "Second colour", pieces: ["Blocks", 3, 24, 9] },
   crash_zoom: { intensity: true },
-  dolly: { intensity: true, ease: true },
+  dolly: { intensity: true, center: true },
   roll_through: { direction: true, intensity: true },
-  lens: { intensity: true, color: true },
+  lens: { intensity: "Magnify", color: "Rim", color2: "Inner rim", center: true },
   stretch: { direction: true, intensity: true },
-  film_roll: { intensity: true },
+  film_roll: { intensity: "Blur" },
   tv_off: { color: true },
   strobe: { intensity: true, color: true },
-  spotlight: { ease: true },
-  mirror: { direction: true, intensity: true },
-  depth_push: { direction: true, intensity: true, ease: true },
-  card_swap: { direction: true, intensity: true },
-  feed_swipe: { direction: true, intensity: true, ease: true },
-  parallax: { direction: true, intensity: true, ease: true },
-  glide_blur: { direction: true, intensity: true, ease: true },
-  fluted: { intensity: true },
-  glass_orb: { intensity: true },
-  light_edge: { direction: true, intensity: true, color: true, ease: true },
-  curve: { direction: true, intensity: true },
-  stairs: { direction: true, color: true },
-  gradient_wash: { direction: true, intensity: true },
-  shockwave: { intensity: true, color: true },
-  focus_pull: { intensity: true },
+  spotlight: { intensity: "Narrow", center: true },
+  mirror: { direction: true, intensity: "Blur" },
+  depth_push: { direction: true, intensity: "Depth" },
+  card_swap: { direction: true, intensity: "Shrink" },
+  feed_swipe: { direction: true, intensity: "Blur" },
+  parallax: { direction: true, intensity: "Drift" },
+  glide_blur: { direction: true, intensity: "Blur" },
+  fluted: { intensity: "Fineness" },
+  glass_orb: { intensity: "Magnify" },
+  light_edge: { direction: true, intensity: true, color: "Light" },
+  curve: { direction: true, intensity: "Bulge", color: "Sheets" },
+  stairs: { direction: true, color: true, pieces: ["Steps", 2, 24, 7] },
+  gradient_wash: { direction: true, intensity: "Width", color: true },
+  shockwave: { intensity: true, color: "Ring", center: true },
+  focus_pull: { intensity: "Blur", color: "Lights", pieces: ["Lights", 2, 40, 16] },
   warp: { intensity: true },
-  aperture: { intensity: true, color: true },
-  snapshot: { direction: true, intensity: true, color: true },
-  paper_tear: { direction: true, intensity: true, color: true },
+  aperture: { intensity: "Zoom", color: "Blades", pieces: ["Blades", 5, 16, 8] },
+  snapshot: { direction: true, intensity: true, color: "Border" },
+  paper_tear: { direction: true, intensity: "Torn edge", color: "Paper" },
+  reels: { direction: true, intensity: "Shading", blur: true, pieces: ["Reels", 2, 16, 5] },
+  ribbons: { direction: true, intensity: "Stagger", color: "Cut", blur: true, pieces: ["Ribbons", 2, 40, 7] },
+  tiles_fall: { direction: true, intensity: "Chaos", pieces: ["Tiles", 2, 9, 5] },
+  melt: { direction: true, intensity: "Unevenness", pieces: ["Columns", 8, 80, 56] },
+  dust: { direction: true, intensity: "Wind" },
+  video_wall: { color: "Between screens", pieces: ["Screens across", 3, 7, 3] },
+  echo_slide: { direction: true, intensity: "Spacing", pieces: ["Copies", 2, 9, 4] },
+  colour_echo: { direction: true, intensity: "Spacing" },
+  shatter: { intensity: "Force", color: "Glass", center: true, pieces: ["Cracks", 6, 24, 13] },
+  puzzle: { direction: true, intensity: "Lift", color: "Outline", pieces: ["Pieces", 2, 9, 4] },
+  spiral: { direction: true, intensity: "Tail length", color: "Tail", color2: "Tip", pieces: ["Squares", 4, 20, 9] },
+  shuffle: { direction: true, intensity: "Tilt", color: "Table" },
+  jelly_push: { direction: true, intensity: "Squash", color: "Behind" },
+  drop_in: { direction: true, intensity: "Thud" },
+  newspaper: { direction: true, intensity: "Turns" },
+  room: { direction: true, intensity: "Perspective" },
+  zipper: { direction: true, intensity: "Opening", color: "Metal", color2: "Tape", pieces: ["Teeth", 8, 60, 28] },
+  digital_rain: { intensity: "Tail length", color: "Letters", pieces: ["Columns", 12, 70, 38] },
+  tunnel: { intensity: "Twist", color: "First frames", color2: "Second frames", center: true, pieces: ["Frames", 2, 12, 5] },
+  heart: { intensity: "Beat", color: "Outer edge", color2: "Inner edge", center: true },
+  bubbles: { intensity: "Spread", color: "First bubbles", color2: "Second bubbles", pieces: ["Bubbles", 4, 60, 24] },
+  chevrons: { direction: true, intensity: "Point", color: "First arrow", color2: "Second arrow", pieces: ["Arrows", 2, 8, 3] },
+  speed_lines: { intensity: true, color: "Lines", center: true, pieces: ["Lines", 12, 80, 46] },
+  equalizer: { direction: true, intensity: "Bounce", color: "Bars", color2: "Caps", pieces: ["Bars", 4, 60, 22] },
+  soundwave: { direction: true, intensity: "Loudness", color: "Wave", pieces: ["Bars", 8, 80, 34] },
 };
 
-const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = { burn: "right", wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right", feed_swipe: "up", light_edge: "right", curve: "up", stairs: "up", gradient_wash: "right", paper_tear: "right" };
+const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = {
+  burn: "right", wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right", feed_swipe: "up", light_edge: "right", curve: "up", stairs: "up", gradient_wash: "right", paper_tear: "right",
+  reels: "up", tiles_fall: "down", melt: "down", dust: "right", puzzle: "right", spiral: "left", drop_in: "down", newspaper: "right", zipper: "down", chevrons: "right", equalizer: "up", soundwave: "right",
+};
 export const defaultDirection = (kind: TransitionKind): Direction => DEFAULT_DIRECTION[kind] ?? "left";
+
+/** A colour, or the name of one of the look's own, which then follows a change of look. */
 const DEFAULT_COLOR: Partial<Record<TransitionKind, string>> = {
   flash: "#FFFFFF", fold: "#F4F1EA", dither: "#FFFFFF", scanlines: "#BFF3FF", tiles: "#FFFFFF", slices: "#FFFFFF", ink: "#0B0D12", ripple: "#FFFFFF",
   smoke: "#E9EDF5", circles: "#FFFFFF", hexagons: "#7CC4FF", brush: "#FFFFFF", lens: "#FFFFFF", tv_off: "#E8F6FF",
   light_edge: "#9CC9FF", stairs: "#0B0D12", shockwave: "#BFD9FF", aperture: "#0D0E11", snapshot: "#FFFFFF", paper_tear: "#F6F1E6",
+  glitch: "#00F0FF", color_panels: "accent", liquid: "accent", star: "accent", blocks: "accent", curve: "accent", gradient_wash: "accent", focus_pull: "accent",
+  ribbons: "#FFFFFF", video_wall: "#050506", shatter: "#BFDDF2", puzzle: "#FFFFFF", spiral: "accent", shuffle: "#08090B", jelly_push: "#08090B", zipper: "#C9CED6", digital_rain: "#3DFF7C", tunnel: "accent", heart: "#FF3B6B", bubbles: "accent", chevrons: "accent", speed_lines: "#FFFFFF", equalizer: "accent", soundwave: "accent",
 };
-export const defaultColor = (kind: TransitionKind): string => DEFAULT_COLOR[kind] ?? "#000000";
+const DEFAULT_COLOR2: Partial<Record<TransitionKind, string>> = {
+  glitch: "#FF004C", color_panels: "text", liquid: "text", star: "text", blocks: "text", lens: "accent", spiral: "#FFFFFF", zipper: "#17191E", tunnel: "text", heart: "#FFD9E3", bubbles: "text", chevrons: "text", equalizer: "text",
+};
+type Palette = PresetTheme["palette"];
+const named = (color: string, palette: Palette): string => (Object.hasOwn(palette, color) ? palette[color as keyof Palette] : color);
+export const defaultColor = (kind: TransitionKind, palette: Palette): string => named(DEFAULT_COLOR[kind] ?? "#000000", palette);
+export const defaultColor2 = (kind: TransitionKind, palette: Palette): string => named(DEFAULT_COLOR2[kind] ?? "#FFFFFF", palette);
 export const DEFAULT_INTENSITY = 0.5;
+
+export type TransitionSettings = Partial<Pick<TransitionBlock, "direction" | "ease" | "intensity" | "color" | "color2" | "pieces" | "blur" | "x" | "y">>;
+/** Fills in whatever was left to the look or to the transition itself. The video, the library and the form all ask here. */
+export function transitionParams(kind: TransitionKind, settings: TransitionSettings, palette: Palette, size: { width: number; height: number }): TransitionParams {
+  const [, least = 2, most = 80, usual = 8] = TRANSITION_USES[kind].pieces ?? [];
+  return {
+    direction: settings.direction ?? defaultDirection(kind),
+    ease: settings.ease ?? "smooth",
+    intensity: settings.intensity ?? DEFAULT_INTENSITY,
+    color: settings.color ?? defaultColor(kind, palette),
+    color2: settings.color2 ?? defaultColor2(kind, palette),
+    pieces: Math.min(most, Math.max(least, settings.pieces ?? usual)),
+    blur: settings.blur ?? 0,
+    x: settings.x ?? 0.5,
+    y: settings.y ?? 0.5,
+    accents: [palette.accent, palette.text, palette.background],
+    ...size,
+  };
+}

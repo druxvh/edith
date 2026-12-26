@@ -217,6 +217,43 @@ export function SliderRow({ label, value, onChange, min, max, step = 0.01, neutr
   );
 }
 
+/**
+ * A point of the picture, picked on a small one. The numbers beside it do the same for the
+ * keyboard. `aspect` is the width of the frame over its height.
+ */
+export function PointRow({ label, x, y, aspect, range = [0, 1], onChange }: { label: string; x: number; y: number; aspect: number; range?: [least: number, most: number]; onChange: (point: { x?: number; y?: number }) => void }) {
+  const drag = (event: PointerEvent<HTMLSpanElement>) => {
+    if (event.button !== 0) return;
+    const target = event.currentTarget;
+    const box = target.getBoundingClientRect();
+    target.setPointerCapture(event.pointerId);
+    const move = (e: { clientX: number; clientY: number }) => onChange({ x: Number(clamp((e.clientX - box.left) / box.width, 0, 1).toFixed(3)), y: Number(clamp((e.clientY - box.top) / box.height, 0, 1).toFixed(3)) });
+    const stop = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", stop);
+      target.removeEventListener("pointercancel", stop);
+    };
+    move(event);
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", stop);
+    target.addEventListener("pointercancel", stop);
+  };
+  const [least, most] = range;
+  const long = 76;
+  return (
+    <Row label={label}>
+      <span onPointerDown={drag} onDoubleClick={() => onChange({ x: 0.5, y: 0.5 })} title="Drag the dot. Double-click for the middle" aria-hidden="true" className="relative shrink-0 cursor-crosshair touch-none overflow-hidden rounded-md bg-field ring-1 ring-line hover:ring-white/30" style={{ width: aspect >= 1 ? long : Math.round(long * aspect), height: aspect >= 1 ? Math.round(long / aspect) : long }}>
+        <span className="absolute inset-x-0 top-1/2 h-px bg-white/10" /><span className="absolute inset-y-0 left-1/2 w-px bg-white/10" />
+        <span className="absolute size-2.5 -translate-1/2 rounded-full border-2 border-white bg-value" style={{ left: `${clamp(x, 0, 1) * 100}%`, top: `${clamp(y, 0, 1) * 100}%` }} />
+      </span>
+      <span className="grid grid-cols-[auto_auto] items-center gap-x-1">
+        <span className="text-xs text-muted-foreground">X</span><ScrubNumber label={`${label}, across`} value={x * 100} min={least * 100} max={most * 100} suffix="%" onChange={(next) => onChange({ x: next / 100 })} />
+        <span className="text-xs text-muted-foreground">Y</span><ScrubNumber label={`${label}, down`} value={y * 100} min={least * 100} max={most * 100} suffix="%" onChange={(next) => onChange({ y: next / 100 })} />
+      </span>
+    </Row>
+  );
+}
+
 /** Stored in frames, shown in seconds. */
 export function SecondsRow({ label, frames, fps, onChange, min = 0 }: { label: string; frames: number; fps: number; onChange: (frames: number) => void; min?: number }) {
   return <NumberRow label={label} value={frames / fps} step={1 / fps} precision={2} suffix=" s" min={min / fps} onChange={(seconds) => onChange(Math.round(seconds * fps))} />;
@@ -311,7 +348,7 @@ const toHex = (color: string): string => {
 };
 
 /** A colour that follows the look until it is changed, and can go back to following it. */
-export function ColorRow({ label, value, inherited, onChange }: { label: string; value: string | undefined; inherited: string; onChange: (value: string | undefined) => void }) {
+export function ColorRow({ label, value, inherited, from = "From the look", onChange }: { label: string; value: string | undefined; inherited: string; /** Where the colour comes from while none was chosen. */ from?: string; onChange: (value: string | undefined) => void }) {
   const id = useId();
   const shown = toHex(value ?? inherited);
   return (
@@ -319,7 +356,7 @@ export function ColorRow({ label, value, inherited, onChange }: { label: string;
       <span className="relative h-6 w-10 shrink-0 overflow-hidden rounded-sm ring-1 ring-white/25" style={{ background: shown }}>
         <input id={id} type="color" value={shown} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
       </span>
-      <span className={cn("flex-1 truncate text-xs tabular", value ? "text-foreground uppercase" : "text-muted-foreground")}>{value ? shown : "From the look"}</span>
+      <span className={cn("flex-1 truncate text-xs tabular", value ? "text-foreground uppercase" : "text-muted-foreground")}>{value ? shown : from}</span>
       {value ? <IconButton label={`Reset ${label.toLowerCase()}`} size="icon-xs" onClick={() => onChange(undefined)}><RotateCcw /></IconButton> : null}
     </Row>
   );

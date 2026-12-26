@@ -32,7 +32,7 @@ const mosaic = (size: number) => {
 };
 
 export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams): TransitionLook {
-  const { direction, intensity, width, height, color, accents } = params;
+  const { direction, intensity, width, height, color, color2, pieces, x: cx, y: cy, accents } = params;
   const e = ease(params.ease, p);
   const aspect = width / height;
   const unit = Math.min(width, height) / 1080;
@@ -41,6 +41,10 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
   const horizontal = dx !== 0;
   const peak = Math.sin(Math.PI * p);
   const second = p >= 0.5;
+  /** From the chosen centre to the corner furthest from it, in heights of the frame. */
+  const far = Math.hypot(Math.max(cx, 1 - cx) * aspect, Math.max(cy, 1 - cy));
+  /** Rows of a grid with a number of cells along the shorter side of the frame. */
+  const gridRows = aspect >= 1 ? pieces : Math.round(pieces / aspect);
   const look = (incoming: CSSProperties, outgoing: CSSProperties = {}, extra: Partial<TransitionLook> = {}): TransitionLook => ({ incoming, outgoing, overlays: [], ...extra });
   const cut = (incoming: CSSProperties, outgoing: CSSProperties, extra: Partial<TransitionLook> = {}) => (second ? look(incoming, HIDDEN, extra) : look(HIDDEN, outgoing, extra));
   /** The incoming scene shows inside the shapes; the same outline is lit above it. */
@@ -129,7 +133,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       return cut(style, style, settings);
     }
     case "scanlines": {
-      const rows = 27;
+      const rows = pieces;
       const sweep = p * 1.35;
       const bands = Array.from({ length: rows }, (_, i): Polygon => {
         const t = ease("ease_out", between(sweep - (i / rows) * 0.9 - hash(i) * 0.08, 0, 0.32));
@@ -142,8 +146,8 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       ], roll, roll, [{ ...COVER, background: `repeating-linear-gradient(0deg, rgba(0,0,0,0.5) 0 ${px(3)}, transparent ${px(3)} ${px(8)})`, opacity: peak * 0.8 }]);
     }
     case "tiles": {
-      const rows = aspect >= 1 ? 5 : 9;
-      const columns = Math.max(4, Math.round(rows * aspect));
+      const rows = gridRows;
+      const columns = Math.max(2, Math.round(rows * aspect));
       const shown: Polygon[] = [];
       const fresh: Polygon[] = [];
       for (let i = 0; i < rows * columns; i++) {
@@ -166,7 +170,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       ], incoming, outgoing);
     }
     case "slices": {
-      const count = 7;
+      const count = pieces;
       const lean = 0.22;
       const slab = (i: number, grow: number): Polygon => {
         const width = (1 + lean * 2) / count;
@@ -262,13 +266,13 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       const inside = wave(-0.12, 0);
       const [incoming, outgoing] = breathe(0.1);
       return reveal([inside], false, [
-        { d: `${drawn([wave(0.1, 2)])}${drawn([[...wave(-0.0, 1)].reverse()])}`, fill: accents[0], opacity: clamp01(peak * 5) },
-        { d: `${drawn([wave(0, 1)])}${drawn([[...inside].reverse()])}`, fill: accents[1], opacity: clamp01(peak * 5) },
+        { d: `${drawn([wave(0.1, 2)])}${drawn([[...wave(-0.0, 1)].reverse()])}`, fill: color, opacity: clamp01(peak * 5) },
+        { d: `${drawn([wave(0, 1)])}${drawn([[...inside].reverse()])}`, fill: color2, opacity: clamp01(peak * 5) },
       ], incoming, outgoing);
     }
     case "ripple": {
-      const rings = 9;
-      const reach = Math.hypot(aspect, 1) / 2 + 0.05;
+      const rings = pieces;
+      const reach = far + 0.05;
       const step = reach / rings;
       const polygons: Polygon[] = [];
       const lines: Polygon[] = [];
@@ -276,9 +280,9 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
         const t = ease("smooth", between(p, (i / rings) * 0.55, (i / rings) * 0.55 + 0.45));
         if (t <= 0) continue;
         const inner = i * step;
-        polygons.push(regular(0.5, 0.5, inner + step * t * 1.02, 48, aspect));
-        if (i > 0) polygons.push(regular(0.5, 0.5, inner, 48, aspect).reverse());
-        if (t < 1) lines.push(regular(0.5, 0.5, inner + step * t, 48, aspect));
+        polygons.push(regular(cx, cy, inner + step * t * 1.02, 48, aspect));
+        if (i > 0) polygons.push(regular(cx, cy, inner, 48, aspect).reverse());
+        if (t < 1) lines.push(regular(cx, cy, inner + step * t, 48, aspect));
       }
       const wobble = Math.sin(p * Math.PI * 4) * peak * (0.02 + intensity * 0.05);
       // Spare picture round the edges for the wobble, eased in and out so neither end jumps.
@@ -288,7 +292,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       ], { transform: `scale(${1 + room + wobble})` }, { transform: `scale(${1 + room - wobble})`, filter: `brightness(${1 + peak * 0.1})` });
     }
     case "smoke": {
-      const puffs = Array.from({ length: 15 }, (_, i) => {
+      const puffs = Array.from({ length: pieces }, (_, i) => {
         const x = hash(i * 3 + 1);
         const y = hash(i * 5 + 2);
         const late = along(x, y) * 0.42 + hash(i + 9) * 0.12;
@@ -321,7 +325,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
     case "circles":
     case "hexagons": {
       const hex = kind === "hexagons";
-      const rows = aspect >= 1 ? (hex ? 7 : 9) : hex ? 11 : 15;
+      const rows = gridRows;
       const size = 1 / rows;
       const stepX = (hex ? size * 1.1547 * 0.9 : size) / aspect;
       const columns = Math.ceil(1 / stepX) + 2;
@@ -332,7 +336,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
         for (let c = -1; c <= columns; c++) {
           const x = (c + (r % 2 === 0 ? 0 : 0.5)) * stepX;
           const y = (r + 0.5) * size;
-          const order = hex ? (Math.hypot((x - 0.5) * aspect, y - 0.5) / Math.hypot(aspect / 2, 0.5)) * 0.5 + noise2(c, r, 2) * 0.1 : along(x, y) * 0.58;
+          const order = hex ? Math.min(1, Math.hypot((x - cx) * aspect, y - cy) / far) * 0.5 + noise2(c, r, 2) * 0.1 : along(x, y) * 0.58;
           const t = between(p, order, order + 0.4);
           if (t <= 0) continue;
           const shape = regular(x, y, ease(hex ? "back" : "ease_out", t) * full, hex ? 6 : 14, aspect);
@@ -346,16 +350,17 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
         : [{ d: drawn(fresh), stroke: color, strokeWidth: 3, opacity: 0.7 * clamp01(peak * 2) }], incoming, outgoing);
     }
     case "star": {
-      const size = (lead: number) => ease(params.ease, clamp01(p * 1.1 + lead)) ** 1.5 * (Math.hypot(aspect, 1) / 2) * 2.7;
-      const shape = (lead: number) => regular(0.5, 0.52, size(lead), 5, aspect, (p - 0.5) * 1.5, 0.46);
+      const size = (lead: number) => ease(params.ease, clamp01(p * 1.1 + lead)) ** 1.5 * far * 2.7;
+      // More points need a shallower star, or it turns into a hedgehog.
+      const shape = (lead: number) => regular(cx, cy + 0.02, size(lead), pieces, aspect, (p - 0.5) * 1.5, pieces <= 5 ? 0.46 : Math.min(0.8, 0.46 + (pieces - 5) * 0.05));
       const [incoming, outgoing] = breathe(0.14);
       return reveal([shape(-0.1)], false, [
-        { d: `${drawn([shape(0)])}${drawn([shape(-0.05).reverse()])}`, fill: accents[0], opacity: clamp01(peak * 6) },
-        { d: `${drawn([shape(-0.05)])}${drawn([shape(-0.1).reverse()])}`, fill: accents[1], opacity: clamp01(peak * 6) },
+        { d: `${drawn([shape(0)])}${drawn([shape(-0.05).reverse()])}`, fill: color, opacity: clamp01(peak * 6) },
+        { d: `${drawn([shape(-0.05)])}${drawn([shape(-0.1).reverse()])}`, fill: color2, opacity: clamp01(peak * 6) },
       ], incoming, outgoing);
     }
     case "brush": {
-      const strokes = aspect >= 1 ? 5 : 7;
+      const strokes = aspect >= 1 ? pieces : Math.round(pieces * 1.4);
       const shapes: Polygon[] = [];
       const wet: { outer: Polygon; inner: Polygon }[] = [];
       for (let i = 0; i < strokes; i++) {
@@ -396,7 +401,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       }), incoming, outgoing);
     }
     case "blocks": {
-      const rows = aspect >= 1 ? 9 : 16;
+      const rows = gridRows;
       const columns = Math.round(rows * aspect);
       const when = (c: number, r: number) => along((c + 0.5) / columns, (r + 0.5) / rows) * 0.52 + hash(c * 13 + r * 7 + 2) * 0.24;
       const inside = cells(columns, rows, (c, r) => p > when(c, r) + 0.2);
@@ -405,7 +410,7 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
         return age > 0 && age <= 0.2 && Math.floor(hash(c * 3 + r * 17) * 3) === which;
       });
       const [incoming, outgoing] = breathe(0.06);
-      return reveal(inside, false, accents.map((fill, i) => ({ d: drawn(tinted(i)), fill })), incoming, outgoing);
+      return reveal(inside, false, [color, color2, accents[2]].map((fill, i) => ({ d: drawn(tinted(i)), fill })), incoming, outgoing);
     }
 
     /* Camera */
@@ -421,11 +426,11 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       );
     }
     case "dolly": {
-      const hole = ease("ease_in", between(p, 0.12, 0.92)) * Math.hypot(aspect, 1) * 0.56;
-      const circle = regular(0.5, 0.48, hole, 60, aspect);
+      const hole = ease("ease_in", between(p, 0.12, 0.92)) * far * 1.12;
+      const circle = regular(cx, cy - 0.02, hole, 60, aspect);
       return look(
         { transform: `scale(${0.7 + e * 0.3})`, filter: `brightness(${0.35 + e * 0.65}) blur(${px((1 - e) * 10)})` },
-        { zIndex: 1, transform: `scale(${1 + ease("ease_in", p) * (1.2 + intensity * 2.4)})`, filter: `blur(${px(ease("ease_in", p) * 14)})` },
+        { zIndex: 1, transformOrigin: `${pct(cx)} ${pct(cy)}`, transform: `scale(${1 + ease("ease_in", p) * (1.2 + intensity * 2.4)})`, filter: `blur(${px(ease("ease_in", p) * 14)})` },
         { clip: { outgoing: `M-1 -1H2V2H-1Z${toPath([[...circle].reverse()])}` } },
       );
     }
@@ -443,11 +448,11 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
       const a = ease("smooth", between(p, 0, 0.5));
       const b = ease("smooth", between(p, 0.5, 1));
       const open = second ? b : 1 - a;
-      const radius = 0.09 + open * Math.hypot(aspect, 1) * 0.52;
+      const radius = 0.09 + open * far * 1.04;
       const zoom = 1 + (1 - open) * (0.5 + intensity * 1.6);
-      const ring = [regular(0.5, 0.5, radius, 60, aspect)];
-      const style: CSSProperties = { transform: `scale(${zoom}) rotate(${((second ? 1 - b : -a) * 14).toFixed(2)}deg)` };
-      const shapes: DrawnShape[] = open < 0.98 ? [{ d: drawn(ring), stroke: color, strokeWidth: 9, opacity: clamp01((1 - open) * 2), glow: { color, size: 46 } }, { d: drawn(ring), stroke: accents[0], strokeWidth: 3, opacity: 1 - open }] : [];
+      const ring = [regular(cx, cy, radius, 60, aspect)];
+      const style: CSSProperties = { transformOrigin: `${pct(cx)} ${pct(cy)}`, transform: `scale(${zoom}) rotate(${((second ? 1 - b : -a) * 14).toFixed(2)}deg)` };
+      const shapes: DrawnShape[] = open < 0.98 ? [{ d: drawn(ring), stroke: color, strokeWidth: 9, opacity: clamp01((1 - open) * 2), glow: { color, size: 46 } }, { d: drawn(ring), stroke: color2, strokeWidth: 3, opacity: 1 - open }] : [];
       const clip = open < 0.98 ? toPath(ring) : undefined;
       return cut(style, style, { clip: second ? { incoming: clip } : { outgoing: clip }, shapes, split: (1 - open) * (10 + intensity * 26) * unit });
     }
@@ -506,9 +511,11 @@ export function drawnLook(kind: DrawnKind, p: number, params: TransitionParams):
     case "spotlight": {
       const close = ease("smooth", between(p, 0, 0.4));
       const open = ease("smooth", between(p, 0.58, 1));
-      const r = second ? 0.16 + open * 1.15 : 1.3 - close * 1.14;
-      const x = 0.5 + Math.sin(p * Math.PI * 2) * 0.24 * peak;
-      const y = 0.5 - Math.sin(p * Math.PI * 4) * 0.12 * peak;
+      // The lamp swings across on its way, and narrows down further the stronger it is.
+      const narrow = 0.26 - intensity * 0.2;
+      const r = second ? narrow + open * (far * 2 + 0.3) : far * 2 + 0.3 - close * (far * 2 + 0.3 - narrow);
+      const x = cx + Math.sin(p * Math.PI * 2) * 0.24 * peak;
+      const y = cy - Math.sin(p * Math.PI * 4) * 0.12 * peak;
       const rim = pct(r);
       return cut({ transform: `scale(${1 + (1 - open) * 0.12})` }, { transform: `scale(${1 + close * 0.12})` }, {
         overlays: [

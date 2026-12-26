@@ -73,6 +73,10 @@ export const TRANSITION_KINDS = [
   "film_roll", "tv_off", "strobe", "spotlight", "mirror",
   // Modern
   "depth_push", "card_swap", "feed_swipe", "parallax", "glide_blur", "fluted", "glass_orb", "light_edge", "curve", "stairs", "gradient_wash", "shockwave", "focus_pull", "warp", "aperture", "snapshot", "paper_tear",
+  // In pieces
+  "reels", "ribbons", "tiles_fall", "melt", "dust", "video_wall", "echo_slide", "colour_echo", "shatter", "puzzle", "spiral",
+  // Playful
+  "shuffle", "jelly_push", "drop_in", "newspaper", "room", "zipper", "digital_rain", "tunnel", "heart", "bubbles", "chevrons", "speed_lines", "equalizer", "soundwave",
 ] as const;
 export const TransitionKindSchema = z.enum(TRANSITION_KINDS);
 export type TransitionKind = z.infer<typeof TransitionKindSchema>;
@@ -478,6 +482,7 @@ export const MOTION_KINDS = [
   "drop", "from_left", "from_right", "zoom", "pop", "shrink", "blur",
   "wipe_right", "wipe_up", "center_out", "circle", "flip_x", "flip_y", "swing", "roll", "stamp", "glitch", "elastic_drop",
   "unfold", "slam", "spiral", "skate", "drift", "jelly", "scan", "flicker", "hinge", "diamond", "tilt_up", "whip",
+  "blinds", "checker", "line_open", "stretch_in", "somersault", "pendulum", "parachute", "rocket", "stop_motion", "ghosts", "corner_grow", "barrel_roll", "ta_da", "double_pop", "land_and_grow",
 ] as const;
 export const MotionKindSchema = z.enum(MOTION_KINDS);
 export type MotionKind = z.infer<typeof MotionKindSchema>;
@@ -486,17 +491,28 @@ export const LOOP_KINDS = [
   "none", "levitate", "sway_3d", "shimmer", "push_in", "nudge", "boil", "hue",
   "float", "pulse", "breathe", "sway", "wiggle", "shake", "tilt", "spin", "blink",
   "bob", "orbit", "heartbeat", "swing", "glow", "flicker", "drift", "stutter",
+  "voice_grow", "voice_glow", "voice_shake", "hop", "rubber", "spin_3d", "tick", "jello", "stomp", "lean", "dance", "soft_focus", "slow_pan", "ghosts",
 ] as const;
 export const LoopKindSchema = z.enum(LOOP_KINDS);
 export type LoopKind = z.infer<typeof LoopKindSchema>;
 
-const motionEdge = z.object({ kind: MotionKindSchema, durationInFrames: duration, ease: EaseSchema });
+const motionEdge = z.object({
+  kind: MotionKindSchema,
+  durationInFrames: duration,
+  ease: EaseSchema,
+  /** How far it moves, turns or blurs. 1 is as designed. */
+  amount: z.number().min(0).max(3).optional(),
+  /** Comes from, or leaves to, the other side. */
+  flip: z.boolean().optional(),
+  /** Frames to wait before an entrance, or to be gone before the end. */
+  wait: frame.optional(),
+});
 export type MotionEdge = z.infer<typeof motionEdge>;
 /** Anything left out follows the look's own entrance and exit. */
 export const MotionSchema = z.object({
   in: motionEdge.optional(),
   out: motionEdge.optional(),
-  loop: z.object({ kind: LoopKindSchema, amount: z.number().min(0).max(1) }).optional(),
+  loop: z.object({ kind: LoopKindSchema, amount: z.number().min(0).max(1), /** Times as fast as usual. */ speed: z.number().min(0.1).max(5).optional() }).optional(),
 });
 export type Motion = z.infer<typeof MotionSchema>;
 
@@ -638,8 +654,17 @@ export const TransitionBlockSchema = z.object({
   direction: DirectionSchema.optional(),
   ease: EaseSchema.optional(),
   color: zColor().optional(),
+  /** A second colour, for the ones that use two. */
+  color2: zColor().optional(),
   /** How strong the effect is, where that means something: blur, shake, glitch, zoom. */
   intensity: z.number().min(0).max(1).optional(),
+  /** How many strips, tiles, teeth or rays it is made of. */
+  pieces: z.number().int().min(2).max(80).optional(),
+  /** Motion blur along the way it moves. */
+  blur: z.number().min(0).max(1).optional(),
+  /** Where it opens from, across and down, from 0 to 1. */
+  x: z.number().min(0).max(1).optional(),
+  y: z.number().min(0).max(1).optional(),
 });
 export type TransitionBlock = z.infer<typeof TransitionBlockSchema>;
 

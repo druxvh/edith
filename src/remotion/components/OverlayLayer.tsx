@@ -5,7 +5,7 @@ import type { OverlayBlock, Param, Placement } from "../../types/timeline";
 import { EffectDefs, useGraphicEffects } from "../effects/stack";
 import { motionStyles } from "../fx/motion";
 import { graphicDef, graphicParams } from "../graphics";
-import { BlockStartProvider } from "../graphics/kit";
+import { BlockStartProvider, useVoiceAt } from "../graphics/kit";
 import { isFillGraphic } from "../graphics/layout";
 import { BlockMotionProvider, joinStyles, type BlockMotion } from "../motion";
 import { StyledTheme, UnitScale, useCanvas } from "../theme";
@@ -144,7 +144,8 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
   const { x, y, scale, rotation, opacity } = transformAt(overlay, frame);
   const moved = overlay.keyframes || overlay.transform !== undefined;
   const effects = useGraphicEffects(overlay.effects, overlay.startFrame, overlay.durationInFrames);
-  const { edge, loop } = motionStyles(motion, frame, overlay.durationInFrames, fps, unit);
+  const voice = useVoiceAt(overlay.startFrame + frame, frame);
+  const { edge, loop } = motionStyles(motion, frame, overlay.durationInFrames, fps, unit, voice);
   const value: BlockMotion = {
     transform: moved && overlay.transform !== IDENTITY ? { transform: `translate(${x * unit}px, ${y * unit}px) rotate(${rotation}deg) scale(${scale})`, opacity } : {},
     edge,

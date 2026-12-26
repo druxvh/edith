@@ -9,9 +9,14 @@ export interface TransitionTemplate {
   ease?: Ease;
   intensity?: number;
   color?: string;
+  color2?: string;
+  pieces?: number;
+  blur?: number;
+  x?: number;
+  y?: number;
   frames: number;
 }
-export const TRANSITION_CATEGORIES = ["Modern", "Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
+export const TRANSITION_CATEGORIES = ["Modern", "In pieces", "Playful", "Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
 export type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number];
 
 type Row = [name: string, kind: TransitionKind, frames: number, extra?: Partial<TransitionTemplate>];
@@ -41,6 +46,39 @@ export const TRANSITIONS: TransitionTemplate[] = [
     ["Aperture", "aperture", 26],
     ["Snapshot", "snapshot", 40, { direction: "right" }],
     ["Torn page", "paper_tear", 24, { direction: "right" }],
+  ]),
+  ...group("In pieces", [
+    ["Reels", "reels", 30, { direction: "up", blur: 0.5 }],
+    ["Side reels", "reels", 30, { direction: "left", pieces: 4, blur: 0.5 }],
+    ["Razor", "ribbons", 26, { direction: "left", pieces: 2, intensity: 0 }],
+    ["Ribbons", "ribbons", 28, { direction: "left", blur: 0.3 }],
+    ["Interlace", "ribbons", 24, { direction: "right", pieces: 40, intensity: 0.2 }],
+    ["Falling tiles", "tiles_fall", 34],
+    ["Shatter", "shatter", 34],
+    ["Dust", "dust", 40, { direction: "right" }],
+    ["Melt", "melt", 36],
+    ["Video wall", "video_wall", 44],
+    ["Big video wall", "video_wall", 48, { pieces: 5 }],
+    ["Jigsaw", "puzzle", 40],
+    ["Spiral", "spiral", 36, { direction: "left" }],
+    ["Echo slide", "echo_slide", 24, { direction: "left" }],
+    ["Colour echo", "colour_echo", 26, { direction: "left" }],
+  ]),
+  ...group("Playful", [
+    ["Shuffle", "shuffle", 34, { direction: "right" }],
+    ["Jelly", "jelly_push", 30, { direction: "left" }],
+    ["Drop in", "drop_in", 32, { direction: "down" }],
+    ["Newspaper", "newspaper", 34],
+    ["Zip", "zipper", 40],
+    ["Speed lines", "speed_lines", 18],
+    ["Tunnel", "tunnel", 30],
+    ["Heart", "heart", 28],
+    ["Bubbles", "bubbles", 34],
+    ["Arrows", "chevrons", 26, { direction: "right" }],
+    ["Letter rain", "digital_rain", 44],
+    ["Equaliser", "equalizer", 34],
+    ["Voice wave", "soundwave", 28],
+    ["Inside a room", "room", 26, { direction: "left" }],
   ]),
   ...group("Camera", [
     ["Crash zoom", "crash_zoom", 16, { intensity: 0.6 }],
@@ -156,4 +194,6 @@ export const TRANSITION_NAMES: Record<TransitionKind, string> = {
   film_roll: "Film roll", tv_off: "TV off", strobe: "Flicker cut", spotlight: "Spotlight", mirror: "Mirror whip",
   depth_push: "Depth push", card_swap: "Card swap", feed_swipe: "Feed swipe", parallax: "Parallax", glide_blur: "Glide", fluted: "Fluted glass", glass_orb: "Glass orb", light_edge: "Edge of light", curve: "Curved sheets",
   stairs: "Staircase", gradient_wash: "Colour wash", shockwave: "Shockwave", focus_pull: "Focus pull", warp: "Warp", aperture: "Aperture", snapshot: "Snapshot", paper_tear: "Torn page",
+  reels: "Reels", ribbons: "Ribbons", tiles_fall: "Falling tiles", melt: "Melt", dust: "Dust", video_wall: "Video wall", echo_slide: "Echo slide", colour_echo: "Colour echo", shatter: "Shatter", puzzle: "Jigsaw", spiral: "Spiral",
+  shuffle: "Shuffle", jelly_push: "Jelly", drop_in: "Drop in", newspaper: "Newspaper", room: "Inside a room", zipper: "Zip", digital_rain: "Letter rain", tunnel: "Tunnel", heart: "Heart", bubbles: "Bubbles", chevrons: "Arrows", speed_lines: "Speed lines", equalizer: "Equaliser", soundwave: "Voice wave",
 };

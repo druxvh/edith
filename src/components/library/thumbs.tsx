@@ -14,7 +14,7 @@ import { cameraPose } from "@/remotion/fx/camera";
 import { gradeLook } from "@/remotion/fx/grade";
 import { TransitionScene } from "@/remotion/fx/LibraryTransition";
 import { edgeFor, loopLook, MOTION_DEFAULTS, motionLook } from "@/remotion/fx/motion";
-import { DEFAULT_INTENSITY, defaultColor, defaultDirection, transitionLook } from "@/remotion/fx/transitions";
+import { transitionLook, transitionParams } from "@/remotion/fx/transitions";
 import { graphicDef } from "@/remotion/graphics";
 import { LibraryPreview, PREVIEW_FPS } from "@/remotion/LibraryPreview";
 import { getPreset } from "@/remotion/presets";
@@ -66,22 +66,14 @@ const Still = ({ src, style }: { src: string; style?: CSSProperties }) => (
 
 export function TransitionThumb({ template, presetId, playing }: { template: TransitionTemplate; presetId: PresetId; playing: boolean }) {
   // Transitions that hide the cut are blank half way, so those rest a little earlier.
-  const covers = ["dip", "flash", "shutter", "color_panels", "tv_off", "lens", "crash_zoom", "stretch", "spotlight", "curve", "stairs", "shockwave"].includes(template.kind);
+  const covers = ["dip", "flash", "shutter", "color_panels", "tv_off", "lens", "crash_zoom", "stretch", "spotlight", "curve", "stairs", "shockwave", "equalizer", "newspaper", "shatter", "speed_lines"].includes(template.kind);
   const late = ["glass_orb", "depth_push", "parallax", "card_swap", "light_edge"].includes(template.kind);
   const loop = useLoop(playing, 1.6, covers ? 0.3 : late ? 0.55 : 0.46);
   // Holds each still for a moment on either side, so the change itself is easy to read.
   const p = playing ? Math.min(1, Math.max(0, (loop - 0.18) / 0.62)) : loop;
   const { palette } = getPreset(presetId);
   const { kind } = template;
-  const look = transitionLook(kind, p, {
-    direction: template.direction ?? defaultDirection(kind),
-    ease: template.ease ?? "smooth",
-    intensity: template.intensity ?? DEFAULT_INTENSITY,
-    color: template.color ?? defaultColor(kind),
-    accents: [palette.accent, palette.text, palette.background],
-    width: WIDTH,
-    height: HEIGHT,
-  });
+  const look = transitionLook(kind, p, transitionParams(kind, template, palette, { width: WIDTH, height: HEIGHT }));
   return (
     <span className="absolute inset-0 isolate overflow-hidden">
       <TransitionScene look={look} entering={false} aspect={WIDTH / HEIGHT}><Still src={STILL_A} /></TransitionScene>
@@ -239,7 +231,7 @@ export function MotionThumb({ kind, edge, presetId, playing }: { kind: MotionKin
 
 export function LoopThumb({ kind, presetId, playing }: { kind: LoopKind; presetId: PresetId; playing: boolean }) {
   const loop = useLoop(playing, 4, 0.18);
-  return <Sample presetId={presetId} style={loopLook(kind, loop * 120, 30, 0.8, 0.5)} />;
+  return <Sample presetId={presetId} style={loopLook(kind, loop * 120, 30, 0.8, 0.5, { voice: (offset = 0) => Math.max(0, Math.sin((loop * 120 + offset) / 5) * Math.sin((loop * 120 + offset) / 13)) })} />;
 }
 
 export function LookThumb({ look }: { look: Look }) {

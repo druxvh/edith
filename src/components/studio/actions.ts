@@ -366,6 +366,9 @@ export function swapGraphic(template: Pick<GraphicTemplate, "block">, id = selec
   present({ track: "overlay", id });
 }
 
+/** Every setting, set or not, so nothing of the transition that was there before stays behind. */
+const patchOf = ({ kind, direction, ease, intensity, color, color2, pieces, blur, x, y, frames }: Omit<TransitionTemplate, "id" | "name" | "category">) => ({ kind, direction, ease, intensity, color, color2, pieces, blur, x, y, durationInFrames: frames });
+
 /** Puts a transition on a cut: the one given, the selected one, or the nearest to the playhead. */
 export function applyTransition(template: TransitionTemplate, toSegmentId?: string): void {
   const p = project();
@@ -377,14 +380,13 @@ export function applyTransition(template: TransitionTemplate, toSegmentId?: stri
     toast(p.aRollSegments.length < 2 ? "Transitions go on a cut. Split the clip first with ⌘K." : "That cut has no spare footage on both sides for a transition. Trim the clips a little.");
     return;
   }
-  const { kind, direction, ease, intensity, color, frames } = template;
-  editProject((q) => edit.setTransition(q, target, newId("transition"), { kind, direction, ease, intensity, color, durationInFrames: frames }));
+  editProject((q) => edit.setTransition(q, target, newId("transition"), patchOf(template)));
   const placed = project()?.transitions.find((t) => t.toSegmentId === target);
   if (placed) present({ track: "transition", id: placed.id });
 }
 
-export function applyTransitionEverywhere({ kind, direction, ease, intensity, color, frames }: Omit<TransitionTemplate, "id" | "name" | "category">): void {
-  editProject((p) => edit.transitionEverywhere(p, { kind, direction, ease, intensity, color, durationInFrames: frames }, () => newId("transition")));
+export function applyTransitionEverywhere(template: Omit<TransitionTemplate, "id" | "name" | "category">): void {
+  editProject((p) => edit.transitionEverywhere(p, patchOf(template), () => newId("transition")));
 }
 
 /** Plays a transition again, from a moment before it. */
@@ -433,7 +435,7 @@ export function applyLoop(kind: LoopKind, overlayId = selectedOverlay()?.id): vo
     toast("Select a graphic on the timeline first, then choose a loop.");
     return;
   }
-  editProject((q) => edit.updateOverlay(q, overlayId, (o) => ({ ...o, motion: { ...o.motion, loop: kind === "none" ? undefined : { kind, amount: o.motion?.loop?.amount ?? 0.5 } } }) as OverlayBlock));
+  editProject((q) => edit.updateOverlay(q, overlayId, (o) => ({ ...o, motion: { ...o.motion, loop: kind === "none" ? undefined : { ...o.motion?.loop, kind, amount: o.motion?.loop?.amount ?? 0.5 } } }) as OverlayBlock));
   select({ track: "overlay", id: overlayId });
 }
 
@@ -442,7 +444,7 @@ export function previewEdge(overlayId: string, edge: "in" | "out"): void {
   const p = project();
   const overlay = p?.overlays.find((o) => o.id === overlayId);
   if (!p || !overlay || usePlaybackStore.getState().playing) return;
-  const length = (overlay.motion?.[edge]?.durationInFrames ?? 12) + 8;
+  const length = (overlay.motion?.[edge]?.durationInFrames ?? 12) + (overlay.motion?.[edge]?.wait ?? 0) + 8;
   const end = overlay.startFrame + overlay.durationInFrames - 1;
   if (edge === "in") playRange(overlay.startFrame, Math.min(end, overlay.startFrame + length), Math.min(end, overlay.startFrame + length));
   else playRange(Math.max(overlay.startFrame, end - length - 6), end, Math.max(overlay.startFrame, end - length - 6));

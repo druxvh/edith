@@ -23,7 +23,7 @@ const pct = (n: number) => `${(n * 100).toFixed(3)}%`;
 const between = (p: number, from: number, to: number) => clamp01((p - from) / (to - from));
 
 export function modernLook(kind: ModernKind, p: number, params: TransitionParams): TransitionLook {
-  const { direction, intensity, width, height, color, accents } = params;
+  const { direction, intensity, width, height, color, pieces, x: cx, y: cy } = params;
   const curve = params.ease === "smooth" ? "glide" : params.ease;
   const e = ease(curve, p);
   const aspect = width / height;
@@ -34,6 +34,8 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
   const forward = dx + dy > 0;
   const peak = Math.sin(Math.PI * p);
   const second = p >= 0.5;
+  /** From the chosen centre to the corner furthest from it, in heights of the frame. */
+  const far = Math.hypot(Math.max(cx, 1 - cx) * aspect, Math.max(cy, 1 - cy));
   const look = (incoming: CSSProperties, outgoing: CSSProperties = {}, extra: Partial<TransitionLook> = {}): TransitionLook => ({ incoming, outgoing, overlays: [], ...extra });
   const shift = (amount: number) => `translate(${pct(dx * amount)}, ${pct(dy * amount)})`;
   const round = (radius: number) => (radius > 0.3 ? `inset(0 round ${px(radius)})` : undefined);
@@ -170,11 +172,11 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       const between2 = (a: Point[], b: Point[]): Polygon => [...a, ...[...b].reverse()];
       return look(incoming, outgoing, {
         clip: { incoming: toPath([sheet(last)]) },
-        shapes: p > 0.001 && p < 0.999 ? [{ d: drawn([between2(first, next)]), fill: mix(accents[0], "#ffffff", 0.32) }, { d: drawn([between2(next, last)]), fill: accents[0] }] : [],
+        shapes: p > 0.001 && p < 0.999 ? [{ d: drawn([between2(first, next)]), fill: mix(color, "#ffffff", 0.32) }, { d: drawn([between2(next, last)]), fill: color }] : [],
       });
     }
     case "stairs": {
-      const count = horizontal ? 6 : 9;
+      const count = pieces;
       const shapes: Polygon[] = [];
       const inside: Polygon[] = [];
       for (let i = 0; i < count; i++) {
@@ -193,9 +195,9 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
     case "gradient_wash": {
       const front = -0.75 + ease("smooth", p) * 2.5;
       const edge = clamp01(front - 0.02);
-      const tint = [hue(accents[0], 70), hue(accents[0], 35), accents[0]];
+      const tint = [hue(color, 70), hue(color, 35), color];
       const angle = horizontal ? (forward ? 100 : 260) : forward ? 190 : 10;
-      const stops = `transparent 0, ${tint[0]} 24%, ${tint[1]} 40%, ${mix(accents[0], "#ffffff", 0.78)} 52%, ${tint[2]} 64%, ${tint[0]} 78%, transparent 100%`;
+      const stops = `transparent 0, ${tint[0]} 24%, ${tint[1]} 40%, ${mix(color, "#ffffff", 0.78)} 52%, ${tint[2]} 64%, ${tint[0]} 78%, transparent 100%`;
       const inside: Polygon = [at(-0.1, -0.1), at(edge * 1.2 - 0.1, -0.1), at(edge * 1.2 - 0.1, 1.1), at(-0.1, 1.1)];
       return look({ transform: `scale(${(1.07 - e * 0.07).toFixed(4)})` }, { transform: `scale(${(1 + e * 0.06).toFixed(4)})` }, {
         clip: { incoming: edge >= 1 ? undefined : edge <= 0 ? "M0 0Z" : toPath([inside]) },
@@ -204,17 +206,17 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
     }
     case "shockwave": {
       const t = ease("ease_out", p);
-      const reach = Math.hypot(aspect, 1) / 2 + 0.12;
+      const reach = far + 0.12;
       const radius = t * reach;
       const force = (0.3 + intensity * 0.7) * (1 - p) ** 1.5;
-      const ring = (r: number) => drawn([regular(0.5, 0.5, Math.max(0.001, r), 80, aspect)]);
+      const ring = (r: number) => drawn([regular(cx, cy, Math.max(0.001, r), 80, aspect)]);
       const jolt = Math.floor(p * 34);
       const quake = `translate(${px(jitter(jolt) * 26 * force)}, ${px(jitter(jolt + 7) * 26 * force)})`;
       return look(
         { transform: `${quake} scale(${(1 + (1 - t) * (0.27 + intensity * 0.6)).toFixed(4)})`, filter: `brightness(${(1 + (1 - t) * 0.5).toFixed(3)})` },
         { transform: `${quake} scale(${(1 + t * 0.16).toFixed(4)})`, filter: `blur(${px(t * 12)}) brightness(${(1 - t * 0.35).toFixed(3)})` },
         {
-          clip: { incoming: radius >= reach - 0.03 ? undefined : toPath([regular(0.5, 0.5, Math.max(0.001, radius), 80, aspect)]) },
+          clip: { incoming: radius >= reach - 0.03 ? undefined : toPath([regular(cx, cy, Math.max(0.001, radius), 80, aspect)]) },
           split: force * 30 * unit,
           shapes: [
             { d: ring(radius + 0.03), stroke: color, strokeWidth: 90 * (1 - t) + 6, opacity: 0.28 * (1 - t) ** 0.5, blend: "screen" },
@@ -229,10 +231,10 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       const soft = (t: number) => t * (22 + intensity * 60);
       const out = ease("smooth", between(p, 0, 0.6));
       const back = 1 - ease("smooth", between(p, 0.4, 1));
-      const discs: DrawnShape[] = Array.from({ length: 16 }, (_, i) => {
+      const discs: DrawnShape[] = Array.from({ length: pieces }, (_, i) => {
         const size = 0.03 + hash(i * 3) * 0.075;
         const x = hash(i * 7 + 1) + (p - 0.5) * (hash(i) - 0.5) * 0.24;
-        return { d: drawn([regular(x, hash(i * 5 + 2), size * (0.7 + peak * 0.5), 40, aspect)]), fill: i % 3 === 0 ? mix(accents[0], "#ffffff", 0.45) : i % 3 === 1 ? "#FFE9C7" : "#ffffff", opacity: clamp01(peak * 1.7 - 0.7) * (0.14 + hash(i * 11) * 0.3), blend: "screen" };
+        return { d: drawn([regular(x, hash(i * 5 + 2), size * (0.7 + peak * 0.5), 40, aspect)]), fill: i % 3 === 0 ? mix(color, "#ffffff", 0.45) : i % 3 === 1 ? "#FFE9C7" : "#ffffff", opacity: clamp01(peak * 1.7 - 0.7) * (0.14 + hash(i * 11) * 0.3), blend: "screen" };
       });
       return look(
         { transform: `scale(${(1 + back * 0.1).toFixed(4)})`, filter: `blur(${px(soft(back))}) brightness(${(1 + back * 0.25).toFixed(3)}) saturate(${(1 + back * 0.4).toFixed(3)})`, opacity: ease("smooth", between(p, 0.38, 0.62)) },
@@ -251,8 +253,8 @@ export function modernLook(kind: ModernKind, p: number, params: TransitionParams
       );
     }
     case "aperture": {
-      // Eight blades close over the picture and open on the next.
-      const blades = 8;
+      // Blades close over the picture and open on the next.
+      const blades = pieces;
       const closed = second ? 1 - ease("ease_out", between(p, 0.5, 1)) : ease("ease_in", between(p, 0, 0.5));
       const reach = Math.hypot(aspect, 1) / 2 / Math.cos(Math.PI / blades) + 0.02;
       const hole = (1 - closed) * reach;

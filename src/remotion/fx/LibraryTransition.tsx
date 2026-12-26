@@ -48,6 +48,7 @@ export function TransitionScene({ look, entering, aspect, children }: { look: Tr
   const { zIndex, ...style } = entering ? look.incoming : look.outgoing;
   const clip = entering ? look.clip?.incoming : look.clip?.outgoing;
   const markup = entering ? look.svgFilter?.incoming : look.svgFilter?.outgoing;
+  const stage = entering ? look.stageFilter?.incoming : look.stageFilter?.outgoing;
   const split = look.split && Math.abs(look.split) > 0.3 ? look.split : 0;
   const filter = [markup ? `url(#${id}f)` : null, style.filter, split ? `url(#${id}s)` : null].filter(Boolean).join(" ") || undefined;
   const scene = <AbsoluteFill style={{ ...style, filter } as CSSProperties}>{children}</AbsoluteFill>;
@@ -57,10 +58,11 @@ export function TransitionScene({ look, entering, aspect, children }: { look: Tr
   return (
     <AbsoluteFill style={{ zIndex }}>
       {split ? <ChannelSplit id={`${id}s`} offset={split} /> : null}
-      {markup ? (
+      {markup || stage ? (
         <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
-          {/* The markup is written in `drawn-transitions.ts` from numbers only. */}
-          <filter id={`${id}f`} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB" dangerouslySetInnerHTML={{ __html: markup }} />
+          {/* The markup is written in this folder, from numbers only. */}
+          {markup ? <filter id={`${id}f`} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB" dangerouslySetInnerHTML={{ __html: markup }} /> : null}
+          {stage ? <filter id={`${id}t`} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB" dangerouslySetInnerHTML={{ __html: stage }} /> : null}
         </svg>
       ) : null}
       {clip ? (
@@ -68,8 +70,9 @@ export function TransitionScene({ look, entering, aspect, children }: { look: Tr
           <clipPath id={`${id}c`} clipPathUnits="objectBoundingBox"><path d={clip} /></clipPath>
         </svg>
       ) : null}
+      {entering && look.under ? <Shapes shapes={look.under} aspect={aspect} /> : null}
       {/* The cut-out stays still while the scene inside it moves. Always there, so the video is never remounted. */}
-      <AbsoluteFill style={clip ? { clipPath: `url(#${id}c)` } : undefined}>{scene}</AbsoluteFill>
+      <AbsoluteFill style={clip || stage ? { ...(clip && { clipPath: `url(#${id}c)` }), ...(stage && { filter: `url(#${id}t)` }) } : undefined}>{scene}</AbsoluteFill>
       {onTop ? look.overlays.map((overlay, i) => <div key={i} style={overlay} />) : null}
       {onTop && look.shapes ? <Shapes shapes={look.shapes} aspect={aspect} /> : null}
     </AbsoluteFill>

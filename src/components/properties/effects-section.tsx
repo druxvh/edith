@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ChevronDown, ClipboardPaste, Copy, Eye, EyeOff, Plus, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Section, SelectRow, SliderRow } from "@/components/bench/fields";
+import { PointRow, Section, SelectRow, SliderRow } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { Control } from "@/components/properties/motion-form";
 import { openLibrary } from "@/components/studio/actions";
@@ -92,6 +92,7 @@ function EffectItem({ effect, target, first, last, open, onToggle }: { effect: E
   const pace = effect.pace ?? "steady";
   const fades = pace.startsWith("fade");
   const flashes = flashesPerSecond(effect);
+  const aspect = useProjectStore((state) => state.project!.width / state.project!.height);
   return (
     <li className={cn("rounded-lg ring-1 ring-line", open ? "bg-white/4" : "bg-transparent")}>
       <div className="flex h-8 items-center gap-0.5 pr-1 pl-0.5">
@@ -109,7 +110,15 @@ function EffectItem({ effect, target, first, last, open, onToggle }: { effect: E
               <p className="text-xs text-pretty text-muted-foreground">{def.about}</p>
               {flashes > 3 ? <p role="note" className="flex gap-1.5 rounded-md bg-[#ffb84d]/12 p-2 text-xs text-pretty"><TriangleAlert className="mt-px size-3.5 shrink-0 text-[#ffb84d]" aria-hidden="true" />Flashes up to {flashes.toFixed(0)} times a second. More than three can cause seizures in people with photosensitive epilepsy.</p> : null}
               <SliderRow label="Strength" value={effect.amount} min={0} max={1} suffix="%" onChange={(amount) => set({ amount }, "amount")} />
-              {Object.entries(def.fields).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, effect.params[key])} onChange={(value) => editProject((p) => edit.setEffectParam(p, target, effect.id, key, value), { mergeKey: `${effect.id}:${key}` })} />)}
+              {Object.entries(def.fields).map(([key, spec]) => {
+                const { x, y } = def.fields;
+                // A place in the picture is one control, not two.
+                if (x?.type === "number" && y?.type === "number" && (key === "x" || key === "y")) {
+                  if (key === "y") return null;
+                  return <PointRow key={key} label="Place" x={Number(resolveParam(x, effect.params.x))} y={Number(resolveParam(y, effect.params.y))} aspect={aspect} range={[Math.min(x.min, y.min), Math.max(x.max, y.max)]} onChange={(point) => editProject((p) => Object.entries(point).reduce((next, [axis, value]) => edit.setEffectParam(next, target, effect.id, axis, value), p), { mergeKey: `${effect.id}:place` })} />;
+                }
+                return <Control key={key} spec={spec} value={resolveParam(spec, effect.params[key])} onChange={(value) => editProject((p) => edit.setEffectParam(p, target, effect.id, key, value), { mergeKey: `${effect.id}:${key}` })} />;
+              })}
               <SelectRow label="Over time" value={pace} options={EFFECT_PACES.map((value) => ({ value, label: PACE_NAMES[value] }))} onChange={(next) => set({ pace: next === "steady" ? undefined : next })} />
               {pace === "steady" || pace === "voice" ? null : <SliderRow label={fades ? "Fade lasts" : "Speed"} value={effect.tempo ?? 1} min={0.1} max={fades ? 6 : 4} step={0.05} neutral={1} scale={1} precision={2} suffix={fades ? " s" : "×"} onChange={(tempo) => set({ tempo }, "tempo")} />}
             </>

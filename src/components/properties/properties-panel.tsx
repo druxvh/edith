@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { CaptionStyle } from "@/components/properties/caption-style";
 import { EffectsSection } from "@/components/properties/effects-section";
 import { TypefaceRow } from "@/components/properties/typeface-row";
-import { ColorRow, Field, NumberRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
+import { ColorRow, Field, NumberRow, PointRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { KeyframeRow, type KeyedProperty } from "@/components/bench/keyframe-row";
 import { ContentForm } from "@/components/properties/content-form";
@@ -30,7 +30,8 @@ import { EASE_NAMES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES } from "@/
 import { blockLabel, overlayKindName } from "@/lib/library/names";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
-import { DEFAULT_INTENSITY, defaultColor, defaultDirection, TRANSITION_USES } from "@/remotion/fx/transitions";
+import { MOTION_USES, VOICE_LOOPS } from "@/remotion/fx/motion";
+import { DEFAULT_INTENSITY, TRANSITION_USES, transitionParams } from "@/remotion/fx/transitions";
 import { getPreset } from "@/remotion/presets";
 import { currentFrame } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
@@ -331,6 +332,7 @@ function MotionSection({ overlay, fps }: { overlay: OverlayBlock; fps: number })
     editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, motion: { ...o.motion, [edge]: { ...o.motion![edge]!, ...patch } } }) as OverlayBlock), { mergeKey: `${id}:${edge}` });
     previewEdge(id, edge);
   };
+  const setLoop = (patch: { amount?: number; speed?: number }) => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, motion: { ...o.motion, loop: { ...o.motion!.loop!, ...patch } } }) as OverlayBlock), { mergeKey: `${id}:loop` });
   const clear = (edge: "in" | "out") => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, motion: { ...o.motion, [edge]: undefined } }) as OverlayBlock));
   return (
     <Section
@@ -351,7 +353,10 @@ function MotionSection({ overlay, fps }: { overlay: OverlayBlock; fps: number })
             {current && current.kind !== "none" ? (
               <>
                 <SecondsRow label="Length" frames={current.durationInFrames} fps={fps} min={1} onChange={(frames) => setEdge(edge, { durationInFrames: Math.min(Math.max(1, frames), overlay.durationInFrames) })} />
-                <SelectRow label="Easing" value={current.ease} options={EASE_OPTIONS} onChange={(ease) => setEdge(edge, { ease })} />
+                <SecondsRow label={edge === "in" ? "Waits" : "Gone early by"} frames={current.wait ?? 0} fps={fps} onChange={(frames) => setEdge(edge, { wait: Math.min(Math.max(0, frames), overlay.durationInFrames - 2) || undefined })} />
+                {MOTION_USES[current.kind].ease ? <SelectRow label="Easing" value={current.ease} options={EASE_OPTIONS} onChange={(ease) => setEdge(edge, { ease })} /> : null}
+                {MOTION_USES[current.kind].amount ? <SliderRow label={MOTION_USES[current.kind].amount!} value={current.amount ?? 1} min={0} max={3} step={0.05} neutral={1} suffix="%" onChange={(amount) => setEdge(edge, { amount })} /> : null}
+                {MOTION_USES[current.kind].flip ? <Switch label={MOTION_USES[current.kind].flip!} checked={current.flip ?? false} onChange={(flip) => setEdge(edge, { flip: flip || undefined })} /> : null}
               </>
             ) : null}
           </div>
@@ -359,7 +364,10 @@ function MotionSection({ overlay, fps }: { overlay: OverlayBlock; fps: number })
       })}
       <SelectRow label="Loop" value={motion?.loop?.kind ?? "none"} options={LOOP_KINDS.map((value) => ({ value, label: LOOP_NAMES[value] }))} onChange={(kind) => applyLoop(kind, id)} />
       {motion?.loop ? (
-        <SliderRow label="Strength" value={motion.loop.amount} min={0} max={1} suffix="%" onChange={(amount) => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, motion: { ...o.motion, loop: { kind: o.motion!.loop!.kind, amount } } }) as OverlayBlock), { mergeKey: `${id}:loop` })} />
+        <>
+          <SliderRow label="Strength" value={motion.loop.amount} min={0} max={1} neutral={0.5} suffix="%" onChange={(amount) => setLoop({ amount })} />
+          <SliderRow label={VOICE_LOOPS.has(motion.loop.kind) ? "Reacts" : "Speed"} value={motion.loop.speed ?? 1} min={0.1} max={4} step={0.05} neutral={1} scale={1} precision={2} suffix="×" onChange={(speed) => setLoop({ speed })} />
+        </>
       ) : null}
     </Section>
   );
@@ -467,6 +475,9 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
 /* Transitions, captions and sound                                     */
 /* ------------------------------------------------------------------ */
 
+/** A transition with nothing chosen, so that everything is as it comes. */
+const PLAIN = { direction: undefined, ease: undefined, intensity: undefined, color: undefined, color2: undefined, pieces: undefined, blur: undefined, x: undefined, y: undefined } satisfies Partial<TransitionBlock>;
+
 function TransitionProperties({ transition, project }: { transition: TransitionBlock; project: TimelineProject }) {
   const { aRollSegments, sourceDurationInFrames, fps } = project;
   const { id } = transition;
@@ -475,26 +486,31 @@ function TransitionProperties({ transition, project }: { transition: TransitionB
   const preset = getPreset(project.activePresetId);
   const kind = transition.kind === "preset" ? preset.defaultTransition : transition.kind;
   const uses = TRANSITION_USES[kind];
+  const params = transitionParams(kind, transition, preset.palette, project);
   const set = (patch: Partial<Omit<TransitionBlock, "id">>, mergeKey?: string) => editProject((p) => edit.updateTransition(p, id, patch), { mergeKey });
   return (
     <>
       <Heading icon={Shuffle} project={project} target={{ track: "transition", id }} kind="Transition" onPlay={() => replay({ track: "transition", id })} />
-      <Section title="Effect" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("transitions")}>Browse</Button>}>
+      <Section title="Effect" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("transitions")}>Browse</Button>} onReset={() => set(PLAIN)}>
         <SelectRow
           label="Type"
           value={transition.kind}
           options={[{ value: "preset", label: `From the look (${TRANSITION_NAMES[preset.defaultTransition]})` }, ...TRANSITION_KINDS.map((value) => ({ value, label: TRANSITION_NAMES[value] }))]}
-          onChange={(value) => set({ kind: value as TransitionBlock["kind"], direction: undefined, intensity: undefined, color: undefined })}
+          onChange={(value) => set({ ...PLAIN, kind: value as TransitionBlock["kind"] })}
         />
-        {uses.direction ? <Row label="Direction"><Segmented label="Direction" className="flex-1" value={transition.direction ?? defaultDirection(kind)} onChange={(direction) => set({ direction })} options={[{ value: "left", label: "←", name: "Left" }, { value: "right", label: "→", name: "Right" }, { value: "up", label: "↑", name: "Up" }, { value: "down", label: "↓", name: "Down" }]} /></Row> : null}
-        {uses.intensity ? <SliderRow label="Intensity" value={transition.intensity ?? DEFAULT_INTENSITY} min={0} max={1} suffix="%" onChange={(intensity) => set({ intensity }, `${id}:intensity`)} /> : null}
-        {uses.ease ? <SelectRow label="Easing" value={transition.ease ?? "smooth"} options={EASE_OPTIONS} onChange={(ease) => set({ ease })} /> : null}
-        {uses.color ? <ColorRow label="Colour" value={transition.color} inherited={defaultColor(kind)} onChange={(color) => set({ color }, `${id}:color`)} /> : null}
+        {uses.direction ? <Row label="Direction"><Segmented label="Direction" className="flex-1" value={params.direction} onChange={(direction) => set({ direction })} options={[{ value: "left", label: "←", name: "Left" }, { value: "right", label: "→", name: "Right" }, { value: "up", label: "↑", name: "Up" }, { value: "down", label: "↓", name: "Down" }]} /></Row> : null}
+        {uses.pieces ? <SliderRow label={uses.pieces[0]} value={params.pieces} min={uses.pieces[1]} max={uses.pieces[2]} step={1} neutral={uses.pieces[3]} scale={1} onChange={(pieces) => set({ pieces }, `${id}:pieces`)} /> : null}
+        {uses.intensity ? <SliderRow label={uses.intensity === true ? "Intensity" : uses.intensity} value={params.intensity} min={0} max={1} neutral={DEFAULT_INTENSITY} suffix="%" onChange={(intensity) => set({ intensity }, `${id}:intensity`)} /> : null}
+        {uses.blur ? <SliderRow label="Motion blur" value={params.blur} min={0} max={1} suffix="%" onChange={(blur) => set({ blur: blur || undefined }, `${id}:blur`)} /> : null}
+        <SelectRow label="Easing" value={params.ease} options={EASE_OPTIONS} onChange={(ease) => set({ ease })} />
+        {uses.color ? <ColorRow label={uses.color === true ? "Colour" : uses.color} value={transition.color} inherited={params.color} from="As it comes" onChange={(color) => set({ color }, `${id}:color`)} /> : null}
+        {uses.color2 ? <ColorRow label={uses.color2 === true ? "Second colour" : uses.color2} value={transition.color2} inherited={params.color2} from="As it comes" onChange={(color2) => set({ color2 }, `${id}:color2`)} /> : null}
+        {uses.center ? <PointRow label="Opens from" x={params.x} y={params.y} aspect={project.width / project.height} onChange={(point) => set(point, `${id}:point`)} /> : null}
       </Section>
       <Section title="Timing">
         <SecondsRow label="Lasts" frames={Math.min(transition.durationInFrames, max)} fps={fps} min={MIN_TRANSITION_FRAMES} onChange={(frames) => set({ durationInFrames: clamp(2 * Math.round(frames / 2), MIN_TRANSITION_FRAMES, max) }, `${id}:length`)} />
         <p className="text-xs text-pretty text-muted-foreground">Up to {(max / fps).toFixed(2)} s here. It needs spare footage on both sides of the cut at {formatTimecode(aRollSegments[index]?.startFrame ?? 0, fps)}.</p>
-<Button variant="secondary" size="sm" onClick={() => applyTransitionEverywhere({ kind, direction: transition.direction, ease: transition.ease, intensity: transition.intensity, color: transition.color, frames: transition.durationInFrames })}>Use it on every cut</Button>
+<Button variant="secondary" size="sm" onClick={() => applyTransitionEverywhere({ ...transition, kind, frames: transition.durationInFrames })}>Use it on every cut</Button>
       </Section>
     </>
   );
