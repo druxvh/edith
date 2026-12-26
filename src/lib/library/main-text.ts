@@ -44,6 +44,7 @@ export function mainText(overlay: OverlayBlock): MainText | null {
       return null;
     }
     case "media":
+    case "adjustment":
     case "annotation":
     case "countdown":
       return null;

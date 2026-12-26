@@ -4,7 +4,7 @@ import { isLayerOn, isVoiceOn, layerById, videoLayer } from "../lib/edl/layers";
 import { timelineLevels } from "../lib/edl/loudness";
 import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
 import { coversFrame } from "../lib/edl/visibility";
-import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, Speaker, TimelineProject } from "../types/timeline";
+import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
 import { buildClips } from "./clips";
 import { ARollStage } from "./components/ARollStage";
 import { ARollTrack } from "./components/ARollTrack";
@@ -12,6 +12,7 @@ import { Backdrop } from "./components/Backdrop";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { OverlayLayer } from "./components/OverlayLayer";
 import { SoundTrack } from "./components/SoundTrack";
+import { Adjustment, LayerEffects } from "./effects/stack";
 import "./fonts";
 import { LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
@@ -64,7 +65,9 @@ export function MainComposition({ project }: MainCompositionProps) {
   // Editing a chart must not re-render the video track, and vice versa.
   const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow]);
   const on = useMemo(() => new Set(layers.filter((layer) => isLayerOn({ layers }, layer)).map((layer) => layer.id)), [layers]);
-  const visible = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
+  const shown = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
+  const visible = useMemo(() => shown.filter((o) => o.type !== "adjustment"), [shown]);
+  const adjustments = useMemo(() => shown.filter((o): o is OverlayOf<"adjustment"> => o.type === "adjustment"), [shown]);
   const byLayer = useMemo(() => new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id)])), [layers, visible]);
   const covering = useMemo(() => visible.filter(coversFrame), [visible]);
   const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
@@ -82,19 +85,30 @@ export function MainComposition({ project }: MainCompositionProps) {
         <AbsoluteFill style={{ background: theme.palette.background, isolation: "isolate" }}>
           {open || !on.has(footage.id) ? <AbsoluteFill style={{ zIndex: 0 }}>{backdrop === "blur" && aRollSrc && on.has(footage.id) ? <BlurredFootage src={aRollSrc} segments={aRollSegments} sourceDurationInFrames={sourceDurationInFrames} /> : <Backdrop kind={backdrop} />}</AbsoluteFill> : null}
           <AbsoluteFill style={{ ...layerStyle(footage, layers.indexOf(footage)), ...(!on.has(footage.id) && { visibility: "hidden" }) }}>
-            <ARollStage project={stage} overlays={visible}>
-              <MemoARollTrack project={aRoll} muted={voiceMuted} volume={footage.volume ?? 1} />
-            </ARollStage>
+            <LayerEffects effects={footage.effects}>
+              <ARollStage project={stage} overlays={visible}>
+                <MemoARollTrack project={aRoll} muted={voiceMuted} volume={footage.volume ?? 1} />
+              </ARollStage>
+            </LayerEffects>
           </AbsoluteFill>
           {/* Sorted by id: where a layer stands is up to its zIndex. */}
           {[...byLayer].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, blocks]) =>
             blocks.length > 0 ? (
-              <AbsoluteFill key={id} style={layerStyle(layerById(project, id)!, layers.findIndex((l) => l.id === id))}><MemoOverlayLayer overlays={blocks} /></AbsoluteFill>
+              <AbsoluteFill key={id} style={layerStyle(layerById(project, id)!, layers.findIndex((l) => l.id === id))}><LayerEffects effects={layerById(project, id)!.effects}><MemoOverlayLayer overlays={blocks} /></LayerEffects></AbsoluteFill>
             ) : null,
           )}
+          {adjustments.map((overlay) => {
+            const depth = layers.findIndex((l) => l.id === overlay.layer);
+            const layer = layers[depth];
+            return (
+              <Sequence key={overlay.id} from={overlay.startFrame} durationInFrames={overlay.durationInFrames} name="effects" layout="none">
+                <Adjustment overlay={overlay} zIndex={100 - depth} share={layer?.opacity ?? 1} blend={layer?.blend} />
+              </Sequence>
+            );
+          })}
           {layers.map((layer, depth) =>
             layer.kind === "captions" && on.has(layer.id) ? (
-              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} /></AbsoluteFill>
+              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><LayerEffects effects={layer.effects}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} /></LayerEffects></AbsoluteFill>
             ) : null,
           )}
           <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} />

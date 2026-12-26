@@ -3,6 +3,7 @@
 import { AudioLines, Captions, Eye, EyeOff, Film, FlipHorizontal2, Play, Shuffle, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CaptionStyle } from "@/components/properties/caption-style";
+import { EffectsSection } from "@/components/properties/effects-section";
 import { TypefaceRow } from "@/components/properties/typeface-row";
 import { ColorRow, Field, NumberRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
@@ -179,6 +180,7 @@ function LayerProperties({ layer, project }: { layer: Layer; project: TimelinePr
         {sound ? null : <SliderRow label="Opacity" value={layer.opacity ?? 1} min={0} max={1} neutral={1} suffix="%" onChange={(opacity) => set({ opacity: opacity >= 1 ? undefined : opacity }, "opacity")} />}
         {sound || kind === "video" ? null : <SelectRow label="Blending" value={layer.blend ?? "normal"} options={BLENDS.map((value) => ({ value, label: BLEND_NAMES[value] }))} onChange={(blend) => set({ blend: blend === "normal" ? undefined : blend }, "blend")} />}
       </Section>
+      {sound ? null : <EffectsSection key={id} target={{ on: "layer", id }} />}
       <Section title="Switches">
         <Switch label={sound ? "Heard" : "Shown"} hint={sound ? "In the preview and in the exported video" : "In the preview and in the exported video"} checked={!layer.hidden} onChange={(on) => set({ hidden: on ? undefined : true }, "hidden")} />
         {kind === "video" ? <Switch label="Voice" hint="The sound that was recorded with the picture" checked={!layer.muted} onChange={(on) => set({ muted: on ? undefined : true }, "muted")} /> : <Switch label={sound ? "Hear only this" : "Show only this"} hint={sound ? "Other sounds and the voice go quiet" : "Other graphics and captions step aside while you work"} checked={layer.solo ?? false} onChange={(solo) => set({ solo: solo || undefined }, "solo")} />}
@@ -220,12 +222,13 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
   return (
     <>
       <Heading icon={overlayIcon(overlay)} project={project} target={{ track: "overlay", id }} kind={overlayKindName(overlay)} onPlay={() => replay({ track: "overlay", id })} />
-      <Section title="Content"><ContentForm overlay={overlay} /></Section>
-      <Section title="Speaker" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("layouts")}>Browse</Button>} onReset={overlay.stage ? () => applyStage("full") : undefined}>
+      {overlay.type === "adjustment" ? <EffectsSection key={id} target={{ on: "graphic", id }} /> : null}
+      <Section title={overlay.type === "adjustment" ? "Where and when" : "Content"}><ContentForm overlay={overlay} /></Section>
+      {overlay.type === "adjustment" ? null : <Section title="Speaker" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("layouts")}>Browse</Button>} onReset={overlay.stage ? () => applyStage("full") : undefined}>
         <StagePicker value={overlay.stage ?? "full"} onChange={(stage) => applyStage(stage)} />
         <p className="text-xs text-pretty text-muted-foreground">What the speaker’s picture does while this is on screen.</p>
-      </Section>
-      <Section title="Transform" onReset={overlay.transform || overlay.keyframes ? () => editProject((p) => edit.resetTransform(p, id)) : undefined}>
+      </Section>}
+      {overlay.type === "adjustment" && overlay.props.area === "frame" ? null : <Section title="Transform" onReset={overlay.transform || overlay.keyframes ? () => editProject((p) => edit.resetTransform(p, id)) : undefined}>
         <KeyframeRow label="Position" start={startFrame} length={durationInFrames} properties={[keyed("x"), keyed("y")]} onToggle={toggle("x", "y")}>
           <ScrubNumber label="Position X" value={base.x} read={read("x")} onChange={(x) => set("x", x)} /><span className="text-xs text-muted-foreground">X</span>
           <ScrubNumber label="Position Y" value={base.y} read={read("y")} onChange={(y) => set("y", y)} /><span className="text-xs text-muted-foreground">Y</span>
@@ -240,17 +243,20 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
           <ScrubNumber label="Opacity" value={base.opacity * 100} read={read("opacity", 100)} min={0} max={100} suffix=" %" onChange={(opacity) => set("opacity", opacity / 100)} />
         </KeyframeRow>
         {overlay.keyframes ? <KeyframeEase block={overlay} track="overlay" /> : null}
-        <Row label="Side">
+        {overlay.type === "adjustment" ? null : <Row label="Side">
           <Segmented label="Side" className="flex-1" value={overlay.placement} onChange={(placement: Placement) => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, placement })))} options={[{ value: "left", label: "Left" }, { value: "center", label: "Centre" }, { value: "right", label: "Right" }]} />
-        </Row>
-      </Section>
+        </Row>}
+      </Section>}
+      {overlay.type === "adjustment" ? null : <>
       <MotionSection overlay={overlay} fps={fps} />
+      <EffectsSection key={id} target={{ on: "graphic", id }} />
       <Section title="Colours and font" startFolded onReset={overlay.style ? () => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, style: undefined }))) : undefined}>
         <ColorRow label="Accent" value={overlay.style?.accent} inherited={palette.accent} onChange={(accent) => style({ accent })} />
         <ColorRow label="Background" value={overlay.style?.surface} inherited={palette.surface} onChange={(surface) => style({ surface })} />
         <ColorRow label="Text" value={overlay.style?.text} inherited={palette.text} onChange={(text) => style({ text })} />
         <TypefaceRow value={overlay.style?.font} onChange={(font) => style({ font })} />
       </Section>
+      </>}
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveOverlay(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimOverlay(p, id, "end", startFrame + frames), { mergeKey: `${id}:length` })} />
@@ -428,6 +434,7 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
           <SliderRow key={key} label={label} value={grade[key]} min={min} max={1} track={track} onChange={(value) => editProject((p) => edit.setGrade(p, id, { [key]: value }), { mergeKey: `${id}:${key}` })} />
         ))}
       </Section>
+      <EffectsSection key={id} target={{ on: "clip", id }} />
       <Section title="Camera" actions={<Button variant="ghost" size="xs" onClick={() => openLibrary("camera")}>Browse</Button>} onReset={segment.move ? () => editProject((p) => edit.updateSegment(p, id, { move: undefined })) : undefined}>
         <SelectRow label="Move" value={segment.move?.kind ?? "none"} options={CAMERA_MOVES.map((value) => ({ value, label: MOVE_NAMES[value] }))} onChange={(kind) => applyMove(kind, id)} />
         {segment.move ? <SliderRow label="Strength" value={segment.move.amount} min={0} max={1} suffix="%" onChange={(amount) => editProject((p) => edit.updateSegment(p, id, { move: { kind: segment.move!.kind, amount } }), { mergeKey: `${id}:move` })} /> : null}

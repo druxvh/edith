@@ -1,12 +1,12 @@
 import { create } from "zustand";
-import type { BlockRef } from "@/lib/edl/edit";
+import type { BlockRef, EffectSeed } from "@/lib/edl/edit";
 import type { AudioBlock, OverlayBlock } from "@/types/timeline";
 
 export type TrackId = BlockRef["track"];
 /** What the properties panel is about: something on the timeline, or a whole layer. */
 export type Selection = BlockRef | { track: "layer"; id: string } | null;
 export type Tool = "select" | "razor";
-export type LibrarySection = "graphics" | "motion" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
+export type LibrarySection = "graphics" | "motion" | "effects" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
 /** Copied blocks keep their distances, measured from the first one. */
 export interface Clipboard {
   overlays: OverlayBlock[];
@@ -28,6 +28,12 @@ interface UiState {
   reframing: boolean;
   section: LibrarySection;
   clipboard: Clipboard | null;
+  /** Copied effects, ready to be put on something else. */
+  effectClipboard: EffectSeed[] | null;
+  /** The effect that was added last. Properties opens it, because it is the one to be tuned. */
+  freshEffect: string | null;
+  /** Where a click on an effect in the library puts it. */
+  effectPlace: "selected" | "block" | "video";
   /** Horizontal timeline scale. Null means "fit the whole video". */
   pxPerSecond: number | null;
   /** Scale held still during a drag, so a "fit" timeline does not rescale under the pointer. */
@@ -52,6 +58,9 @@ const initial: UiState = {
   reframing: false,
   section: "graphics",
   clipboard: null,
+  effectClipboard: null,
+  freshEffect: null,
+  effectPlace: "selected",
   pxPerSecond: null,
   dragPxPerSecond: null,
   zoom: null,
@@ -78,6 +87,16 @@ export function toggleSelected(ref: BlockRef): void {
   const without = refs.filter((r) => !sameRef(r, ref));
   if (without.length < refs.length) select(without[0] ?? null, without.slice(1));
   else select(ref, refs);
+}
+
+/** Lets go of whatever is no longer there, as when adding it was undone. */
+export function dropMissing(exists: (selection: NonNullable<Selection>) => boolean): void {
+  const { selection, extra, hover } = useUiStore.getState();
+  if (hover && !exists(hover)) useUiStore.setState({ hover: null });
+  if (!selection && extra.length === 0) return;
+  const left = extra.filter(exists);
+  const kept = selection && exists(selection) ? selection : (left.shift() ?? null);
+  if (kept !== selection || left.length !== extra.length) select(kept, left);
 }
 
 export const setHover = (hover: BlockRef | null) => {

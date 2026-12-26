@@ -3,7 +3,7 @@
 import { FileImage, Plus, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Field, NumberRow, ScrubNumber, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
+import { Field, NumberRow, Row, ScrubNumber, SecondsRow, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { MotionForm } from "@/components/properties/motion-form";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,33 @@ import { Input } from "@/components/ui/input";
 import { uploadFile } from "@/lib/client/api";
 import { updateOverlay } from "@/lib/edl/edit";
 import { cn } from "@/lib/utils";
-import { editProject } from "@/store/project-store";
+import { editProject, useProjectStore } from "@/store/project-store";
 import { ANNOTATION_SHAPES, LOWER_THIRD_DESIGNS, TITLE_DESIGNS, type OverlayBlock, type OverlayOf, type OverlayProps, type OverlayType } from "@/types/timeline";
+
+/** Which part of the picture a block of effects changes, and how it comes and goes. */
+function AreaForm({ props, length, patch }: FormProps<"adjustment"> & { length: number }) {
+  const fps = useProjectStore((state) => state.project!.fps);
+  const { area, width, height, feather, inverted, fadeInFrames, fadeOutFrames } = props;
+  return (
+    <>
+      <Row label="Works on">
+        <Segmented label="Works on" className="flex-1" value={area} onChange={(next) => patch("area", { area: next })} options={[{ value: "frame", label: "All" }, { value: "box", label: "Box" }, { value: "ellipse", label: "Oval" }]} />
+      </Row>
+      {area === "frame" ? null : (
+        <>
+          <Row label="Size">
+            <ScrubNumber label="Width" value={width} min={20} max={4000} onChange={(next) => patch("width", { width: Math.round(next) })} /><span className="text-xs text-muted-foreground">W</span>
+            <ScrubNumber label="Height" value={height} min={20} max={4000} onChange={(next) => patch("height", { height: Math.round(next) })} /><span className="text-xs text-muted-foreground">H</span>
+          </Row>
+          <SliderRow label="Soft edge" value={feather} min={0} max={400} step={2} scale={1} onChange={(next) => patch("feather", { feather: next })} />
+          <Switch label="Everywhere but here" hint="Leaves the shape alone and changes the rest" checked={inverted ?? false} onChange={(on) => patch("inverted", { inverted: on || undefined })} />
+        </>
+      )}
+      <SecondsRow label="Fades in over" frames={fadeInFrames} fps={fps} min={0} onChange={(frames) => patch("fadeInFrames", { fadeInFrames: Math.min(Math.max(0, frames), length) })} />
+      <SecondsRow label="Fades out over" frames={fadeOutFrames} fps={fps} min={0} onChange={(frames) => patch("fadeOutFrames", { fadeOutFrames: Math.min(Math.max(0, frames), length) })} />
+    </>
+  );
+}
 
 type Patch<T extends OverlayType> = (field: string, patch: Partial<OverlayProps<T>>) => void;
 interface FormProps<T extends OverlayType> {
@@ -57,6 +82,8 @@ export function ContentForm({ overlay }: { overlay: OverlayBlock }) {
       const patch = patchFor<"typewriter">(overlay);
       return <TextField label="Text" multiline maxLength={200} value={overlay.props.text} onChange={(text) => patch("text", { text })} hint="Longer lines type faster, so they always finish in time to be read." />;
     }
+    case "adjustment":
+      return <AreaForm props={overlay.props} length={overlay.durationInFrames} patch={patchFor<"adjustment">(overlay)} />;
     case "callout":
       return <CalloutForm props={overlay.props} patch={patchFor<"callout">(overlay)} />;
     case "social":

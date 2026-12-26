@@ -162,7 +162,7 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
       <div className="absolute inset-x-0 bottom-0" style={{ height: room }}>
         {segments.map((segment, i) => {
           const speed = speedOf(segment);
-          const treated = segment.grade !== undefined || segment.move !== undefined || segment.stage !== undefined || segment.keyframes !== undefined || segment.zoom > 1;
+          const treated = segment.grade !== undefined || segment.move !== undefined || segment.stage !== undefined || segment.keyframes !== undefined || segment.effects !== undefined || segment.zoom > 1;
           return (
             <Block
               key={segment.id}
@@ -342,7 +342,7 @@ export function GraphicsRow({ layer, ppf }: { layer: Layer; ppf: number }) {
         ppf={ppf}
         icon={<Icon aria-hidden="true" />}
         label={text}
-        badges={overlay.motion !== undefined || overlay.keyframes !== undefined || overlay.stage !== undefined ? "fx" : undefined}
+        badges={overlay.motion !== undefined || overlay.keyframes !== undefined || overlay.stage !== undefined || (overlay.effects !== undefined && overlay.type !== "adjustment") ? "fx" : undefined}
         keys={keysOf(overlay)}
         description={`${overlayKindName(overlay)}: ${text}, starts at ${formatTimecode(overlay.startFrame, fps)}`}
       />

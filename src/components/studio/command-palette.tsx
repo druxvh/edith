@@ -3,8 +3,10 @@
 import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { addGraphic, addMarker, applyRecipe, applyTransition, deleteSelection, duplicateSelection, jumpToEdit, newLayer, openLibrary, rippleTrim, selectAll, splitAtPlayhead } from "@/components/studio/actions";
+import { applyEffect } from "@/components/studio/effect-actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { EFFECT_TEMPLATES } from "@/lib/library/effects";
 import { GRAPHICS } from "@/lib/library/graphics";
 import { MOTION_TEMPLATES } from "@/lib/library/motion";
 import { RECIPES } from "@/lib/library/recipes";
@@ -44,6 +46,7 @@ const ACTIONS: Command[] = [
   { name: "Zoom the timeline out", group: "Timeline", keys: "−", run: () => zoomTimeline("out") },
   { name: "Browse transitions", group: "Library", run: () => openLibrary("transitions") },
   { name: "Browse motion graphics", group: "Library", run: () => openLibrary("motion") },
+  { name: "Browse effects", group: "Library", run: () => openLibrary("effects") },
   { name: "Browse caption styles", group: "Library", run: () => openLibrary("captions") },
   { name: "Browse recipes", group: "Library", run: () => openLibrary("recipes") },
   { name: "Export the video", group: "Project", run: () => setUi({ mode: "export" }) },
@@ -59,6 +62,7 @@ function commands(): Command[] {
     ...WORKSPACES.map((w) => ({ name: `Layout: ${w.name}`, group: "Layout", run: () => openWorkspace(w.id) })),
     ...RECIPES.map((r) => ({ name: `Recipe: ${r.name}`, group: "Recipes", run: () => applyRecipe(r.id) })),
     ...[...GRAPHICS, ...MOTION_TEMPLATES].map((g) => ({ name: `Add ${g.name}`, group: g.category, run: () => addGraphic(g) })),
+    ...EFFECT_TEMPLATES.map((t) => ({ name: `Effect: ${t.name}`, group: t.group, run: () => applyEffect(t) })),
     ...TRANSITIONS.map((t) => ({ name: `Transition: ${t.name}`, group: "Transitions", run: () => applyTransition(t) })),
   ];
 }

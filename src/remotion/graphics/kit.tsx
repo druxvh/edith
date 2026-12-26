@@ -112,17 +112,22 @@ export const LevelsProvider = LevelsContext.Provider;
 const BlockStartContext = createContext(0);
 export const BlockStartProvider = BlockStartContext.Provider;
 
-/** Loudness around the current frame. Without a recording it makes up a believable voice. */
-export function useLevels(): (offset?: number) => number {
+/** Loudness around a frame of the finished video. Without a recording it makes up a believable voice. */
+export function useVoiceAt(timelineFrame: number, local = timelineFrame): (offset?: number) => number {
   const levels = useContext(LevelsContext);
-  const start = useContext(BlockStartContext);
-  const frame = useCurrentFrame();
   return (offset = 0) => {
-    const f = frame + offset;
-    if (levels) return levels.at(start + f);
+    if (levels) return levels.at(timelineFrame + offset);
+    const f = local + offset;
     if (f < 0) return 0;
     const phrase = 0.55 + 0.45 * Math.sin(f / 21) * Math.sin(f / 9.3);
     return clamp01(Math.max(0.04, phrase) * (0.45 + hash(Math.floor(f / 2)) * 0.6));
   };
+}
+
+/** Loudness around the current frame of a graphic. */
+export function useLevels(): (offset?: number) => number {
+  const start = useContext(BlockStartContext);
+  const frame = useCurrentFrame();
+  return useVoiceAt(start + frame, frame);
 }
 export { clamp01, hash };

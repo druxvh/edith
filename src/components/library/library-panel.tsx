@@ -1,18 +1,20 @@
 "use client";
 
-import { Captions, ChefHat, Clapperboard, LayoutTemplate, Palette, Plus, Search, Shapes, Shuffle, Sparkles, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
+import { Captions, ChefHat, Clapperboard, LayoutTemplate, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { Empty } from "@/components/bench/panel";
 import { draggable } from "@/components/library/drag";
 import { PresetThumb } from "@/components/library/preset-thumb";
-import { CaptionThumb, GraphicThumb, LookThumb, LoopThumb, MotionThumb, MoveThumb, RecipeThumb, StageThumb, Tile, TransitionThumb } from "@/components/library/thumbs";
+import { CaptionThumb, EffectThumb, GraphicThumb, LookThumb, LoopThumb, MotionThumb, MoveThumb, RecipeThumb, StageThumb, Tile, TransitionThumb } from "@/components/library/thumbs";
 import { addFile, addGraphic, addSound, applyCaptionStyle, applyLook, applyLoop, applyMotion, applyMove, applyPreset, applyRecipe, applyStage, applyTransition, applyTransitionEverywhere, swapGraphic } from "@/components/studio/actions";
+import { applyEffect, selectedTargets, targetName } from "@/components/studio/effect-actions";
 import { Button } from "@/components/ui/button";
 import { useElementSize } from "@/hooks/use-element-size";
 import { STAGE_NAMES } from "@/lib/edl/stage";
 import { CAPTION_TEMPLATES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES, SOUNDS, type SoundTemplate } from "@/lib/library/animations";
+import { EFFECT_GROUPS, EFFECT_TEMPLATES, type EffectGroup, type EffectTemplate } from "@/lib/library/effects";
 import { GRAPHIC_CATEGORIES, GRAPHICS, type GraphicCategory, type GraphicTemplate } from "@/lib/library/graphics";
 import { MOTION_CATEGORIES, MOTION_TEMPLATES } from "@/lib/library/motion";
 import { RECIPES, type Recipe } from "@/lib/library/recipes";
@@ -27,7 +29,8 @@ import { CAMERA_MOVES, LOOKS, LOOP_KINDS, MOTION_KINDS, STAGES, type PresetId } 
 const SECTIONS: { id: LibrarySection; label: string; icon: LucideIcon }[] = [
   { id: "recipes", label: "Recipes", icon: ChefHat },
   { id: "graphics", label: "Graphics", icon: Shapes },
-  { id: "motion", label: "Motion", icon: WandSparkles },
+  { id: "motion", label: "Motion", icon: Clapperboard },
+  { id: "effects", label: "Effects", icon: WandSparkles },
   { id: "transitions", label: "Transitions", icon: Shuffle },
   { id: "animations", label: "Animate", icon: Sparkles },
   { id: "layouts", label: "Layouts", icon: LayoutTemplate },
@@ -35,7 +38,7 @@ const SECTIONS: { id: LibrarySection; label: string; icon: LucideIcon }[] = [
   { id: "colour", label: "Colour", icon: Palette },
   { id: "camera", label: "Camera", icon: Video },
   { id: "sounds", label: "Sounds", icon: Volume2 },
-  { id: "looks", label: "Looks", icon: Clapperboard },
+  { id: "looks", label: "Looks", icon: SwatchBook },
 ];
 
 const matches = (query: string, ...words: string[]) => {
@@ -149,6 +152,8 @@ function SectionView({ section }: { section: LibrarySection }) {
       return <GraphicsSection presetId={presetId} />;
     case "motion":
       return <MotionSection presetId={presetId} />;
+    case "effects":
+      return <EffectsSection presetId={presetId} />;
     case "transitions":
       return <TransitionsSection presetId={presetId} />;
     case "animations":
@@ -261,6 +266,45 @@ function MotionSection({ presetId }: { presetId: PresetId }) {
       <Chips label="Motion graphic types" options={MOTION_CATEGORIES} value={category} onChange={setCategory} />
       {category === "Backdrops" ? <Hint>Drag one below the Video layer and give a clip a layout, and it fills the space around the speaker.</Hint> : null}
       <Grid>{MOTION_TEMPLATES.filter((g) => g.category === category).map((template) => <GraphicTile key={template.id} template={template} presetId={presetId} swap={swap} />)}</Grid>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Effects                                                             */
+/* ------------------------------------------------------------------ */
+
+const EffectTile = ({ template, presetId }: { template: EffectTemplate; presetId: PresetId }) => (
+  <Tile name={template.name} item={{ kind: "effect", id: template.id }} hint={`${template.about} Click to use it, or drag it onto a clip, a graphic or a layer`} onUse={() => applyEffect(template)}>
+    {(playing) => <EffectThumb template={template} presetId={presetId} playing={playing} />}
+  </Tile>
+);
+
+/** Says in words where the next click will put an effect. */
+function useEffectPlace(): string {
+  const place = useUiStore((state) => state.effectPlace);
+  const selection = useUiStore((state) => state.selection);
+  const extra = useUiStore((state) => state.extra.length);
+  const project = useProjectStore((state) => state.project)!;
+  if (place === "video") return "On all of the footage, for the whole video.";
+  if (place === "block") return "On a block of its own at the playhead, over everything behind it.";
+  const [first] = selectedTargets(selection);
+  if (!first) return "Nothing is selected, so it gets a block of its own at the playhead.";
+  return extra > 0 ? `On the ${extra + 1} selected items.` : `On ${targetName(project, first)}.`;
+}
+
+function EffectsSection({ presetId }: { presetId: PresetId }) {
+  const [group, setGroup] = useState<EffectGroup>("Mixes");
+  const place = useUiStore((state) => state.effectPlace);
+  const where = useEffectPlace();
+  return (
+    <>
+      <Segmented label="Where an effect goes" value={place} onChange={(effectPlace) => setUi({ effectPlace })} className="mb-1.5" options={[{ value: "selected", label: "Selection" }, { value: "block", label: "Own block" }, { value: "video", label: "All footage" }]} />
+      <p aria-live="polite" className="mb-2.5 px-0.5 text-xs text-pretty text-muted-foreground">{where}</p>
+      <Chips label="Effect types" options={EFFECT_GROUPS} value={group} onChange={setGroup} />
+      {group === "Areas" ? <Hint>These work on part of the picture. Drag the shape over what matters, and key its position to follow it.</Hint> : null}
+      {group === "Graphics" ? <Hint>Made for one graphic. Select it first.</Hint> : null}
+      <Grid>{EFFECT_TEMPLATES.filter((t) => t.group === group).map((template) => <EffectTile key={template.id} template={template} presetId={presetId} />)}</Grid>
     </>
   );
 }
@@ -402,6 +446,7 @@ function SearchResults({ query }: { query: string }) {
   const graphics = GRAPHICS.filter((g) => matches(query, g.name, g.category, g.block.type.replace(/_/g, " ")));
   const motion = MOTION_TEMPLATES.filter((g) => matches(query, g.name, g.category, "motion", g.block.type === "motion" ? g.block.props.kind.replace(/_/g, " ") : ""));
   const transitions = TRANSITIONS.filter((t) => matches(query, t.name, t.category, "transition"));
+  const effects = EFFECT_TEMPLATES.filter((t) => matches(query, t.name, t.about, t.group, "effect", ...t.seeds.map((e) => e.kind.replace(/_/g, " "))));
   const motions = MOTION_KINDS.filter((kind) => matches(query, MOTION_NAMES[kind], "animation entrance"));
   const looks = LOOKS.filter((look) => matches(query, LOOK_NAMES[look], "colour color look"));
   const moves = CAMERA_MOVES.filter((move) => matches(query, MOVE_NAMES[move], "camera"));
@@ -412,6 +457,7 @@ function SearchResults({ query }: { query: string }) {
   const groups: [string, ReactNode[]][] = [
     ["Graphics", graphics.map((template) => <GraphicTile key={template.id} template={template} presetId={presetId} />)],
     ["Motion graphics", motion.map((template) => <GraphicTile key={template.id} template={template} presetId={presetId} />)],
+    ["Effects", effects.map((template) => <EffectTile key={template.id} template={template} presetId={presetId} />)],
     ["Transitions", transitions.map((template) => <TransitionTile key={template.id} template={template} presetId={presetId} />)],
     ["Entrances", motions.map((kind) => <Tile key={kind} name={MOTION_NAMES[kind]} item={{ kind: "motion", edge: "in", motion: kind }} onUse={() => applyMotion("in", kind)}>{(playing) => <MotionThumb kind={kind} edge="in" presetId={presetId} playing={playing} />}</Tile>)],
     ["Layouts", stages.map((stage) => <Tile key={stage} name={STAGE_NAMES[stage]} item={{ kind: "stage", stage }} onUse={() => applyStage(stage)}>{() => <StageThumb stage={stage} presetId={presetId} />}</Tile>)],

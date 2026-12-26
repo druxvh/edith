@@ -1,4 +1,4 @@
-import { AppWindow, ArrowDownRight, AudioLines, ChartColumnBig, ChartLine, ChartPie, ChartSpline, Hash, Heading, ImageIcon, Images, Keyboard, ListChecks, ListOrdered, MessageSquare, PanelsTopLeft, PencilLine, Quote, Scale, Shapes, Sparkles, SunMedium, Timer, Type, UserRound, UserRoundPlus, Video, Wallpaper, WholeWord, type LucideIcon } from "lucide-react";
+import { AppWindow, ArrowDownRight, AudioLines, ChartColumnBig, ChartLine, ChartPie, ChartSpline, Hash, Heading, ImageIcon, Images, Keyboard, ListChecks, ListOrdered, MessageSquare, PanelsTopLeft, PencilLine, Quote, Scale, Shapes, Sparkles, SunMedium, Timer, Type, UserRound, UserRoundPlus, Video, Wallpaper, WandSparkles, WholeWord, type LucideIcon } from "lucide-react";
 import { graphicDef } from "@/remotion/graphics";
 import type { MotionCategory } from "@/remotion/graphics/define";
 import type { OverlayBlock, OverlayType } from "@/types/timeline";
@@ -6,7 +6,7 @@ import type { OverlayBlock, OverlayType } from "@/types/timeline";
 const ICONS: Record<OverlayType, LucideIcon> = {
   stat_counter: Hash, bar_chart: ChartColumnBig, donut_chart: ChartPie, lower_third: UserRound, progress_steps: ListOrdered, kinetic_quote: Quote, broll_card: Images,
   title_card: Heading, text: Type, line_chart: ChartLine, comparison: Scale, checklist: ListChecks, callout: ArrowDownRight, social: UserRoundPlus, message: MessageSquare,
-  countdown: Timer, typewriter: Keyboard, media: ImageIcon, annotation: Shapes, motion: Sparkles,
+  countdown: Timer, typewriter: Keyboard, media: ImageIcon, annotation: Shapes, motion: Sparkles, adjustment: WandSparkles,
 };
 const MOTION_ICONS: Record<MotionCategory, LucideIcon> = {
   "Text effects": WholeWord, Glass: PanelsTopLeft, Data: ChartSpline, Sketch: PencilLine, Accents: SunMedium, Story: ListOrdered, Mockups: AppWindow, Camera: Video, Sound: AudioLines, Social: UserRoundPlus, Backdrops: Wallpaper,

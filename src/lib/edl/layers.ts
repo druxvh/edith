@@ -1,4 +1,4 @@
-import type { Label, Layer, LayerKind, TimelineProject } from "../../types/timeline";
+import type { Label, Layer, LayerKind, LayerRole, OverlayType, TimelineProject } from "../../types/timeline";
 import { clamp } from "./time";
 
 /**
@@ -26,7 +26,16 @@ export const defaultLayers = (): Layer[] => [
 
 /** What a layer is tinted with until someone picks a colour for it. */
 export const DEFAULT_LABEL: Record<LayerKind, Label> = { graphics: "violet", captions: "amber", video: "cyan", sound: "green" };
-export const labelOf = (layer: Layer): Label => layer.label ?? DEFAULT_LABEL[layer.kind];
+const ROLE_LABEL: Partial<Record<LayerRole, Label>> = { text: "blue", media: "orange", effects: "rose", voice: "grey" };
+export const labelOf = (layer: Layer): Label => layer.label ?? (layer.role && ROLE_LABEL[layer.role]) ?? DEFAULT_LABEL[layer.kind];
+
+export const ROLE_NAMES: Record<LayerRole, string> = { graphics: "Graphics", text: "Text", media: "Pictures and video", effects: "Effects", music: "Music", voice: "Voice-over", sound: "Sound" };
+/** Sound sits at the bottom of the timeline, everything else is drawn. */
+export const kindOfRole = (role: LayerRole): "graphics" | "sound" => (role === "music" || role === "voice" || role === "sound" ? "sound" : "graphics");
+
+const TEXT_TYPES = new Set<OverlayType>(["text", "typewriter", "kinetic_quote", "title_card", "lower_third", "callout"]);
+/** The kind of layer a graphic belongs on. Anything may be put anywhere by hand. */
+export const roleOfType = (type: OverlayType): LayerRole | undefined => (type === "adjustment" ? "effects" : type === "media" || type === "broll_card" ? "media" : TEXT_TYPES.has(type) ? "text" : undefined);
 
 type WithLayers = Pick<TimelineProject, "layers">;
 export const layerById = (project: WithLayers, id: string): Layer | undefined => project.layers.find((layer) => layer.id === id);
@@ -61,9 +70,10 @@ const withLayers = (project: TimelineProject, layers: Layer[]): TimelineProject 
  * Adds an empty layer: graphics in front of the other graphics but behind the captions, sound
  * at the end. `index` puts it somewhere else.
  */
-export function addLayer(project: TimelineProject, kind: "graphics" | "sound", id: string, options: { name?: string; index?: number } = {}): TimelineProject {
+export function addLayer(project: TimelineProject, kind: "graphics" | "sound", id: string, options: { name?: string; index?: number; role?: LayerRole; label?: Label } = {}): TimelineProject {
   if (project.layers.length >= MAX_LAYERS || layerById(project, id)) return project;
-  const layer: Layer = { id, kind, name: options.name ?? freshName(project, kind === "sound" ? "Sound" : "Graphics") };
+  const role = options.role;
+  const layer: Layer = { id, kind, name: freshName(project, options.name ?? (role ? ROLE_NAMES[role] : kind === "sound" ? "Sound" : "Graphics")), ...(role && role !== "graphics" && role !== "sound" && { role }), ...(options.label && { label: options.label }) };
   const firstGraphics = project.layers.findIndex((l) => l.kind === "graphics");
   const home = kind === "sound" ? project.layers.length : firstGraphics === -1 ? project.layers.findIndex((l) => l.kind === "video") : firstGraphics;
   const next = [...project.layers];

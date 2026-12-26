@@ -7,6 +7,7 @@ import { layerById } from "./layers";
  * to the whole video; the rest is grouped by what it changes and gathered here.
  */
 export * from "./caption-edit";
+export * from "./effects-edit";
 export * from "./overlays";
 export * from "./segment-edit";
 export * from "./sound-edit";

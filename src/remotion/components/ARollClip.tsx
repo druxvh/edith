@@ -5,6 +5,7 @@ import { speedOf } from "../../lib/edl/segments";
 import { centreOn, followsSpeaker, subjectAt } from "../../lib/edl/subject";
 import type { ARollSegment, TimelineProject } from "../../types/timeline";
 import type { Clip } from "../clips";
+import { EffectStack } from "../effects/stack";
 import { cameraPose, coverScale } from "../fx/camera";
 import { gradeLook } from "../fx/grade";
 import { useCanvas, useTheme } from "../theme";
@@ -83,6 +84,7 @@ export function ARollClip({ clip, src, muted, contain, level, framing: how }: { 
 
   return (
     <AbsoluteFill style={{ ...box, overflow: "hidden", isolation: "isolate" }}>
+      <EffectStack effects={segment.effects} at={at} length={segment.durationInFrames} timelineFrame={segment.startFrame + at}>
       {src && !failed ? (
         // Turned round as a whole, so a mirrored picture stays where its framing put it.
         <AbsoluteFill style={segment.mirrored ? { transform: "scaleX(-1)" } : undefined}>
@@ -108,6 +110,7 @@ export function ARollClip({ clip, src, muted, contain, level, framing: how }: { 
         </AbsoluteFill>
       ) : null}
       {grade.layers.map((layer, i) => <AbsoluteFill key={i} style={layer} />)}
+      </EffectStack>
     </AbsoluteFill>
   );
 }

@@ -9,6 +9,7 @@ import { heldItem } from "@/components/library/drag";
 import { dragCaptions, dragOnCanvas, NO_GUIDES, type Guides } from "@/components/monitor/canvas-drag";
 import { HoverBox, TransformBox } from "@/components/monitor/transform-box";
 import { addFile, addGraphic, applyFix, applyLook, applyMotion, applyMove, applyStage, applyTransition, jumpToEdit, nudgeOnCanvas, reveal } from "@/components/studio/actions";
+import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
 import { templateById } from "@/components/timeline/timeline";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -22,6 +23,7 @@ import { segmentAt } from "@/lib/edl/segments";
 import { clamp, formatTimecode } from "@/lib/edl/time";
 import { visibilityOf, type Visibility } from "@/lib/edl/visibility";
 import { blockLabel, overlayLabel, shorten } from "@/lib/library/names";
+import { effectTemplate } from "@/lib/library/effects";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { graphicDef } from "@/remotion/graphics";
 import { MainComposition } from "@/remotion/MainComposition";
@@ -33,7 +35,7 @@ import { MAX_ZOOM, type OverlayBlock } from "@/types/timeline";
 const ZOOMS = ["fit", "0.25", "0.5", "0.75", "1", "1.5"] as const;
 
 /** Dressing that fills the frame but lets the picture through is picked on the timeline, or it would swallow every click. */
-const letsThrough = (overlay: OverlayBlock) => overlay.type === "motion" && graphicDef(overlay.props.kind)?.layout === "fill" && overlay.props.params.cover !== true && !overlay.props.kind.startsWith("backdrop_");
+const letsThrough = (overlay: OverlayBlock) => (overlay.type === "adjustment" ? overlay.props.area === "frame" || overlay.props.inverted === true : false) || overlay.type === "motion" && graphicDef(overlay.props.kind)?.layout === "fill" && overlay.props.params.cover !== true && !overlay.props.kind.startsWith("backdrop_");
 
 export function ProgramMonitor() {
   const project = useProjectStore((state) => state.project)!;
@@ -170,6 +172,13 @@ export function ProgramMonitor() {
         const template = templateById(item.id)!;
         const whole = (template.block.type === "motion" && graphicDef(template.block.props.kind)?.layout === "fill") || template.block.type === "title_card" || template.block.type === "kinetic_quote" || (template.block.type === "media" && template.block.props.fit === "full");
         return addGraphic(template, whole ? {} : { position });
+      }
+      case "effect": {
+        const template = effectTemplate(item.id)!;
+        if (template.area) return void addEffectBlock(template, { position });
+        if (target?.track === "overlay" && template.on.includes("graphic")) return applyEffect(template, "selected", [{ on: "graphic", id: target.id }]);
+        const clip = segmentAt(project.aRollSegments, currentFrame());
+        return applyEffect(template, "block", clip && template.on.includes("picture") ? [{ on: "clip", id: clip.id }] : undefined);
       }
       case "transition":
         return applyTransition(TRANSITIONS.find((t) => t.id === item.id)!);

@@ -23,7 +23,8 @@ export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
   return Object.entries(def.fields).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
 }
 
-function Control({ spec, value, onChange }: { spec: Field; value: Param; onChange: (value: Param) => void }) {
+/** One setting, drawn the way its field asks for. Effects use it as well. */
+export function Control({ spec, value, onChange }: { spec: Field; value: Param; onChange: (value: Param) => void }) {
   switch (spec.type) {
     case "text":
       return <TextField label={spec.label} multiline={spec.long || String(value).length > 34} maxLength={spec.max ?? 200} value={String(value)} onChange={onChange} />;

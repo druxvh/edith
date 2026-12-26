@@ -2,8 +2,9 @@
 
 import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Pencil, Play, Scissors, Trash2 } from "lucide-react";
 import { applyStage, applyTransitionEverywhere, bringForward, copySelection, deleteSelection, duplicateSelection, newLayer, openLibrary, openPanel, paste, replay, rippleTrim, splitAtPlayhead } from "@/components/studio/actions";
+import { copyEffects, everyClipLike, pasteEffects } from "@/components/studio/effect-actions";
 import { ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from "@/components/ui/context-menu";
-import { applyToAllSegments, mergeCaption, resetTransform, setSpeed } from "@/lib/edl/edit";
+import { applyToAllSegments, clearEffects, effectsOf, mergeCaption, resetTransform, setSpeed } from "@/lib/edl/edit";
 import { STAGE_NAMES } from "@/lib/edl/stage";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { useUiStore } from "@/store/ui-store";
@@ -14,6 +15,7 @@ export function BlockMenu() {
   const selection = useUiStore((state) => state.selection);
   const several = useUiStore((state) => state.extra.length > 0);
   const clipboard = useUiStore((state) => state.clipboard);
+  const effectClipboard = useUiStore((state) => state.effectClipboard);
   const project = useProjectStore((state) => state.project)!;
   const pasteItem = <ContextMenuItem disabled={!clipboard} shortcut="⌘V" onSelect={() => paste()}><ClipboardPaste />Paste at the playhead</ContextMenuItem>;
   const split = <ContextMenuItem shortcut="⌘K" onSelect={splitAtPlayhead}><Scissors />Split at the playhead</ContextMenuItem>;
@@ -38,6 +40,16 @@ export function BlockMenu() {
     </>
   );
   if (several) return <>{copies}<ContextMenuSeparator />{remove}</>;
+  const holds = track === "aroll" || track === "overlay" ? { on: track === "aroll" ? ("clip" as const) : ("graphic" as const), id } : null;
+  const effects = holds ? (
+    <ContextMenuSub label="Effects">
+      <ContextMenuItem onSelect={() => openLibrary("effects")}>Add from the library</ContextMenuItem>
+      <ContextMenuItem disabled={effectsOf(project, holds).length === 0} onSelect={() => copyEffects(holds)}>Copy effects</ContextMenuItem>
+      <ContextMenuItem disabled={!effectClipboard} onSelect={() => pasteEffects([holds])}>Paste effects</ContextMenuItem>
+      {holds.on === "clip" ? <ContextMenuItem disabled={effectsOf(project, holds).length === 0} onSelect={() => everyClipLike(id)}>Use on every clip</ContextMenuItem> : null}
+      <ContextMenuItem disabled={effectsOf(project, holds).length === 0} onSelect={() => editProject((p) => clearEffects(p, holds))}>Remove all effects</ContextMenuItem>
+    </ContextMenuSub>
+  ) : null;
   const edit = <ContextMenuItem onSelect={() => openPanel("properties")}><Pencil />Edit in Properties</ContextMenuItem>;
 
   if (track === "aroll") {
@@ -54,6 +66,7 @@ export function BlockMenu() {
         <ContextMenuSub label="Speaker layout">
           {STAGES.map((stage) => <ContextMenuItem key={stage} onSelect={() => applyStage(stage, id)}>{STAGE_NAMES[stage]}</ContextMenuItem>)}
         </ContextMenuSub>
+        {effects}
         <ContextMenuItem onSelect={() => openLibrary("colour")}>Choose a colour look</ContextMenuItem>
         <ContextMenuItem onSelect={() => editProject((p) => applyToAllSegments(p, id, "grade"))}>Use this colour on every clip</ContextMenuItem>
         <ContextMenuSeparator />
@@ -97,6 +110,7 @@ export function BlockMenu() {
           <ContextMenuSeparator />
           <ContextMenuItem onSelect={() => bringForward(id, "front")}><ArrowUpToLine />Bring to the front</ContextMenuItem>
           <ContextMenuItem onSelect={() => bringForward(id, "back")}><ArrowDownToLine />Send back</ContextMenuItem>
+          {effects}
           <ContextMenuItem onSelect={() => openLibrary("animations")}>Choose an animation</ContextMenuItem>
           <ContextMenuItem onSelect={() => editProject((p) => resetTransform(p, id))}>Reset position and keyframes</ContextMenuItem>
         </>

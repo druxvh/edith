@@ -86,6 +86,12 @@ export function visibilityOf(project: TimelineProject, ref: BlockRef, frame: num
   if (opacity < 0.05) return no("It is fully transparent at this moment.", "Reset opacity", { kind: "opacity", id: overlay.id });
   const unit = Math.min(project.width, project.height) / 1080;
   if (Math.abs(x) * unit > project.width * 0.95 || Math.abs(y) * unit > project.height * 0.95 || scale < 0.03) return no("It has been moved outside the frame.", "Bring it back", { kind: "recenter", id: overlay.id });
+  if (overlay.type === "adjustment") {
+    const effects = overlay.effects ?? [];
+    if (effects.length === 0) return no("It has no effects yet. Add one in Properties.");
+    if (effects.every((e) => e.off || e.amount === 0)) return no("All of its effects are switched off.");
+    return depth > depthOf(project, videoLayer(project).id) ? no("It is behind the video, so it has nothing to change.", "Bring to front", { kind: "front", id: overlay.id }) : { seen: true };
+  }
   if (depth > depthOf(project, videoLayer(project).id) && stageAt(project, frame) === "full") return no("It is behind the video.", "Bring to front", { kind: "front", id: overlay.id });
   if (covering) return no("Another full-screen graphic covers it.", "Bring to front", { kind: "front", id: overlay.id });
   return { seen: true };

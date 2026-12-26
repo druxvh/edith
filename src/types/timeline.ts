@@ -309,6 +309,52 @@ export const MotionGraphicPropsSchema = z.object({
   params: z.record(z.string().max(40), ParamSchema),
 });
 
+/* ------------------------------------------------------------------ */
+/* Effects                                                             */
+/* ------------------------------------------------------------------ */
+
+/** How an effect's strength behaves while it plays. */
+export const EFFECT_PACES = ["steady", "fade_in", "fade_out", "fade_both", "pulse", "flicker", "voice"] as const;
+export const EffectPaceSchema = z.enum(EFFECT_PACES);
+export type EffectPace = z.infer<typeof EffectPaceSchema>;
+
+/**
+ * One effect in a stack. What it draws, its settings and their limits live with the effect
+ * (`src/remotion/effects`), so a project from a newer version still opens with it left out.
+ */
+export const EffectSchema = z.object({
+  id: z.string().min(1),
+  kind: z.string().min(1).max(40),
+  /** Switched off, with its settings kept. */
+  off: z.boolean().optional(),
+  /** Strength. At 0 the picture is untouched. */
+  amount: z.number().min(0).max(1),
+  pace: EffectPaceSchema.optional(),
+  /** Seconds for a fade, speed for anything that repeats. */
+  tempo: z.number().min(0.1).max(10).optional(),
+  /** Only what differs from the effect's defaults needs to be here. */
+  params: z.record(z.string().max(40), ParamSchema),
+});
+export type Effect = z.infer<typeof EffectSchema>;
+export const MAX_EFFECTS = 12;
+export const EffectsSchema = z.array(EffectSchema).max(MAX_EFFECTS);
+
+/** Where a block of effects works. Boxes and ellipses can be moved, turned and keyed like any graphic. */
+export const AREAS = ["frame", "box", "ellipse"] as const;
+export type Area = (typeof AREAS)[number];
+export const AdjustmentPropsSchema = z.object({
+  area: z.enum(AREAS),
+  /** Size of a box or an ellipse, in pixels of the 1080px design. */
+  width: z.number().min(20).max(4000),
+  height: z.number().min(20).max(4000),
+  /** Softness of its edge. */
+  feather: z.number().min(0).max(400),
+  /** Works everywhere except inside the area. */
+  inverted: z.boolean().optional(),
+  fadeInFrames: z.number().int().min(0),
+  fadeOutFrames: z.number().int().min(0),
+});
+
 /** What the AI Director may place. The rest are for people, from the library. */
 export const AI_OVERLAY_TYPES = [
   "stat_counter",
@@ -335,6 +381,7 @@ export const OVERLAY_TYPES = [
   "media",
   "annotation",
   "motion",
+  "adjustment",
 ] as const;
 export const OverlayTypeSchema = z.enum(OVERLAY_TYPES);
 export type OverlayType = z.infer<typeof OverlayTypeSchema>;
@@ -365,6 +412,11 @@ export type Blend = z.infer<typeof BlendSchema>;
 
 const itemName = z.string().max(60);
 
+/** What a layer is meant for. It only decides its icon, its hint and what lands on it by itself; anything may go on it. */
+export const LAYER_ROLES = ["graphics", "text", "media", "effects", "music", "voice", "sound"] as const;
+export const LayerRoleSchema = z.enum(LAYER_ROLES);
+export type LayerRole = z.infer<typeof LayerRoleSchema>;
+
 /**
  * One row of the timeline. The list runs from the front of the picture to the back, then
  * sound. There is always exactly one captions layer and one video layer.
@@ -373,6 +425,7 @@ export const LayerSchema = z.object({
   id: z.string().min(1),
   kind: LayerKindSchema,
   name: itemName,
+  role: LayerRoleSchema.optional(),
   label: LabelSchema.optional(),
   /** Not drawn, or for a sound layer not heard, in the preview and in exports. */
   hidden: z.boolean().optional(),
@@ -384,8 +437,12 @@ export const LayerSchema = z.object({
   opacity: z.number().min(0).max(1).optional(),
   blend: BlendSchema.optional(),
   volume: z.number().min(0).max(2).optional(),
+  /** On everything the layer holds, for the whole video. */
+  effects: EffectsSchema.optional(),
   /** Row height in the timeline, in pixels. */
   height: z.number().int().min(20).max(200).optional(),
+  /** Shown as a thin strip in the timeline, to save room. */
+  folded: z.boolean().optional(),
 });
 export type Layer = z.infer<typeof LayerSchema>;
 
@@ -467,6 +524,7 @@ const overlayBase = {
   keyframes: z.partialRecord(z.enum(TRANSFORM_KEYS), z.array(KeyframeSchema)).optional(),
   motion: MotionSchema.optional(),
   style: StyleOverrideSchema.optional(),
+  effects: EffectsSchema.optional(),
 };
 
 export const OverlayBlockSchema = z.discriminatedUnion("type", [
@@ -490,6 +548,8 @@ export const OverlayBlockSchema = z.discriminatedUnion("type", [
   z.object({ ...overlayBase, type: z.literal("media"), props: MediaPropsSchema }),
   z.object({ ...overlayBase, type: z.literal("annotation"), props: AnnotationPropsSchema }),
   z.object({ ...overlayBase, type: z.literal("motion"), props: MotionGraphicPropsSchema }),
+  /** Nothing of its own to see: its effects change whatever is behind it. */
+  z.object({ ...overlayBase, type: z.literal("adjustment"), props: AdjustmentPropsSchema }),
 ]);
 export type OverlayBlock = z.infer<typeof OverlayBlockSchema>;
 export type OverlayOf<T extends OverlayType> = Extract<OverlayBlock, { type: T }>;
@@ -561,6 +621,7 @@ export const ARollSegmentSchema = z.object({
   move: z.object({ kind: CameraMoveSchema, amount: strength }).optional(),
   /** How the speaker sits in the frame during this clip, when no graphic asks for something else. */
   stage: StageSchema.optional(),
+  effects: EffectsSchema.optional(),
   keyframes: z.partialRecord(z.enum(FRAMING_KEYS), z.array(KeyframeSchema)).optional(),
 });
 export type ARollSegment = z.infer<typeof ARollSegmentSchema>;

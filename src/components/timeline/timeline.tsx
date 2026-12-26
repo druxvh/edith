@@ -5,6 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { IconButton } from "@/components/bench/icon-button";
 import { heldItem } from "@/components/library/drag";
 import { addFile, addGraphic, addMarker, addSound, applyLook, applyLoop, applyMotion, applyMove, applyStage, applyTransition, deleteSelection, duplicateSelection, newId, newLayer, splitAtPlayhead } from "@/components/studio/actions";
+import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
 import { BlockMenu } from "@/components/timeline/block-menu";
 import { clock, rowAt, snap, SNAP_PX, snapPoints, type DragSurface, type RowTarget } from "@/components/timeline/drag";
 import { LayerHeader } from "@/components/timeline/layer-header";
@@ -20,8 +21,10 @@ import { addLayer, isLayerOn, labelOf } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
 import { clamp, formatClock, formatTimecode } from "@/lib/edl/time";
 import { SOUNDS } from "@/lib/library/animations";
+import { effectTemplate } from "@/lib/library/effects";
 import { GRAPHICS } from "@/lib/library/graphics";
 import { MOTION_TEMPLATES } from "@/lib/library/motion";
+import { blockLabel } from "@/lib/library/names";
 import { TRANSITIONS } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
 import { setPreference, useLayout } from "@/store/layout-store";
@@ -352,7 +355,26 @@ function Lanes() {
       setDropping(video);
       return;
     }
-    if (item && item.kind !== "graphic" && item.kind !== "sound") {
+    if (item?.kind === "effect") {
+      const template = effectTemplate(item.id);
+      const under = blockUnder(event);
+      const rowId = rowUnder(event);
+      const row = rowId ? layers.find((l) => l.id === rowId) : undefined;
+      const onBlock = !template?.area && under && (under[0] === "aroll" ? template?.on.includes("picture") : under[0] === "overlay" && template?.on.some((s) => s !== "picture"));
+      mark(null);
+      line(null);
+      if (onBlock) {
+        setDropping(null);
+        say(`On ${blockLabel(project, { track: under[0] as TrackId, id: under[1] })}`);
+        return;
+      }
+      if (row?.kind === "video" || row?.kind === "captions") {
+        setDropping(row.id);
+        say(row.kind === "video" ? "On all of the footage" : "On every caption");
+        return;
+      }
+    }
+    if (item && item.kind !== "graphic" && item.kind !== "sound" && item.kind !== "effect") {
       say("Drop on a graphic");
       return;
     }
@@ -364,6 +386,9 @@ function Lanes() {
     setDropping(row && "layer" in row ? row.layer : null);
     say(`${clock(frame, fps)}  ·  ${row && "layer" in row ? layers.find((l) => l.id === row.layer)?.name : "New layer"}`);
   };
+  /** The block and the row under the pointer, whatever is drawn on top of them. */
+  const blockUnder = (event: DragEvent) => document.elementsFromPoint(event.clientX, event.clientY).map((e) => e.closest<HTMLElement>("[data-block]")).find(Boolean)?.dataset.block?.split(":");
+  const rowUnder = (event: DragEvent) => document.elementsFromPoint(event.clientX, event.clientY).map((e) => e.closest<HTMLElement>("[data-layer]")).find(Boolean)?.dataset.layer;
   const endDrop = () => {
     for (const element of [guide, tip]) if (element.current) element.current.style.opacity = "0";
     line(null);
@@ -384,7 +409,7 @@ function Lanes() {
     const project = useProjectStore.getState().project!;
     const raw = clamp(frameAt(event.clientX), 0, total - 1);
     const at = Math.round((useUiStore.getState().snapping ? snap([raw], snapPoints(project), SNAP_PX / ppf)?.at : undefined) ?? raw);
-    const block = document.elementsFromPoint(event.clientX, event.clientY).map((e) => e.closest<HTMLElement>("[data-block]")).find(Boolean)?.dataset.block?.split(":");
+    const block = blockUnder(event);
     const clip = segmentAt(project.aRollSegments, raw)?.id;
     if (!item) {
       for (const file of event.dataTransfer.files) {
@@ -398,6 +423,14 @@ function Lanes() {
         return addGraphic(templateById(item.id)!, { atFrame: at, layer: layerFor(rowAt(event.clientY, "graphics", bench.current!), "graphics") });
       case "sound":
         return addSound(SOUNDS.find((s) => s.id === item.id)!, at, layerFor(rowAt(event.clientY, "sound", bench.current!), "sound"));
+      case "effect": {
+        const template = effectTemplate(item.id)!;
+        if (!template.area && block && (block[0] === "aroll" || block[0] === "overlay")) return applyEffect(template, "selected", [{ on: block[0] === "aroll" ? "clip" : "graphic", id: block[1] }]);
+        const row = layers.find((l) => l.id === rowUnder(event));
+        if (!template.area && (row?.kind === "video" || row?.kind === "captions")) return applyEffect(template, "selected", [{ on: "layer", id: row.id }]);
+        if (!template.on.includes("area")) return applyEffect(template, "block");
+        return void addEffectBlock(template, { atFrame: at, layer: layerFor(rowAt(event.clientY, "graphics", bench.current!), "graphics") });
+      }
       case "transition":
         return applyTransition(TRANSITIONS.find((t) => t.id === item.id)!, nearestCut(project, raw)?.id);
       case "look":

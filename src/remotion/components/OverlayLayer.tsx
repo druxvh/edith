@@ -2,11 +2,12 @@ import { memo, type ComponentType, type CSSProperties, type ReactNode } from "re
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { IDENTITY, transformAt } from "../../lib/edl/edit";
 import type { OverlayBlock, Param, Placement } from "../../types/timeline";
+import { EffectDefs, useGraphicEffects } from "../effects/stack";
 import { motionStyles } from "../fx/motion";
 import { graphicDef, graphicParams } from "../graphics";
 import { BlockStartProvider } from "../graphics/kit";
 import { isFillGraphic } from "../graphics/layout";
-import { BlockMotionProvider, type BlockMotion } from "../motion";
+import { BlockMotionProvider, joinStyles, type BlockMotion } from "../motion";
 import { StyledTheme, UnitScale, useCanvas } from "../theme";
 import { AnimatedBarChart } from "./AnimatedBarChart";
 import { AnimatedDonutChart } from "./AnimatedDonutChart";
@@ -69,6 +70,9 @@ function renderOverlay(overlay: OverlayBlock): ReactNode {
       const Graphic = graphicDef(overlay.props.kind)?.Component as ComponentType<Record<string, Param>> | undefined;
       return Graphic ? <Graphic {...graphicParams(overlay.props.kind, overlay.props.params)} /> : null;
     }
+    // Drawn by `Adjustment`, outside the layer it is on.
+    case "adjustment":
+      return null;
   }
 }
 
@@ -139,9 +143,12 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
   const { motion } = overlay;
   const { x, y, scale, rotation, opacity } = transformAt(overlay, frame);
   const moved = overlay.keyframes || overlay.transform !== undefined;
+  const effects = useGraphicEffects(overlay.effects, overlay.startFrame, overlay.durationInFrames);
+  const { edge, loop } = motionStyles(motion, frame, overlay.durationInFrames, fps, unit);
   const value: BlockMotion = {
     transform: moved && overlay.transform !== IDENTITY ? { transform: `translate(${x * unit}px, ${y * unit}px) rotate(${rotation}deg) scale(${scale})`, opacity } : {},
-    ...motionStyles(motion, frame, overlay.durationInFrames, fps, unit),
+    edge,
+    loop: joinStyles(loop, effects.style),
     ownsIn: motion?.in !== undefined,
     ownsOut: motion?.out !== undefined,
     sheet: isSheet(overlay),
@@ -153,6 +160,7 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
       <StyledTheme style={overlay.style}>
         {/* `data-overlay-id` lets the studio find a graphic on the canvas. */}
         <AbsoluteFill data-overlay-id={overlay.id} style={{ pointerEvents: "none" }}>
+          <EffectDefs defs={effects.defs} spill={!fillsFrame(overlay)} />
           {overlay.type === "motion" && isFillGraphic(overlay.props.kind) ? (
             <Hit fill style={{ position: "absolute", inset: 0 }}>{content}</Hit>
           ) : fillsFrame(overlay) ? content : <OverlaySlot overlay={overlay}>{content}</OverlaySlot>}

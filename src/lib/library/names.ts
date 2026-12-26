@@ -1,4 +1,5 @@
 import { blockById, type BlockRef } from "../edl/edit";
+import { effectName } from "../../remotion/effects";
 import { graphicParams } from "../../remotion/graphics";
 import type { OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
 import { TRANSITION_NAMES } from "./transitions";
@@ -8,7 +9,7 @@ export const OVERLAY_NAMES: Record<OverlayType, string> = {
   stat_counter: "Stat", bar_chart: "Bar chart", donut_chart: "Donut chart", lower_third: "Lower third", progress_steps: "Steps",
   kinetic_quote: "Kinetic title", broll_card: "Visual with caption", title_card: "Title", text: "Text", line_chart: "Line chart",
   comparison: "Before and after", checklist: "Checklist", callout: "Callout", social: "Social prompt", message: "Comment",
-  countdown: "Countdown", typewriter: "Typewriter", media: "Media", annotation: "Mark", motion: "Motion graphic",
+  countdown: "Countdown", typewriter: "Typewriter", media: "Media", annotation: "Mark", motion: "Motion graphic", adjustment: "Effects",
 };
 
 /** "text_reveal" reads "Text reveal". Kinds are written so that this is their name. */
@@ -42,6 +43,10 @@ export function overlayLabel(overlay: OverlayBlock): string {
       return overlay.props.kind === "video" ? "Video" : "Picture";
     case "annotation":
       return kindName(overlay.props.shape);
+    case "adjustment": {
+      const [first, ...others] = overlay.effects ?? [];
+      return first ? `${effectName(first.kind)}${others.length > 0 ? ` and ${others.length} more` : ""}` : "No effects yet";
+    }
     case "motion": {
       const { kind } = overlay.props;
       const params = graphicParams(kind, overlay.props.params);

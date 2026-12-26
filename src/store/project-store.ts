@@ -1,10 +1,12 @@
 import { temporal } from "zundo";
 import { create, useStore } from "zustand";
 import { z } from "zod";
-import { aspectOf, type BlockRef } from "@/lib/edl/edit";
+import { aspectOf, blockById, type BlockRef } from "@/lib/edl/edit";
+import { layerById } from "@/lib/edl/layers";
 import { upgradeProject } from "@/lib/edl/upgrade";
 import { describeChange } from "@/lib/library/describe";
 import { getPreset } from "@/remotion/presets";
+import { dropMissing } from "@/store/ui-store";
 import { AiEditResponseSchema, TimelineProjectSchema, TranscribeResponseSchema, TranscriptWordSchema, type TimelineProject } from "@/types/timeline";
 
 /** How the edit came to be. Shown to the user, never undoable, never rendered. */
@@ -53,6 +55,10 @@ export const useProjectStore = create<ProjectState>()(
 
 export const useHistory = <T>(selector: (state: ReturnType<typeof useProjectStore.temporal.getState>) => T) =>
   useStore(useProjectStore.temporal, selector);
+
+useProjectStore.subscribe(({ project }, before) => {
+  if (project && project !== before.project) dropMissing((selection) => (selection.track === "layer" ? layerById(project, selection.id) !== undefined : blockById(project, selection) !== undefined));
+});
 
 let changes = 0;
 const announce = (kind: Change["kind"], label: string, refs: BlockRef[] = []): Change => ({ kind, label, refs, count: ++changes });

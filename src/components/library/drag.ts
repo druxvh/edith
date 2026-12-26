@@ -4,6 +4,7 @@ import type { CameraMove, Look, LoopKind, MotionKind, Stage } from "@/types/time
 /** What is being dragged out of the library. Browsers hide drag data until the drop, so it is kept here. */
 export type LibraryItem =
   | { kind: "graphic"; id: string }
+  | { kind: "effect"; id: string }
   | { kind: "transition"; id: string }
   | { kind: "sound"; id: string }
   | { kind: "look"; look: Look }

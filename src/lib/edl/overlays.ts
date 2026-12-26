@@ -1,7 +1,7 @@
 import type { ARollSegment, FramingKey, Keyframe, OverlayBlock, OverlayProps, OverlayType, Param, TimelineProject, Transform, TransformKey } from "../../types/timeline";
 import { clipKeys, removeKey, setKey, shiftKeys, valueAt } from "./animate";
 import { byStart, MIN_BLOCK_FRAMES, nearestRoom, nearestStart, overlaps, trimBounds, type Edge } from "./blocks";
-import { addLayer, depthOf, DIRECTOR_LAYER, isLayerOn, isLocked, layerById, layersOf, videoLayer } from "./layers";
+import { addLayer, depthOf, DIRECTOR_LAYER, isLayerOn, isLocked, layerById, layersOf, roleOfType, videoLayer } from "./layers";
 import { clamp } from "./time";
 
 /**
@@ -46,10 +46,11 @@ export const DEFAULT_PROPS: { [T in OverlayType]: OverlayProps<T> } = {
   media: { kind: "image", fit: "card", width: 0.36 },
   annotation: { shape: "circle", width: 360, height: 220, thickness: 10 },
   motion: { kind: "text_reveal", params: {} },
+  adjustment: { area: "frame", width: 520, height: 520, feather: 40, fadeInFrames: 0, fadeOutFrames: 0 },
 };
 
 export type NewOverlay = {
-  [T in OverlayType]: { type: T; props: OverlayProps<T> } & Partial<Pick<OverlayBlock, "name" | "placement" | "motion" | "transform" | "style" | "keyframes" | "stage">>;
+  [T in OverlayType]: { type: T; props: OverlayProps<T> } & Partial<Pick<OverlayBlock, "name" | "placement" | "motion" | "transform" | "style" | "keyframes" | "stage" | "effects">>;
 }[OverlayType];
 
 const onLayer = (project: TimelineProject, layer: string) => project.overlays.filter((o) => o.layer === layer);
@@ -60,14 +61,16 @@ const defaultPlacement = (type: OverlayType) => (type === "lower_third" ? "left"
  * The layer a new graphic goes on so that it can be seen: in front of everything on screen at
  * that time, but no further forward than needed. Null when that takes a new layer.
  */
-function layerInFront(project: TimelineProject, from: number, to: number): string | null {
+function layerInFront(project: TimelineProject, type: OverlayType, from: number, to: number): string | null {
+  const role = roleOfType(type);
   const inFrontOfVideo = layersOf(project, "graphics").filter((layer) => depthOf(project, layer.id) < depthOf(project, videoLayer(project).id));
-  const frontmost = inFrontOfVideo.findIndex((layer) => onLayer(project, layer.id).some((o) => overlaps(o, from, to)));
+  // Effects hide nothing, so what is added goes behind them and they work on it as well.
+  const frontmost = inFrontOfVideo.findIndex((layer) => onLayer(project, layer.id).some((o) => o.type !== "adjustment" && overlaps(o, from, to)));
   const open = inFrontOfVideo
     .slice(0, frontmost === -1 ? undefined : frontmost)
     // The director's layer is replaced when it directs again, so hand-placed work stays off it.
-    .filter((layer) => !layer.locked && isLayerOn(project, layer) && layer.id !== DIRECTOR_LAYER);
-  return open.at(-1)?.id ?? null;
+    .filter((layer) => !layer.locked && isLayerOn(project, layer) && layer.id !== DIRECTOR_LAYER && (!layer.role || layer.role === role));
+  return (open.findLast((layer) => role && layer.role === role) ?? open.at(-1))?.id ?? null;
 }
 
 export interface AddOptions {
@@ -95,7 +98,7 @@ export function addOverlay(project: TimelineProject, block: NewOverlay | Overlay
   }
   const startFrame = clamp(Math.round(atFrame), 0, total - least);
   const spot = { startFrame, durationInFrames: Math.min(wanted, total - startFrame) };
-  const open = layerInFront(project, startFrame, startFrame + spot.durationInFrames);
+  const open = layerInFront(project, template.type, startFrame, startFrame + spot.durationInFrames);
   if (open) return place(project, open, spot);
 
   const newLayer = options.newLayer ?? `layer-${id}`;

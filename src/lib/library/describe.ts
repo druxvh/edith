@@ -1,5 +1,6 @@
 import { aspectOf, type BlockRef, type BlockTrack } from "../edl/edit";
-import type { TimelineProject } from "../../types/timeline";
+import { effectName } from "../../remotion/effects";
+import type { Effect, TimelineProject } from "../../types/timeline";
 import { TRANSITION_NAMES } from "./transitions";
 import { blockLabel, overlayKindName, shorten } from "./names";
 
@@ -32,6 +33,21 @@ function compare<T extends Block>(before: readonly T[] | undefined = [], after: 
 }
 const keysOf = <T extends object>(was: T, now: T) => new Set([...Object.keys(was), ...Object.keys(now)].filter((key) => !same(was[key as keyof T], now[key as keyof T])));
 
+/** What happened to a stack of effects, in words. */
+function effectWords(before: Effect[] | undefined, after: Effect[] | undefined, target: string): string {
+  const { added, removed, changed } = compare(before, after);
+  if (added.length === 1 && removed.length === 0) return `Added ${effectName(added[0].kind).toLowerCase()} to ${target}`;
+  if (added.length > 1) return `Added ${added.length} effects to ${target}`;
+  if (removed.length === 1) return `Removed ${effectName(removed[0].kind).toLowerCase()} from ${target}`;
+  if (removed.length > 1) return `Removed the effects from ${target}`;
+  if (changed.length === 1) {
+    const { was, now } = changed[0];
+    const name = effectName(now.kind).toLowerCase();
+    return was.off !== now.off ? `Switched ${name} ${now.off ? "off" : "on"} on ${target}` : `Changed ${name} on ${target}`;
+  }
+  return `Reordered the effects of ${target}`;
+}
+
 function describeLayers(before: TimelineProject, after: TimelineProject): ChangeSummary | null {
   const { added, removed, changed } = compare(before.layers, after.layers);
   if (added.length === 1 && removed.length === 0 && after.overlays.length <= before.overlays.length && (after.audio?.length ?? 0) <= (before.audio?.length ?? 0)) return { label: `Added layer ${quoted(added[0].name)}`, refs: [] };
@@ -52,7 +68,10 @@ function describeLayers(before: TimelineProject, after: TimelineProject): Change
       blend: `Changed how layer ${name} blends`,
       volume: `Changed the volume of layer ${name}`,
       height: `Resized layer ${name}`,
+      folded: now.folded ? `Folded layer ${name}` : `Unfolded layer ${name}`,
+      role: `Changed what layer ${name} is for`,
     };
+    if (key === "effects") return { label: effectWords(was.effects, now.effects, `layer ${name}`), refs: [] };
     return { label: say[key] ?? `Changed layer ${name}`, refs: [] };
   }
   if (changed.length > 1) return { label: "Changed layers", refs: [] };
@@ -87,6 +106,7 @@ function describeClips(before: TimelineProject, after: TimelineProject): ChangeS
   if (keys.has("speed")) return { label: `Changed the speed of ${target}`, refs };
   if (keys.has("durationInFrames") || keys.has("sourceStartFrame")) return { label: `Trimmed ${target}`, refs };
   if (keys.has("name")) return { label: `Renamed a clip to ${target}`, refs };
+  if (keys.has("effects")) return { label: effectWords(real[0].was.effects, real[0].now.effects, target), refs };
   if (keys.has("grade")) return { label: `Changed the colour of ${target}`, refs };
   if (keys.has("move")) return { label: `Changed the camera move of ${target}`, refs };
   if (keys.has("stage")) return { label: `Changed the layout of ${target}`, refs };
@@ -116,6 +136,7 @@ function describeOverlays(before: TimelineProject, after: TimelineProject): Chan
   if (keys.has("layer")) return { label: `Moved ${target} to layer ${quoted(after.layers.find((l) => l.id === now.layer)?.name ?? "")}`, refs };
   if (keys.has("durationInFrames")) return { label: `Trimmed ${target}`, refs };
   if (keys.has("startFrame")) return { label: `Moved ${target}`, refs };
+  if (keys.has("effects")) return { label: effectWords(was.effects, now.effects, target), refs };
   if (keys.has("motion")) return { label: `Changed the animation of ${target}`, refs };
   if (keys.has("keyframes")) return { label: `Animated ${target}`, refs };
   if (keys.has("transform")) return { label: `Placed ${target}`, refs };

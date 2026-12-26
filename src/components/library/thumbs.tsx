@@ -1,10 +1,12 @@
 "use client";
 
 import { Thumbnail } from "@remotion/player";
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { draggable, type LibraryItem } from "@/components/library/drag";
 import { useLoop } from "@/components/library/use-loop";
+import { useElementSize } from "@/hooks/use-element-size";
 import type { CaptionTemplate } from "@/lib/library/animations";
+import type { EffectTemplate } from "@/lib/library/effects";
 import type { GraphicTemplate } from "@/lib/library/graphics";
 import type { TransitionTemplate } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
@@ -16,7 +18,8 @@ import { DEFAULT_INTENSITY, defaultColor, defaultDirection, transitionLook } fro
 import { graphicDef } from "@/remotion/graphics";
 import { LibraryPreview, PREVIEW_FPS } from "@/remotion/LibraryPreview";
 import { getPreset } from "@/remotion/presets";
-import { NEUTRAL_GRADE } from "@/lib/edl/edit";
+import { DEFAULT_PROPS, NEUTRAL_GRADE, seedEffect } from "@/lib/edl/edit";
+import { areaStyle, drawEffects, EffectDefs, effectStyle } from "@/remotion/effects/stack";
 import { stagePose } from "@/remotion/stage";
 import type { CameraMove, CaptionMode, CaptionOverride, Grade, Look, LoopKind, MotionKind, PresetId, Stage } from "@/types/timeline";
 
@@ -83,6 +86,61 @@ export function TransitionThumb({ template, presetId, playing }: { template: Tra
     <span className="absolute inset-0 isolate overflow-hidden">
       <TransitionScene look={look} entering={false} aspect={WIDTH / HEIGHT}><Still src={STILL_A} /></TransitionScene>
       <TransitionScene look={look} entering aspect={WIDTH / HEIGHT}><Still src={STILL_B} /></TransitionScene>
+    </span>
+  );
+}
+
+/** Close enough to see a halftone dot in a tile the size of a stamp. */
+const EFFECT_UNIT = HEIGHT / 480;
+const EFFECT_SECONDS = 3;
+
+/** An effect on the sample picture, drawn by the same code as the finished video. */
+export function EffectThumb({ template, presetId, playing }: { template: EffectTemplate; presetId: PresetId; playing: boolean }) {
+  const loop = useLoop(playing, EFFECT_SECONDS, 0.4);
+  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [measure, size] = useElementSize<HTMLSpanElement>();
+  const { palette, fonts } = getPreset(presetId);
+  const effects = useMemo(() => template.seeds.map((seed, i) => seedEffect(seed, String(i))), [template]);
+  const graphic = !template.on.includes("picture") && template.on.includes("graphic");
+  const length = EFFECT_SECONDS * 30;
+  const at = loop * length;
+  const voice = (offset = 0) => 0.5 + 0.5 * Math.sin((at + offset) / 5) * Math.sin((at + offset) / 13);
+  const shape = template.area ? { ...DEFAULT_PROPS.adjustment, ...template.area } : null;
+  const drawn = drawEffects(effects, { on: graphic ? "graphic" : shape ? "area" : "picture", at, length, fps: 30, unit: graphic ? 0.3 : EFFECT_UNIT, width: WIDTH, height: HEIGHT, screen: 1, voice, palette }, id);
+  if (graphic) {
+    return (
+      <span className="absolute inset-0 flex items-center justify-center bg-[#26282c]">
+        <EffectDefs defs={drawn?.defs ?? []} spill />
+        <span className="text-[1.7rem] leading-none" style={{ fontFamily: fonts.heading, fontWeight: fonts.headingWeight, color: "#f6f6f7", ...effectStyle(drawn) }}>Aa</span>
+      </span>
+    );
+  }
+  const filter = drawn?.filter.trim();
+  // A little smaller than in the video, so that the shape can be told from the picture.
+  const place = shape ? areaStyle(shape, { x: 0, y: 0, w: shape.width * 0.1, h: shape.height * 0.1, rotation: 0 }, WIDTH, HEIGHT, 0.1) : null;
+  return (
+    <span ref={measure} className="absolute inset-0">
+    {/* Drawn at one size and scaled to the tile, because these effects are measured in pixels. */}
+    <span className="absolute top-0 left-0 isolate origin-top-left overflow-hidden bg-black" style={{ width: WIDTH, height: HEIGHT, transform: `scale(${(size?.width ?? WIDTH) / WIDTH})` }}>
+      <EffectDefs defs={drawn?.defs ?? []} />
+      {place ? (
+        <>
+          <Still src={STILL_B} />
+          {filter ? <span style={{ ...place, backdropFilter: filter, WebkitBackdropFilter: filter }} /> : null}
+          {[...(drawn?.under ?? []), ...(drawn?.over ?? [])].map((style, i) => <span key={i} className="overflow-hidden" style={place}><span className="absolute inset-0" style={style} /></span>)}
+        </>
+      ) : (
+        <>
+          <span className="absolute inset-0" style={{ ...(drawn?.clip && { clipPath: drawn.clip }), ...drawn?.mask }}>
+            <span className="absolute inset-0" style={drawn?.outer}>
+              <span className="absolute inset-0" style={{ ...drawn?.inner, ...(filter && { filter }), ...(drawn?.transform && { transform: drawn.transform.trim() }), ...(drawn?.innerClip && { clipPath: drawn.innerClip }) }}><Still src={STILL_B} /></span>
+            </span>
+            {drawn?.under.map((style, i) => <span key={i} className="absolute inset-0" style={style} />)}
+          </span>
+          {drawn?.over.map((style, i) => <span key={i} className="absolute inset-0" style={style} />)}
+        </>
+      )}
+    </span>
     </span>
   );
 }
