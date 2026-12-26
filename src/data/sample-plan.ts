@@ -34,7 +34,7 @@ export const SAMPLE_PLAN: AiEditPlan = {
     { type: "transition", anchorWord: at("Do you know what") },
     { type: "flow", anchorWord: at("cookies are sent every"), durationSeconds: 6, placement: "center", props: { title: "Sent with every request", steps: ["Browser", "Cookie", "Server"] } },
     { type: "punch_zoom", anchorWord: at("Shut up."), endWord: endOf("Shut up. Right."), scale: 1.24 },
-    { type: "timeline", anchorWord: at("1995, look what"), durationSeconds: 6.4, placement: "center", props: { title: "The web, year by year", events: EVENTS, active: 3 } },
+    { type: "timeline", anchorWord: at("1995, look what"), durationSeconds: 4.6, placement: "center", props: { title: "The web, year by year", events: EVENTS, active: 3 } },
     { type: "transition", anchorWord: at("Look at all these") },
     { type: "versus", anchorWord: at("this is frame and"), durationSeconds: 3.6, placement: "center", props: { left: "frame", right: "iframe" } },
     { type: "punch_zoom", anchorWord: at("loved it,"), endWord: endOf("loved it, always had the sidebar,"), scale: 1.12 },

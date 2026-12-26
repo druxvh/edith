@@ -135,7 +135,7 @@ function checkCaptions(project: TimelineProject, { words, light, newId = () => `
     const all = captions.reduce((n, c) => n + c.words.length, 0) + missing;
     if (missing > 2) {
       found.push({
-        id: "captions-gaps", level: missing / all > 0.08 ? "problem" : "advice", title: `${missing} spoken words have no caption`, detail: "The first is where the playhead goes when you press Show.", frame: spoken[0].startFrame,
+        id: "captions-gaps", level: missing / all > 0.08 ? "problem" : "advice", title: `${missing} spoken words have no caption`, detail: "Without the sound they are lost. Show takes you to the first.", frame: spoken[0].startFrame,
         fix: { label: "Fill the gaps", apply: (p) => ({ ...p, captions: [...p.captions, ...uncaptioned(p, words).map((c) => ({ ...c, id: newId() }))].sort(byStart) }) },
       });
     } else passed.push("Everything that is said has a caption");
@@ -234,28 +234,28 @@ const NOT_SHOWN = new Set(["design", "layout", "font", "align", "background", "s
 /** Repeats of one phrase, or letters that are there to look at. Nobody reads them to the end. */
 const DRESSING = new Set(["text_rows", "turning_badge", "voice_visualiser", "news_bar", "code_window"]);
 
-export function wordsOn(overlay: OverlayBlock): number {
-  const count = (text: string) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-  if (overlay.type === "adjustment" || overlay.type === "media") return 0;
+const countWords = (text: string) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+/** Everything a graphic gives people to read, line by line. */
+export function linesOn(overlay: OverlayBlock): string[] {
+  if (overlay.type === "adjustment" || overlay.type === "media") return [];
   if (overlay.type === "motion") {
     const def = graphicDef(overlay.props.kind);
-    if (!def || DRESSING.has(overlay.props.kind)) return 0;
+    if (!def || DRESSING.has(overlay.props.kind)) return [];
     const params = graphicParams(overlay.props.kind, overlay.props.params);
-    return Object.entries(def.fields).reduce((n, [key, spec]) => {
-      const value = params[key];
-      if (spec.type === "text") return n + count(String(value));
-      if (spec.type === "list") return n + (value as string[]).reduce((m, line) => m + count(line), 0);
-      if (spec.type === "table") return n + (value as { label: string }[]).reduce((m, row) => m + count(row.label) + 1, 0);
-      return n;
-    }, 0);
+    return Object.entries(def.fields).flatMap(([key, spec]) => {
+      if (spec.type === "text") return [String(params[key])];
+      if (spec.type === "list") return params[key] as string[];
+      return spec.type === "table" ? (params[key] as { label: string; value: number }[]).map((row) => `${row.label} ${row.value}`) : [];
+    }).filter((line) => countWords(line) > 0);
   }
-  const walk = (value: unknown, key = ""): number => {
-    if (typeof value === "string") return NOT_SHOWN.has(key) ? 0 : count(value);
-    if (Array.isArray(value)) return value.reduce<number>((n, item) => n + walk(item, key), 0);
-    return value && typeof value === "object" ? Object.entries(value).reduce((n, [k, v]) => n + walk(v, k), 0) : 0;
+  const walk = (value: unknown, key = ""): string[] => {
+    if (typeof value === "string") return NOT_SHOWN.has(key) || countWords(value) === 0 ? [] : [value];
+    if (Array.isArray(value)) return value.flatMap((item) => walk(item, key));
+    return value && typeof value === "object" ? Object.entries(value).flatMap(([k, v]) => walk(v, k)) : [];
   };
   return walk(overlay.props);
 }
+export const wordsOn = (overlay: OverlayBlock): number => linesOn(overlay).reduce((n, line) => n + countWords(line), 0);
 /** Seconds a person needs to find some words on the picture and read them. */
 export const readingTime = (words: number): number => 0.7 + words * 0.27;
 
@@ -263,8 +263,12 @@ function checkGraphics(project: TimelineProject, found: Finding[], passed: strin
   const { fps } = project;
   const shown = project.overlays.filter((o) => { const layer = layerById(project, o.layer); return layer && isLayerOn(project, layer); });
   let hurried = false;
-  for (const overlay of shown) {
-    const words = wordsOn(overlay);
+  const read = new Set<string>();
+  for (const overlay of [...shown].sort((a, b) => a.startFrame - b.startFrame)) {
+    // A line that was up before only has to be recognised, not read again.
+    const fresh = linesOn(overlay).filter((line) => !read.has(line));
+    fresh.forEach((line) => read.add(line));
+    const words = fresh.reduce((n, line) => n + countWords(line), 0);
     if (words < 2) continue;
     const [has, needs] = [overlay.durationInFrames / fps, readingTime(words)];
     if (has >= needs * 0.75) continue;
@@ -272,11 +276,14 @@ function checkGraphics(project: TimelineProject, found: Finding[], passed: strin
     const ref: BlockRef = { track: "overlay", id: overlay.id };
     const longer = (p: TimelineProject) => {
       const now = blockById(p, ref) as OverlayBlock | undefined;
-      return now && !isBlockLocked(p, ref) ? trimBlockTo(p, ref, "end", now.startFrame + Math.ceil(needs * fps)) : p;
+      if (!now || isBlockLocked(p, ref)) return p;
+      // As far as the next graphic, on whatever layer that is: two at once are harder to read, not easier.
+      const next = Math.min(...p.overlays.filter((o) => o.id !== overlay.id && o.type !== "adjustment" && o.startFrame >= endOf(now)).map((o) => o.startFrame), p.durationInFrames);
+      return trimBlockTo(p, ref, "end", Math.max(endOf(now), Math.min(next, now.startFrame + Math.ceil(needs * fps))));
     };
     const after = blockById(longer(project), ref) as OverlayBlock;
     const helps = after.durationInFrames >= overlay.durationInFrames + fps * 0.3;
-    found.push({ id: `hurry-${overlay.id}`, level: "advice", title: `“${shorten(overlayLabel(overlay), 32)}” leaves before it can be read`, detail: `${words} words in ${has.toFixed(1)} seconds. About ${needs.toFixed(1)} would do.${helps ? "" : " Something else follows right after it on its layer."}`, frame: overlay.startFrame + Math.floor(overlay.durationInFrames / 2), ref, fix: helps ? { label: `Show it for ${(after.durationInFrames / fps).toFixed(1)} s`, apply: longer } : undefined });
+    found.push({ id: `hurry-${overlay.id}`, level: "advice", title: `“${shorten(overlayLabel(overlay), 32)}” leaves before it can be read`, detail: `${words} words in ${has.toFixed(1)} seconds. About ${needs.toFixed(1)} would do.${helps ? "" : " The next graphic follows right after it."}`, frame: overlay.startFrame + Math.floor(overlay.durationInFrames / 2), ref, fix: helps ? { label: `Show it for ${(after.durationInFrames / fps).toFixed(1)} s`, apply: longer } : undefined });
   }
   if (!hurried && shown.some((o) => wordsOn(o) > 1)) passed.push("Every graphic stays long enough to be read");
 

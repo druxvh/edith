@@ -103,6 +103,11 @@ describe("the check of the video", () => {
     expect(after.overlays[0].durationInFrames / p.fps).toBeGreaterThan(3);
     const boxed: TimelineProject = { ...p, overlays: [quick, { ...quick, id: "next", startFrame: 21 }] };
     expect(find(boxed, "hurry-quick")!.fix).toBeUndefined();
+    // The same words a second time need no reading, and another layer is no reason to run into the next graphic.
+    expect(find(boxed, "hurry-next")).toBeUndefined();
+    const elsewhere = { ...p, layers: [...p.layers, { id: "other", kind: "graphics" as const, name: "Other" }], overlays: [quick, { ...quick, id: "later", layer: "other", startFrame: 50, props: { ...quick.props, text: "Next" } } as OverlayBlock] };
+    const longer = find(elsewhere, "hurry-quick")!.fix!.apply(elsewhere).overlays.find((o) => o.id === "quick")!;
+    expect(longer.startFrame + longer.durationInFrames).toBe(50);
     fixes({ ...p, overlays: [{ ...base, style: { surface: "#FFFFFF", text: "#EFEFEF" } }] }, "faint-");
   });
 

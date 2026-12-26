@@ -105,7 +105,7 @@ const Poster: Title = ({ eyebrow, title, subtitle }) => {
       <div style={{ position: "absolute", left: u(portrait ? 60 : 80), right: u(portrait ? 60 : 80), top: u(portrait ? 130 : 70), display: "flex", justifyContent: "space-between", gap: u(40), borderTop: `${u(4)}px solid #fff`, paddingTop: u(18), clipPath: `inset(-10% ${((1 - back) * 100).toFixed(2)}% -10% 0)` }}>
         <span style={{ ...label, color: textIn("#fff"), fontWeight: 650, opacity: clamp01(first) }}>{eyebrow}</span><span style={{ ...label, color: textIn("#fff"), textAlign: "right", opacity: clamp01(last) }}>{subtitle}</span>
       </div>
-      <AbsoluteFill style={{ justifyContent: "flex-end", padding: `0 ${u(portrait ? 60 : 80)}px ${portrait ? height * 0.2 : u(64)}px` }}>
+      <AbsoluteFill style={{ justifyContent: "flex-end", padding: `0 ${u(portrait ? 60 : 80)}px ${portrait ? height * 0.2 : u(176)}px` }}>
         <Hit style={shade}>{lines.map((l, i) => <div key={i} style={{ overflow: "hidden", padding: `${size * 0.05}px 0 ${size * 0.12}px`, marginBottom: size * -0.2 }}><div style={{ ...text.heading, color: i === lines.length - 1 && lines.length > 1 ? bright(palette.accent) : textIn("#fff"), fontSize: size, lineHeight: 0.94, whiteSpace: "nowrap", transform: `translateY(${((1 - clamp01(main * 1.2 - i * 0.16)) * 112).toFixed(2)}%)` }}>{l}</div></div>)}</Hit>
       </AbsoluteFill>
     </AbsoluteFill>

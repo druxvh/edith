@@ -1,6 +1,6 @@
 # Edith
 
-A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 400 transitions, motion graphics, caption styles and effects.
+A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 700 transitions, motion graphics, effects, animations and caption styles.
 
 ## Run it
 
@@ -43,23 +43,30 @@ The default Claude model, `claude-opus-5-6`, needs 30-day data retention. With z
 ## What you can do by hand
 
 - **Move anything.** Click a graphic on the picture and drag it. Drag it along the timeline, or up and down to another layer.
-- **Layers.** Add, name, colour, reorder, lock, hide and solo them. Graphics can go behind the video, too.
+- **Layers.** As many as you want, up to 80: graphics, text, pictures, effects, music, voice-over and sound. Name, colour, reorder, fold, merge, lock, hide and solo them, set how tall each one is, or put them behind the video.
 - **See what happened.** Every change is named in the status bar and in History, where you can jump back to any step. New transitions and graphics play once when you add them, and if something is not on screen Edith says why and offers the fix.
 - **Your layout.** Drag panels anywhere, make them tabs, switch between workspaces, save your own.
-- **Graphics.** 179 templates: launch-film headlines, liquid glass panels, glowing charts, a dotted globe, hand-drawn marks and torn paper, article highlights, timelines, browser and phone mockups, voice visualisers, moving backdrops. Each has its own controls, and any of 18 typefaces.
-- **Animation.** 45 entrances and exits, 24 loops, 12 easings, keyframes for position, scale, rotation and opacity.
-- **Transitions.** 97 presets from 80 effects, with direction, length, easing, intensity and colour.
+- **Graphics.** 266 templates, 192 of them motion graphics: launch-film headlines, liquid glass panels, glowing charts, a world map, foil balloons, chalk, stamps and torn paper, roadmaps, before and after, tickets, receipts, emails, calls and QR codes that scan, snow and fireworks, moving backdrops. Each has its own controls, its colours, and any of 18 typefaces.
+- **Effects.** 108 ready-made from 68 kinds, stacked in any order on a clip, a graphic, a layer, or a part of the picture you draw. Blur, glow, halftone, dither, VHS, glitch, duotone, comic, night vision and more, each with a strength that can fade, pulse or follow the voice.
+- **Animation.** 60 entrances and exits, 38 loops, 12 easings, with their own strength, side, wait and speed. Keyframes for position, scale, rotation and opacity.
+- **Transitions.** 126 presets from 105 kinds, with direction, length, easing, intensity, colours, number of pieces, blur and where they open from.
 - **Any shape.** Crop to 9:16, 1:1 or 4:5 and the picture follows whoever is talking, shot by shot. Drag it to frame a clip yourself.
 - **Speaker layouts.** Slide the picture aside, frame it, or shrink it to a corner while a graphic is up.
 - **Clips.** Trim, split, reorder, change speed, reframe, grade with 18 looks, add 17 camera moves.
 - **Captions.** 36 ready-made styles from 23 effects. Set the typeface, weight, spacing, place, tilt, backing, outline, glow, how phrases arrive and leave, a colour per speaker, and emphasis on key words. Drag them on the picture.
 - **Looks.** Nine: fonts, colours, card material and springs that go together, from Keynote and Liquid Glass to Paper and Broadcast.
 - **Transcript.** Select words to cut them from the video, bring cut words back, remove repeats, say who is talking.
-- **Sound.** Voice level per clip, music that dips under speech, 12 effects, fades.
+- **Sound.** Voice level per clip, music that dips under speech, 12 effects, fades, and a recorder for voice-overs.
 - **Finished styles.** Viral short, launch film, liquid glass, paper cut, podcast clip, documentary, explainer and camcorder change the whole look in one click and leave your cuts alone.
-- **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT subtitles, or the edit as JSON.
+- **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT and VTT subtitles, a transcript, or the edit as JSON.
 
 Press `/` for every command by name, and `?` for the shortcuts.
+
+## Accessibility
+
+**The editor.** Everything on the timeline works without a mouse: `G` goes to its items, arrow keys walk between them, `Enter` selects, `[` and `]` set where one starts and ends, `Alt` and the arrows move it in time or to another layer, `Shift F10` opens its menu. `F6` goes from panel to panel. Every shortcut can be given other keys, and single letters can be switched off for people who dictate. Under **Settings, Accessibility** there are four text sizes, higher contrast, larger buttons, less movement and a thick focus ring. Screen readers are told what changed, what is selected and where the playhead is, and `I` puts the current picture into words.
+
+**The video.** The check on the export page looks for what shuts people out: speech without captions, captions that are too small, too quick or lost in the picture (measured on your footage), colours without enough contrast, more than three flashes a second, graphics that leave before they can be read, and music over speech. Most findings can be put right with one click. It cannot tell whether what is shown is also said, so that part stays with you.
 
 ## How it works
 
@@ -72,16 +79,17 @@ clip ─ listen ─ tighten ─ AI Director ─ sanitize ─ TimelineProject (JS
 - **Content and style never mix.** Fonts, colours and springs live in the look, so switching looks re-skins the video without touching the edit or calling a model.
 - **Guardrails are pure functions.** `sanitizeTimeline.ts` keeps generated graphics in bounds, four seconds apart and never overlapping. Work done by hand may sit closer.
 - **Everything follows its words.** Cutting, speeding up or moving a clip carries its graphics, captions, sounds and markers along by tracing them through the source footage.
-- **A graphic describes its own controls.** Each motion graphic declares its settings once. The editor builds the form from that, and the renderer never sees a value outside the limits.
+- **A graphic describes its own controls.** Each motion graphic declares its settings once. The editor builds the form from that, and the renderer never sees a value outside the limits. A test draws every graphic with every setting changed, and fails if one of them does nothing.
+- **The preview is the export.** Both draw from the same components on the same canvas, which takes no styles from the page around it.
 - **Framing without a face model.** `src/lib/subject.ts` groups shots by camera, then looks for skin that moves and is not cut off by the edge. It runs on tiny pictures while the clip is being transcribed.
-- **One source for effects.** Transitions, animations and colour are plain functions in `src/remotion/fx`, shared by the preview, the export and the thumbnails.
+- **One source for effects.** Transitions, animations and colour are plain functions in `src/remotion/fx`, and effects in `src/remotion/effects`, shared by the preview, the export and the thumbnails.
 - **The playhead is separate.** Scrubbing writes to the page directly and never re-renders the panels.
 
 | Path | Contents |
 | --- | --- |
 | `src/types/timeline.ts` | Every Zod schema: timeline, looks, AI output, API contracts |
 | `src/lib/edl/` | Pure edit logic: cuts, layers, keyframes, captions, visibility, sanitizer |
-| `src/lib/library/` | The template catalogue and finished styles |
+| `src/lib/library/` | The template catalogue, finished styles and the accessibility check |
 | `src/lib/director/` | The prompt, the parser and the built-in rules |
 | `src/lib/server/` | Speech, model calls, uploads, rendering |
 | `scripts/speech-worker.mjs` | Speech recognition, in a process of its own so its memory is given back |
@@ -109,7 +117,7 @@ npm run build
 ## Credits and licences
 
 - **Sample podcast.** [“Cross-origin fetches – HTTP 203”](https://commons.wikimedia.org/wiki/File:Cross-origin_fetches_-_HTTP_203_(vfAHa5GBLio).webm) by Chrome for Developers, with Jake Archibald and Surma, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Shortened and edited here. Keep the credit if you share anything made from it. It does not mean they endorse Edith.
-- **Globe.** Land outlines from [Natural Earth](https://www.naturalearthdata.com), public domain.
+- **Globe and world map.** Land outlines from [Natural Earth](https://www.naturalearthdata.com), public domain.
 - **Speech models.** Parakeet TDT 0.6B v3 and Parakeet TDT-CTC 110M by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, whose runtime is Apache 2.0.
 - **Remotion.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
 - **Wordmark.** Drawn from Playfair Display Italic, SIL Open Font License.
