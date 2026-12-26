@@ -35,15 +35,15 @@ export function Hero({ levels, seconds, lines }: { levels: string; seconds: numb
     if (words.textContent !== line[1]) words.textContent = line[1];
   };
   return (
-    <section className="relative isolate h-[clamp(620px,100svh,980px)] overflow-hidden px-6 text-center">
+    <section id="top" className="relative isolate h-[clamp(620px,100svh,980px)] overflow-hidden px-6 text-center">
       <VoiceHills levels={levels} seconds={seconds} onMove={move} className="absolute inset-0 -z-10 size-full" />
       <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-[12%] bg-linear-to-b from-transparent to-app" />
       <div className="pt-[clamp(6.2rem,15.5svh,9.5rem)]">
         <h1 className="text-[clamp(3rem,min(10.5vw,13.4svh),7.2rem)] leading-[0.94] font-semibold tracking-[-0.055em] text-white">
           You talk.<br />Edith <DitherWord>cuts.</DitherWord>
         </h1>
-        <p className="mx-auto mt-[clamp(1rem,2.6svh,1.7rem)] max-w-[34rem] text-[17px] leading-[1.5] text-pretty text-[#c4c8d4]">
-          An editor for podcasts, interviews and lessons. It takes out the pauses, captions every word and puts graphics where the facts are. Then every piece is yours to move.
+        <p className="mx-auto mt-[clamp(1rem,2.6svh,1.6rem)] max-w-[19rem] text-base leading-[1.45] text-balance text-[#aab0c2] sm:max-w-none">
+          The video editor for podcasts. Captions and motion graphics included.
         </p>
         <div className="mt-[clamp(1.2rem,3.2svh,2rem)] flex flex-wrap items-center justify-center gap-2.5">
           <TryIt />

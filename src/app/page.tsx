@@ -5,6 +5,7 @@ import { Logo } from "@/components/brand/logo";
 import { Compare } from "@/components/landing/compare";
 import { DitherMark, Reveal } from "@/components/landing/dithered";
 import { Hero, TryIt, type Line } from "@/components/landing/hero";
+import { TryPill } from "@/components/landing/try-pill";
 import { WallLoader } from "@/components/landing/wall-loader";
 import { Walk, type Step } from "@/components/landing/walk";
 import { SAMPLE_CLIP, SAMPLE_CREDIT, SAMPLE_LOUDNESS, SAMPLE_TRANSCRIPT } from "@/data/sample";
@@ -49,11 +50,10 @@ const Heading = ({ children, id }: { children: React.ReactNode; id?: string }) =
 export default function LandingPage() {
   return (
     <div className="overflow-x-clip bg-app text-[15px]">
-      <header className="absolute inset-x-0 top-0 z-20 mx-auto grid max-w-[1320px] grid-cols-[1fr_auto_1fr] items-center px-6 pt-6">
-        <span />
+      <header className="absolute inset-x-0 top-0 z-20 mx-auto flex max-w-[1320px] justify-center px-6 pt-6">
         <Link href="/" aria-label="Edith" className="rounded-md text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"><Logo className="h-[30px]" /></Link>
-        <Link href="/home" className="justify-self-end rounded-full px-3 py-1.5 text-[#c4c8d4] outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-ring">Open</Link>
       </header>
+      <TryPill after="top" until="start" />
 
       <main>
         <Hero levels={SAMPLE_LOUDNESS} seconds={SAMPLE_CLIP.durationInSeconds} lines={LINES} />
@@ -92,7 +92,7 @@ export default function LandingPage() {
           </dl>
         </section>
 
-        <section className="mt-40 flex flex-col items-center px-6 text-center sm:mt-56">
+        <section id="start" className="mt-40 flex flex-col items-center px-6 text-center sm:mt-56">
           <Heading>Say something</Heading>
           <p className="mt-5 max-w-[27rem] text-[17px] leading-[1.5] text-pretty text-[#c4c8d4]">Bring a clip, or open the podcast from this page and take it apart.</p>
           <div className="mt-8"><TryIt /></div>
