@@ -112,5 +112,5 @@ npm run build
 - **Globe.** Land outlines from [Natural Earth](https://www.naturalearthdata.com), public domain.
 - **Speech models.** Parakeet TDT 0.6B v3 and Parakeet TDT-CTC 110M by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, whose runtime is Apache 2.0.
 - **Remotion.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
-- **Wordmark.** Drawn from Bodoni Moda Italic, SIL Open Font License.
+- **Wordmark.** Drawn from Playfair Display Italic, SIL Open Font License.
 - **Sound effects.** Synthesised by `scripts/sfx.mjs`, free to use.

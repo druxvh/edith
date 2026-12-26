@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { LOGO } from "@/components/brand/logo";
+import { LOGO, LOGO_ASPECT } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 import { bayer, noise2 } from "@/remotion/fx/shapes";
 
@@ -142,7 +142,7 @@ const MARK: Paint = {
     context.scale(width / w, width / w);
     context.translate(-x, -y);
     context.fillStyle = "#fff";
-    for (const path of [LOGO.letters, LOGO.playhead, LOGO.handle]) context.fill(new Path2D(path));
+    for (const path of [LOGO.letters, LOGO.dot]) context.fill(new Path2D(path));
     context.restore();
   },
   dot: (element) => Math.max(3, Math.round(element.getBoundingClientRect().width / 330)),
@@ -152,7 +152,7 @@ const MARK: Paint = {
 /** The wordmark as wide as the page, its feet lost in the dark. */
 export function DitherMark({ className }: { className?: string }) {
   const ref = useDither(MARK);
-  return <canvas ref={ref} aria-hidden="true" className={cn("block w-full", className)} style={{ aspectRatio: "2326 / 816", imageRendering: "pixelated" }} />;
+  return <canvas ref={ref} aria-hidden="true" className={cn("block w-full", className)} style={{ aspectRatio: LOGO_ASPECT, imageRendering: "pixelated" }} />;
 }
 
 /** Fades and lifts its contents in as they scroll into view, once. */
