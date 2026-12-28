@@ -1,5 +1,4 @@
-import { useEffect, useState, type CSSProperties, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { type CSSProperties } from "react";
 import { ease } from "../../lib/edl/animate";
 import { typeface } from "../typefaces";
 import { define, field, type GraphicDef, type Offers } from "./define";
@@ -24,22 +23,6 @@ const halves = (line: string, sign: string): [string, string] => {
   const at = line.indexOf(sign);
   return at === -1 ? [line.trim(), ""] : [line.slice(0, at).trim(), line.slice(at + 1).trim()];
 };
-
-/**
- * `useBoxes`, and once more when a typeface arrives and moves every word. Remotion adds a typeface that has
- * loaded already, which sends no event, so the marked elements are watched for a change of size instead.
- */
-function useSpots(key: string, guess: () => Box[]): [RefObject<HTMLDivElement | null>, Box[]] {
-  const [round, setRound] = useState(0);
-  const [page, boxes] = useBoxes(`${key}|${round}`, guess);
-  useEffect(() => {
-    // At once, so no picture is taken with new letters in old places.
-    const watch = new ResizeObserver(() => flushSync(() => setRound((n) => n + 1)));
-    page.current?.querySelectorAll("[data-spot]").forEach((spot) => watch.observe(spot));
-    return () => watch.disconnect();
-  }, [page, key]);
-  return [page, boxes];
-}
 
 /* ------------------------------------------------------------------ */
 /* Finding words, and sharing out the time to read them                 */
@@ -359,7 +342,7 @@ const readAlong = define({
     const hop = Math.min(camera === "cut" ? 0.12 : 0.46, ((end - intro) * 0.34) / Math.max(1, runs.length));
     const readings = schedule(words, runs, intro, end, hop, (word) => (written.some(({ last }) => last === word) ? 2.6 : 0));
 
-    const [ref, boxes] = useSpots([page, portrait, width, height, fonts.heading, name, handle, headline, image !== "", text].join("|"), () => {
+    const [ref, boxes] = useBoxes([page, portrait, width, height, fonts.heading, name, handle, headline, image !== "", text].join("|"), () => {
       const spots = roughBoxes(paragraphs, { size, width: column - gutter, line: size * set.line, x: edge + gutter, y: top, gap: size * set.gap });
       return [...spots, { x: 0, y: around(spots).y + around(spots).h + u(paper ? 380 : 140), w: 0, h: 0 }];
     });
@@ -775,7 +758,7 @@ function Rolling(props: Comments) {
   const guess = said.map(({ text }) => em * (2.9 + Math.ceil((text.length * 0.5 * em) / (column - em * 2.7)) * 1.36 + (likes ? 1.15 : 0)));
   const rounds = Math.min(Math.ceil(26 / n), Math.ceil((height * 1.2 + Math.max(...guess)) / guess.reduce((a, b) => a + b, 0)));
   const rows = Array.from({ length: n * rounds }, (_, i) => i);
-  const [ref, boxes] = useSpots([JSON.stringify(said), rounds, em, column, likes, fonts.heading].join("|"), () => {
+  const [ref, boxes] = useBoxes([JSON.stringify(said), rounds, em, column, likes, fonts.heading].join("|"), () => {
     const tops = rows.map((i) => rows.slice(0, i).reduce((sum, before) => sum + guess[before % n], 0));
     return [...rows.map((i) => ({ x: 0, y: tops[i], w: column, h: guess[i % n] - gap })), { x: 0, y: guess.reduce((a, b) => a + b, 0) * rounds, w: 0, h: 0 }];
   });

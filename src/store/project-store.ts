@@ -9,6 +9,7 @@ import { getPreset } from "@/remotion/presets";
 import { getLarge, putLarge, removeLarge } from "@/store/large-documents";
 import { dropMissing } from "@/store/ui-store";
 import { HighlightsResponseSchema } from "@/types/highlights";
+import { VoiceExampleSchema } from "@/types/voices";
 import { AiEditResponseSchema, TimelineProjectSchema, TranscribeResponseSchema, TranscriptWordSchema, type TimelineProject } from "@/types/timeline";
 
 /** How the edit came to be. Shown to the user, never undoable, never rendered. */
@@ -20,6 +21,8 @@ export const EditOriginSchema = z.object({
   notes: z.array(z.string()),
   /** What was said, with source timings. Lets people edit by transcript and direct again. */
   words: z.array(TranscriptWordSchema).default([]),
+  /** Moments someone has given to a speaker by hand. The other lines are found by these voices. */
+  voices: z.array(VoiceExampleSchema).optional().catch(undefined),
   /** The parts a long talk was found to have, and which of them are in the edit. */
   parts: HighlightsResponseSchema.optional().catch(undefined),
 });

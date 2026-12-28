@@ -8,6 +8,7 @@ import { getPreset } from "../presets";
 import { StyledTheme, ThemeProvider } from "../theme";
 import type { Field } from "./define";
 import { graphicParams, MOTION_GRAPHICS } from "./index";
+import { ChaptersProvider } from "./kit";
 import { STYLE_GAPS } from "./style-gaps";
 
 /** Where the renderer's clock stands while a picture is drawn as plain text. */
@@ -22,13 +23,17 @@ vi.mock("remotion", async (original) => ({
   Sequence: ({ children }: { children: ReactNode }) => children,
 }));
 
+/** A style around a graphic would give it other ids, and then every colour would seem to do something. */
+vi.mock("react", async (original) => ({ ...(await original<typeof import("react")>()), useId: () => "same" }));
+
 const LOOK = getPreset("keynote");
+const CHAPTERS = [{ title: "How it began", from: 0, to: 70 }, { title: "Later on", from: 70, to: 900 }];
 function draw(kind: string, params: Record<string, Param>, at: number, style?: StyleOverride): string {
   const def = MOTION_GRAPHICS[kind];
   clock.length = Math.round(def.seconds * 30);
   clock.frame = Math.floor(at * (clock.length - 1));
   const Graphic = def.Component as unknown as ComponentType<Record<string, Param>>;
-  return renderToStaticMarkup(<ThemeProvider theme={LOOK}><StyledTheme style={style}><Graphic {...graphicParams(kind, params)} /></StyledTheme></ThemeProvider>);
+  return renderToStaticMarkup(<ThemeProvider theme={LOOK}><ChaptersProvider value={CHAPTERS}><StyledTheme style={style}><Graphic {...graphicParams(kind, params)} /></StyledTheme></ChaptersProvider></ThemeProvider>);
 }
 
 /** Other values to try for a control. All of those marked `all` have to change something, otherwise one is enough. */

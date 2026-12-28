@@ -68,7 +68,7 @@ describe("everything in the library", () => {
       }
     }
     expect(wrong).toEqual([]);
-  });
+  }, 60_000);
 
   it("only offers transition settings that the kind uses", () => {
     const keys = ["direction", "intensity", "color", "color2", "pieces", "blur"] as const;

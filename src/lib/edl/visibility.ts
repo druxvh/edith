@@ -26,7 +26,15 @@ const no = (reason: string, action?: string, fix?: VisibilityFix): Visibility =>
  * Motion graphics with a ground of their own, and how much of the video that ground hides unless
  * the graphic says otherwise. Written out because this file cannot load the graphics themselves; a test compares the two.
  */
-export const GROUNDS: Record<string, number> = { article: 0.86, chalkboard: 0.97, chapter: 1, credits: 0.78, end_screen: 1, film_countdown: 1, stacked_type: 1, text_rows: 1, versus: 1 };
+export const GROUNDS: Record<string, number> = {
+  article: 0.86, chalkboard: 0.97, chapter: 1, credits: 0.78, end_screen: 1, film_countdown: 1, stacked_type: 1, text_rows: 1, versus: 1,
+  read_along: 1, phrase_match: 1, web_search: 1, comment_stream: 1, post_stack: 1, headline_cuts: 1,
+  picture_cards: 1, picture_reel: 1, picture_wall: 1, picture_years: 1, photo_flash: 1,
+  word_collage: 1, evidence_board: 1, meet: 1, time_journey: 1,
+  logo_reveal: 1, intro_card: 1, outro_card: 1,
+  giant_title: 1, tile_swap: 1, letter_field: 1, figure_row: 1, share_price: 1, prompt_pill: 1,
+  backdrop_flowchart: 1, backdrop_threads: 1,
+};
 const HIDES = 0.9;
 
 /** Graphics that paint over the whole frame, so whatever is behind them cannot be seen. */
@@ -39,7 +47,8 @@ export function coversFrame(overlay: OverlayBlock): boolean {
     case "media":
       return overlay.props.fit === "full" && Boolean(overlay.props.src);
     case "motion":
-      return overlay.props.kind.startsWith("backdrop_") || Number(overlay.props.params.cover ?? GROUNDS[overlay.props.kind] ?? 0) >= HIDES;
+      // A backdrop has no such setting unless it says so, and hides everything.
+      return Number(overlay.props.params.cover ?? GROUNDS[overlay.props.kind] ?? (overlay.props.kind.startsWith("backdrop_") ? 1 : 0)) >= HIDES;
     default:
       return false;
   }

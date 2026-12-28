@@ -1,17 +1,18 @@
 "use client";
 
-import { Eraser, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
+import { AudioLines, Eraser, Loader2, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { toast } from "sonner";
 import { Empty } from "@/components/bench/panel";
 import { Button } from "@/components/ui/button";
 import { usePlayhead } from "@/hooks/use-playhead";
 import { IconButton } from "@/components/bench/icon-button";
-import { newId } from "@/components/studio/actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { speakerId } from "@/lib/edl/captions";
 import { addSpeaker, cutSource, removeSpeaker, restoreSource, setSpeaker, updateSpeaker } from "@/lib/edl/edit";
 import { sourceToTimelineExact, timelineToSource } from "@/lib/edl/segments";
 import { formatClock, secondsToFrames } from "@/lib/edl/time";
+import { findVoices, giveExample, knownVoices } from "@/components/transcript/find-voices";
 import { cn } from "@/lib/utils";
 import { seekTo } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
@@ -166,8 +167,8 @@ export function TranscriptPanel() {
 
   const assign = (speaker: string | undefined) => {
     const frames = at.slice(low, high + 1).filter((frame): frame is number => frame !== null);
-    if (frames.length === 0) return;
-    editProject((p) => setSpeaker(p, Math.min(...frames), Math.max(...frames) + 1, speaker));
+    giveExample(words, low, high, speaker);
+    if (frames.length > 0) editProject((p) => setSpeaker(p, Math.min(...frames), Math.max(...frames) + 1, speaker));
   };
 
   if (words.length === 0) return <Empty title="No transcript for this edit">Edits made from now on keep their transcript, so you can cut the video by cutting words.</Empty>;
@@ -241,9 +242,27 @@ export function TranscriptPanel() {
 /** Names and colours for the people talking. Captions can then take each person's colour. */
 function Speakers() {
   const speakers = useProjectStore((state) => state.project!.speakers);
+  const voices = useProjectStore((state) => state.origin?.voices);
+  const src = useProjectStore((state) => state.project!.aRollSrc);
+  const [busy, setBusy] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
   if (!speakers || speakers.length === 0) return null;
+  const known = knownVoices(voices ?? []);
+  const missing = speakers.filter((s) => !known.has(s.id));
+  const find = async () => {
+    abort.current = new AbortController();
+    setBusy(true);
+    try {
+      await findVoices(abort.current.signal);
+    } catch (error) {
+      if (!abort.current.signal.aborted) toast.error(error instanceof Error ? error.message : "The voices could not be told apart. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <div className="flex shrink-0 flex-wrap gap-1.5 px-2 pb-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-2 pb-2">
       {speakers.map((speaker) => (
         <span key={speaker.id} className="group/speaker flex h-7 items-center gap-1.5 rounded-full bg-white/7 pr-1 pl-1.5">
           <span className="relative size-4 overflow-hidden rounded-full" style={{ background: speaker.color }}>
@@ -253,6 +272,10 @@ function Speakers() {
           <IconButton label={`Remove ${speaker.name}`} size="icon-xs" onClick={() => editProject((p) => removeSpeaker(p, speaker.id))}><X /></IconButton>
         </span>
       ))}
+      {src && speakers.length > 1 && voices && voices.length > 0 ? (
+        <Button variant="secondary" size="sm" disabled={busy || known.size < 2} title={known.size < 2 ? "Select a sentence or two for each person first, and say who it is" : "Listens for the same voices in every other line"} onClick={() => void find()}>{busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <AudioLines aria-hidden="true" />}{busy ? "Listening" : "Find the rest by voice"}</Button>
+      ) : null}
+      {voices && voices.length > 0 && missing.length > 0 ? <p className="w-full px-1 text-xs text-pretty text-muted-foreground">Give {missing.map((s) => s.name).join(" and ")} a sentence or two as well: select the words, then press Speaker.</p> : null}
     </div>
   );
 }
@@ -263,7 +286,8 @@ const SpeakerName = ({ speaker }: { speaker?: Speaker }) => (speaker ? <span cla
 function WhoSpeaks({ disabled, onPick }: { disabled: boolean; onPick: (speaker: string | undefined) => void }) {
   const speakers = useProjectStore((state) => state.project!.speakers) ?? [];
   const add = () => {
-    const id = newId("speaker");
+    // Numbered, because that is how the words of a recording know their speaker.
+    const id = speakerId([...speakers.keys(), speakers.length].find((n) => !speakers.some((s) => s.id === speakerId(n)))!);
     editProject((p) => addSpeaker(p, id), { mergeKey: `speaker:${id}` });
     onPick(id);
   };

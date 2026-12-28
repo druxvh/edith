@@ -232,7 +232,9 @@ function checkFlashing(project: TimelineProject, found: Finding[], passed: strin
 /** Settings that are words but are never shown. */
 const NOT_SHOWN = new Set(["design", "layout", "font", "align", "background", "side", "mark", "arrow", "shape", "fit", "kind", "src", "imageSrc", "accentWord", "prefix", "suffix"]);
 /** Repeats of one phrase, or letters that are there to look at. Nobody reads them to the end. */
-const DRESSING = new Set(["text_rows", "turning_badge", "voice_visualiser", "news_bar", "code_window"]);
+const DRESSING = new Set(["text_rows", "turning_badge", "voice_visualiser", "news_bar", "code_window", "comment_stream", "post_stack", "headline_cuts", "phrase_match", "topic_bar", "logo_bug", "peeking_eyes", "letter_field"]);
+/** Pages of which only a few words are meant to be read, and the settings that hold those. */
+const POINTS_AT: Record<string, readonly string[]> = { read_along: ["read"], web_search: ["query"] };
 
 const countWords = (text: string) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 /** Everything a graphic gives people to read, line by line. */
@@ -242,7 +244,9 @@ export function linesOn(overlay: OverlayBlock): string[] {
     const def = graphicDef(overlay.props.kind);
     if (!def || DRESSING.has(overlay.props.kind)) return [];
     const params = graphicParams(overlay.props.kind, overlay.props.params);
+    const only = POINTS_AT[overlay.props.kind];
     return Object.entries(def.fields).flatMap(([key, spec]) => {
+      if (only && !only.includes(key)) return [];
       if (spec.type === "text") return [String(params[key])];
       if (spec.type === "list") return params[key] as string[];
       return spec.type === "table" ? (params[key] as { label: string; value: number }[]).map((row) => `${row.label} ${row.value}`) : [];

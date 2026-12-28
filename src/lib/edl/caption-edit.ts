@@ -1,6 +1,7 @@
 import type { CaptionBlock, CaptionOverride, Speaker, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { byStart, nearestStart, trimBounds, type Edge } from "./blocks";
 import { buildCaptions, newSpeaker } from "./captions";
+import { timelineToSource } from "./segments";
 import { clamp } from "./time";
 
 /** Manual edits to captions. */
@@ -109,3 +110,31 @@ export const setSpeaker = (project: TimelineProject, from: number, to: number, s
   ...project,
   captions: project.captions.map((c) => (c.startFrame < to && c.startFrame + c.durationInFrames > from ? { ...c, speaker } : c)),
 });
+
+/**
+ * Gives every caption to whoever says it, and splits the ones two people share. `who` names the
+ * speaker of each word of the transcript, by speaker id.
+ */
+export function captionsBySpeaker(project: TimelineProject, words: TranscriptWord[], who: (string | undefined)[]): TimelineProject {
+  const { fps, aRollSegments } = project;
+  const speakerAt = (frame: number) => {
+    const seconds = timelineToSource(aRollSegments, frame) / fps;
+    const i = words.findLastIndex((w) => w.start <= seconds + 0.02);
+    return who[Math.max(0, i)];
+  };
+  const captions = project.captions.flatMap((caption): CaptionBlock[] => {
+    const runs: { speaker: string | undefined; words: CaptionBlock["words"] }[] = [];
+    for (const word of caption.words) {
+      const speaker = speakerAt(caption.startFrame + Math.floor((word.from + word.to) / 2));
+      if (runs.length > 0 && runs.at(-1)!.speaker === speaker) runs.at(-1)!.words.push(word);
+      else runs.push({ speaker, words: [word] });
+    }
+    if (runs.length === 1) return [caption.speaker === runs[0].speaker ? caption : { ...caption, speaker: runs[0].speaker }];
+    return runs.map((run, i) => {
+      const from = i === 0 ? 0 : run.words[0].from;
+      const until = runs[i + 1]?.words[0].from ?? caption.durationInFrames;
+      return { ...caption, id: i === 0 ? caption.id : `${caption.id}~v${i}`, speaker: run.speaker, startFrame: caption.startFrame + from, durationInFrames: Math.max(1, until - from), words: run.words.map((w) => ({ ...w, from: w.from - from, to: Math.min(w.to, until) - from })) };
+    });
+  });
+  return { ...project, captions };
+}

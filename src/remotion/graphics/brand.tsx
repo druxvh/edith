@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { Img } from "remotion";
 import { ease } from "../../lib/edl/animate";
 import { define, field, type GraphicDef, type Offers } from "./define";
-import { alpha, clamp01, hash, inkOn, tone, useGraphic } from "./kit";
+import { alpha, clamp01, hash, inkOn, tone, useChapters, useGraphic } from "./kit";
 import { Art, mix } from "./material";
 import { around, type Box } from "./measure";
 
@@ -913,7 +913,8 @@ export const topicBar = define({
   layout: "fill",
   fields: {
     image: field.image("Logo"),
-    topics: field.list("Topics, one after another", ["How it all started", "What nobody tells you", "Questions from you"], 8, "Topic"),
+    follow: field.toggle("Follow the chapters", true),
+    topics: field.list("Topics, when there are no chapters", ["How it all started", "What nobody tells you", "Questions from you"], 8, "Topic"),
     show: field.text("Name of the show", "Your show", { max: 40 }),
     place: field.choice("Stands", "bottom", [["top", "Top"], ["bottom", "Bottom"]]),
     style: field.choice("Look", "solid", [["solid", "Solid"], ["glass", "Glass"], ["line", "Line"], ["tabs", "Tabs"]]),
@@ -924,19 +925,24 @@ export const topicBar = define({
     ink: field.color("Words", "white"),
     color: field.color("Colour", "accent"),
   },
-  Component: ({ image, topics, show, place, style, size, margin, clock, ground, ink, color }) => {
+  Component: ({ image, follow, topics, show, place, style, size, margin, clock, ground, ink, color }) => {
     const { seconds, length, exit, u, unit, width, portrait, palette, heading, body, numeric, textIn, ramp } = useGraphic();
     const base = tone(palette, ground);
     const text = textIn(tone(palette, ink));
     const paint = tone(palette, color);
     const onPaint = textIn(inkOn(palette, color));
-    const said = topics.filter((topic) => topic.trim() !== "");
-    const every = length / Math.max(1, said.length);
-    const now = Math.min(said.length - 1, Math.floor(seconds / every));
-    const since = seconds - now * every;
+    const chapters = useChapters();
+    const listed = topics.filter((topic) => topic.trim() !== "");
+    // Chapters come with times of their own. A list is shared out over the length of the bar.
+    const share = length / Math.max(1, listed.length);
+    const spans = follow && chapters.length > 0 ? chapters : listed.map((title, i) => ({ title, from: i * share, to: (i + 1) * share }));
+    const said = spans.map((span) => span.title);
+    const now = spans.findLastIndex((span, i) => span.from <= seconds || i === 0);
+    const { from: began, to: ends } = spans[now] ?? { from: 0, to: length };
+    const since = seconds - began;
     // The first topic comes with the bar, every other one pushes the last one out.
     const turn = now <= 0 ? 1 : ease("swift", since / 0.6);
-    const gone = clamp01(since / every);
+    const gone = clamp01(since / Math.max(0.1, ends - began));
     const top = place === "top";
     const enter = ramp(0, 0.65, "swift") - ease("ease_in", exit);
     const away = (top ? -1 : 1) * (1 - enter);
@@ -987,19 +993,19 @@ export const topicBar = define({
       // When they do not all fit, only the one being talked about is written out and the others are numbers.
       const cramped = need.reduce((a, b) => a + b, 0) > room;
       const full = room - stub * (said.length - 1);
-      const share = said.map((_, i) => (i === now ? turn : i === now - 1 ? 1 - turn : 0));
-      const widths = said.map((_, i) => (cramped ? between(stub, full, share[i]) : (need[i] / need.reduce((a, b) => a + b, 0)) * room));
+      const open = said.map((_, i) => (i === now ? turn : i === now - 1 ? 1 - turn : 0));
+      const widths = said.map((_, i) => (cramped ? between(stub, full, open[i]) : (need[i] / need.reduce((a, b) => a + b, 0)) * room));
       const starts = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0));
       const lit = { x: between(starts[Math.max(0, now - 1)] ?? 0, starts[now] ?? 0, turn), w: between(widths[Math.max(0, now - 1)] ?? 0, widths[now] ?? 0, turn) };
       const list = (
         <div style={{ position: "relative", width: u(room), height: u(size), flexShrink: 0 }}>
           {now >= 0 ? <span style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: u(lit.w), background: paint, transform: `translateX(${u(lit.x).toFixed(2)}px)` }}><span style={{ position: "absolute", left: 0, right: 0, [top ? "bottom" : "top"]: 0, height: u(5), background: alpha(onPaint, 0.75), transform: `scaleX(${gone.toFixed(4)})`, transformOrigin: "0 50%" }} /></span> : null}
           {said.map((topic, i) => {
-            const open = share[i];
+            const lead = open[i] > 0.5;
             const em = Math.min(label, (widths[i] - size * 0.5) / (topic.length * 0.56));
             return (
-              <span key={i} style={{ position: "absolute", top: 0, bottom: 0, left: u(starts[i]), width: u(widths[i]), display: "grid", placeItems: "center", overflow: "hidden", boxShadow: i > 0 ? `inset ${u(2)}px 0 0 ${alpha(text, 0.14)}` : undefined, color: open > 0.5 ? onPaint : alpha(text, 0.7) }}>
-                <span style={{ ...body, ...CAPITALS, display: "block", textWrap: "nowrap", color: "inherit", fontWeight: 600, fontSize: u(cramped && open < 0.5 ? label : Math.max(1, em)), lineHeight: 1 }}>{cramped && open < 0.5 ? i + 1 : topic}</span>
+              <span key={i} style={{ position: "absolute", top: 0, bottom: 0, left: u(starts[i]), width: u(widths[i]), display: "grid", placeItems: "center", overflow: "hidden", boxShadow: i > 0 ? `inset ${u(2)}px 0 0 ${alpha(text, 0.14)}` : undefined, color: lead ? onPaint : alpha(text, 0.7) }}>
+                <span style={{ ...body, ...CAPITALS, display: "block", textWrap: "nowrap", color: "inherit", fontWeight: 600, fontSize: u(cramped && !lead ? label : Math.max(1, em)), lineHeight: 1 }}>{cramped && !lead ? i + 1 : topic}</span>
               </span>
             );
           })}

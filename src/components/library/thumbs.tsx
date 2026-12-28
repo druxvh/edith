@@ -74,11 +74,15 @@ export function TransitionThumb({ template, presetId, playing }: { template: Tra
   const p = playing ? Math.min(1, Math.max(0, (loop - 0.18) / 0.62)) : loop;
   const { palette } = getPreset(presetId);
   const { kind } = template;
+  const [measure, size] = useElementSize<HTMLSpanElement>();
   const look = transitionLook(kind, p, transitionParams(kind, template, palette, { width: WIDTH, height: HEIGHT }));
   return (
-    <span className="absolute inset-0 isolate overflow-hidden">
-      <TransitionScene look={look} entering={false} aspect={WIDTH / HEIGHT}><Still src={STILL_A} /></TransitionScene>
-      <TransitionScene look={look} entering aspect={WIDTH / HEIGHT}><Still src={STILL_B} /></TransitionScene>
+    <span ref={measure} className="absolute inset-0">
+      {/* Drawn at one size and scaled to the tile, because strips and tiles are placed in pixels. */}
+      <span className="absolute top-0 left-0 isolate origin-top-left overflow-hidden" style={{ width: WIDTH, height: HEIGHT, transform: `scale(${(size?.width ?? WIDTH) / WIDTH})` }}>
+        <TransitionScene look={look} entering={false} aspect={WIDTH / HEIGHT}><Still src={STILL_A} /></TransitionScene>
+        <TransitionScene look={look} entering aspect={WIDTH / HEIGHT}><Still src={STILL_B} /></TransitionScene>
+      </span>
     </span>
   );
 }

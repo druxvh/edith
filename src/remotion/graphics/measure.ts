@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
 /** Where something stands on a page, in the page's own pixels, whatever a camera does to that page. */
 export interface Box {
@@ -14,19 +15,24 @@ const same = (a: Box[], b: Box[]) => a.length === b.length && a.every((box, i) =
  * Finds every element marked `data-spot` inside a page, in order, so a camera can be sent to it.
  * The page has to be the nearest positioned parent of what is marked. `key` names everything the
  * layout depends on. Until the page has been drawn once, and on a server, `guess` stands in.
+ *
+ * What is marked has to be a box, not plain words in a line, because its size is watched: a
+ * typeface or a picture that arrives late moves everything, and says nothing about it.
  */
 export function useBoxes(key: string, guess: () => Box[]): [RefObject<HTMLDivElement | null>, Box[]] {
   const page = useRef<HTMLDivElement>(null);
   const [found, setFound] = useState<{ key: string; boxes: Box[] } | null>(null);
   useLayoutEffect(() => {
+    const spots = [...(page.current?.querySelectorAll<HTMLElement>("[data-spot]") ?? [])];
     const read = () => {
-      const boxes = [...(page.current?.querySelectorAll<HTMLElement>("[data-spot]") ?? [])].map((spot) => ({ x: spot.offsetLeft, y: spot.offsetTop, w: spot.offsetWidth, h: spot.offsetHeight }));
+      const boxes = spots.map((spot) => ({ x: spot.offsetLeft, y: spot.offsetTop, w: spot.offsetWidth, h: spot.offsetHeight }));
       setFound((before) => (before?.key === key && same(before.boxes, boxes) ? before : { key, boxes }));
     };
     read();
-    // A typeface that arrives late moves every word.
-    document.fonts?.addEventListener("loadingdone", read);
-    return () => document.fonts?.removeEventListener("loadingdone", read);
+    // At once, so that an export never takes a picture with new letters in old places.
+    const watch = new ResizeObserver(() => flushSync(read));
+    spots.forEach((spot) => watch.observe(spot));
+    return () => watch.disconnect();
   }, [key]);
   return [page, found?.key === key ? found.boxes : guess()];
 }

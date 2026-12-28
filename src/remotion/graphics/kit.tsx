@@ -106,18 +106,20 @@ export function marks(text: string, phrase: string): Set<number> {
   return found;
 }
 
-/** A chapter of the video, in frames of the finished video. */
+/** A chapter of the video, in seconds. */
 export interface ChapterSpan {
   title: string;
   from: number;
   to: number;
 }
 const ChaptersContext = createContext<ChapterSpan[]>([]);
+/** Takes them in frames of the finished video. */
 export const ChaptersProvider = ChaptersContext.Provider;
-/** The chapters as a graphic sees them, counted from its own first frame. Empty when the video has none. */
+/** The chapters as a graphic sees them, counted from its own first moment. Empty when the video has none. */
 export function useChapters(): ChapterSpan[] {
   const start = useContext(BlockStartContext);
-  return useContext(ChaptersContext).map(({ title, from, to }) => ({ title, from: from - start, to: to - start }));
+  const { fps } = useVideoConfig();
+  return useContext(ChaptersContext).map(({ title, from, to }) => ({ title, from: (from - start) / fps, to: (to - start) / fps }));
 }
 
 export interface SoundLevels {

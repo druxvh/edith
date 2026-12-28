@@ -17,7 +17,7 @@ export const OVERLAY_NAMES: Record<OverlayType, string> = {
 export const kindName = (kind: string): string => (kind.charAt(0).toUpperCase() + kind.slice(1)).replace(/_/g, " ");
 export const overlayKindName = (overlay: OverlayBlock): string => (overlay.type === "motion" ? kindName(overlay.props.kind) : OVERLAY_NAMES[overlay.type]);
 
-const TEXT_PARAMS = ["text", "title", "heading", "term", "name", "query", "question", "quote", "url"];
+const TEXT_PARAMS = ["text", "title", "heading", "term", "name", "word", "query", "question", "quote", "caption", "url"];
 
 /** The words a person would use to point at this graphic: its own name, else what it says. */
 export function overlayLabel(overlay: OverlayBlock): string {

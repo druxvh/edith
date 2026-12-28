@@ -12,6 +12,7 @@ import {
   type TranscribeResponse,
 } from "@/types/timeline";
 import { HighlightsResponseSchema, type HighlightsRequest, type HighlightsResponse } from "@/types/highlights";
+import { VoicesResponseSchema, type VoicesRequest, type VoicesResponse } from "@/types/voices";
 
 const UNREACHABLE = "Could not reach the app server. Check that it is still running.";
 
@@ -80,6 +81,8 @@ export const requestPlan = (body: AiPlanRequest, signal?: AbortSignal): Promise<
 
 export const requestHighlights = (body: HighlightsRequest, signal?: AbortSignal): Promise<HighlightsResponse> =>
   postJson("/api/highlights", body, HighlightsResponseSchema, signal);
+
+export const requestVoices = (body: VoicesRequest, signal?: AbortSignal): Promise<VoicesResponse> => postJson("/api/voices", body, VoicesResponseSchema, signal);
 
 export const fetchModels = (connection: Connection, signal?: AbortSignal): Promise<string[]> =>
   postJson("/api/providers/models", connection, z.object({ models: z.array(z.string()) }), signal).then((r) => r.models);
