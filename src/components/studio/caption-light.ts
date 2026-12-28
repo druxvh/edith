@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { THUMB, useFilmstrip } from "@/components/timeline/use-filmstrip";
 import { captionSettings } from "@/remotion/components/KineticCaptions";
 import { luminance } from "@/lib/library/check";
-import { getPreset } from "@/remotion/presets";
+import { themeOf } from "@/remotion/theme-of";
 import type { TimelineProject } from "@/types/timeline";
 
 /**
@@ -13,7 +13,7 @@ export function useCaptionLight(project: TimelineProject): ((sourceFrame: number
   const strip = useFilmstrip(project.aRollSrc);
   const [levels, setLevels] = useState<{ url: string; band: string; values: number[] } | null>(null);
   const tall = project.height >= project.width;
-  const at = captionSettings(getPreset(project.activePresetId), project.captionStyle).position ?? (tall ? 0.85 : 0.9);
+  const at = captionSettings(themeOf(project), project.captionStyle).position ?? (tall ? 0.85 : 0.9);
   // A tall frame shows the middle of a wide clip.
   const [left, width] = tall ? [0.36, 0.28] : [0.14, 0.72];
   const band = `${at.toFixed(2)}:${tall}`;

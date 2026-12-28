@@ -48,6 +48,12 @@ const asked = new Set<string>();
 export const closestWeight = (id: TypefaceId, weight: number): number =>
   TYPEFACES[id].weights.reduce((best, w) => (Math.abs(w - weight) < Math.abs(best - weight) ? w : best));
 
+/** The same styles without fetching anything, for places that only name a typeface. */
+export function faceOf(id: TypefaceId, weight = 400): { fontFamily: string; fontWeight: number } {
+  const face = TYPEFACES[id];
+  return { fontFamily: `"${face.family}", ${face.fallback}`, fontWeight: closestWeight(id, weight) };
+}
+
 /** Styles for a typeface, fetching its file if this is the first time it is needed. Safe to call while rendering. */
 export function typeface(id: TypefaceId, weight = 400, italic = false): { fontFamily: string; fontWeight: number; fontStyle: "normal" | "italic" } {
   const face = TYPEFACES[id];

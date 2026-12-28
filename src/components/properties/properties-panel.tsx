@@ -34,7 +34,7 @@ import { fillsFrame } from "@/remotion/components/OverlayLayer";
 import { STYLE_GAPS } from "@/remotion/graphics/style-gaps";
 import { MOTION_USES, VOICE_LOOPS } from "@/remotion/fx/motion";
 import { DEFAULT_INTENSITY, TRANSITION_USES, transitionParams } from "@/remotion/fx/transitions";
-import { getPreset } from "@/remotion/presets";
+import { themeOf } from "@/remotion/theme-of";
 import { currentFrame } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { select, setUi, useUiStore } from "@/store/ui-store";
@@ -205,7 +205,7 @@ function LayerProperties({ layer, project }: { layer: Layer; project: TimelinePr
 
 function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; project: TimelineProject }) {
   const { fps } = project;
-  const { palette } = getPreset(project.activePresetId);
+  const { palette } = themeOf(project);
   const { id, startFrame, durationInFrames } = overlay;
   const local = () => clamp(currentFrame() - startFrame, 0, durationInFrames - 1);
   const base = overlay.transform ?? edit.IDENTITY;
@@ -487,7 +487,7 @@ function TransitionProperties({ transition, project }: { transition: TransitionB
   const { id } = transition;
   const index = aRollSegments.findIndex((segment) => segment.id === transition.toSegmentId);
   const max = Math.floor(maxTransitionFrames(aRollSegments, index, sourceDurationInFrames) / 2) * 2;
-  const preset = getPreset(project.activePresetId);
+  const preset = themeOf(project);
   const kind = transition.kind === "preset" ? preset.defaultTransition : transition.kind;
   const uses = TRANSITION_USES[kind];
   const params = transitionParams(kind, transition, preset.palette, project);

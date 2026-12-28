@@ -1,5 +1,5 @@
 import type { ARollSegment, TransitionBlock } from "../../types/timeline";
-import { sourceEnd, speedOf } from "./segments";
+import { isStill, sourceEnd, speedOf } from "./segments";
 
 export const MIN_TRANSITION_FRAMES = 6;
 export const MAX_TRANSITION_FRAMES = 60;
@@ -10,7 +10,9 @@ export const DEFAULT_TRANSITION_FRAMES = 16;
  *
  * Both clips keep playing underneath a transition, so it needs unused source footage
  * ("handles") on each side: half its length after the outgoing clip and half before
- * the incoming one. It also may not eat more than half of either clip.
+ * the incoming one. It also may not eat more than half of either clip. A clip that holds
+ * still has as much of itself as it takes, and so has the footage next to one: its first or
+ * last picture stands still until the recording begins, or after it has ended.
  */
 export function maxTransitionFrames(
   segments: ARollSegment[],
@@ -20,9 +22,10 @@ export function maxTransitionFrames(
   const outgoing = segments[index - 1];
   const incoming = segments[index];
   if (!outgoing || !incoming) return 0;
+  const free = isStill(outgoing) || isStill(incoming);
   const half = Math.min(
-    Math.floor((sourceDurationInFrames - sourceEnd(outgoing)) / speedOf(outgoing)),
-    Math.floor(incoming.sourceStartFrame / speedOf(incoming)),
+    free ? Infinity : Math.floor((sourceDurationInFrames - sourceEnd(outgoing)) / speedOf(outgoing)),
+    free ? Infinity : Math.floor(incoming.sourceStartFrame / speedOf(incoming)),
     Math.floor(outgoing.durationInFrames / 2),
     Math.floor(incoming.durationInFrames / 2),
   );

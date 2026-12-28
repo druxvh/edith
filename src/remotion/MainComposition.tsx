@@ -17,6 +17,7 @@ import { Adjustment, LayerEffects } from "./effects/stack";
 import "./fonts";
 import { LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
+import { fetchFaces, themed } from "./theme-of";
 import { ThemeProvider } from "./theme";
 
 export type MainCompositionProps = { project: TimelineProject };
@@ -37,7 +38,7 @@ const BlurredFootage = memo(function BlurredFootage({ src, segments, sourceDurat
   return (
     <AbsoluteFill style={{ overflow: "hidden", background: "#000" }}>
       <AbsoluteFill style={{ filter: `blur(${width * 0.028}px) brightness(0.62) saturate(1.2)`, transform: "scale(1.16)" }}>
-        {clips.map((clip) => (
+        {clips.filter((clip) => !clip.segments[0].still).map((clip) => (
           <Sequence key={clip.key} from={clip.segments[0].startFrame} durationInFrames={clip.durationInFrames} premountFor={fps}>
             <OffthreadVideo src={src} muted trimBefore={clip.sourceStartFrame} playbackRate={clip.speed} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           </Sequence>
@@ -60,11 +61,13 @@ const layerStyle = (layer: Layer, depth: number): CSSProperties => ({
 });
 
 export function MainComposition({ project }: MainCompositionProps) {
-  const theme = getPreset(project.activePresetId);
+  const look = getPreset(project.activePresetId);
+  const theme = useMemo(() => themed(look, project.theme), [look, project.theme]);
+  fetchFaces(project.theme, look);
   const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc, overlays, captions, layers, fps, loudness } = project;
   const audio = project.audio ?? NO_AUDIO;
   // Editing a chart must not re-render the video track, and vice versa.
-  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow]);
+  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow, backdrop: project.backdrop }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow, project.backdrop]);
   const on = useMemo(() => new Set(layers.filter((layer) => isLayerOn({ layers }, layer)).map((layer) => layer.id)), [layers]);
   const shown = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
   const visible = useMemo(() => shown.filter((o) => o.type !== "adjustment"), [shown]);

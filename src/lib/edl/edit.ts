@@ -13,6 +13,7 @@ import { updateTransition } from "./transition-edit";
  */
 export * from "./caption-edit";
 export * from "./effects-edit";
+export * from "./lasting";
 export * from "./overlays";
 export * from "./segment-edit";
 export * from "./sound-edit";
@@ -112,7 +113,9 @@ export const removeBlocks = (project: TimelineProject, refs: BlockRef[]): Timeli
  * one when any of them would leave the video or run into something that is not moving.
  */
 export function moveBlocks(project: TimelineProject, refs: BlockRef[], delta: number): TimelineProject {
-  const ids = new Set(refs.filter((ref) => ref.track === "overlay" || ref.track === "caption" || ref.track === "audio").map((ref) => ref.id));
+  // What lasts from end to end has nowhere to go, and must not hold the others back.
+  const lasting = new Set([...project.overlays, ...(project.audio ?? [])].filter((b) => b.lasts).map((b) => b.id));
+  const ids = new Set(refs.filter((ref) => (ref.track === "overlay" || ref.track === "caption" || ref.track === "audio") && !lasting.has(ref.id)).map((ref) => ref.id));
   if (ids.size === 0 || delta === 0) return project;
   const rows = [
     ...new Set(project.overlays.map((o) => o.layer)),

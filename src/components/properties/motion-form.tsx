@@ -12,7 +12,7 @@ import { graphicDef } from "@/remotion/graphics";
 import { resolveParam, type Field } from "@/remotion/graphics/define";
 import { ICONS } from "@/remotion/graphics/icons";
 import { TONES, tone, type Tone } from "@/remotion/graphics/kit";
-import { getPreset } from "@/remotion/presets";
+import { themeOf } from "@/remotion/theme-of";
 import { editProject, useProjectStore } from "@/store/project-store";
 import type { OverlayOf, Param } from "@/types/timeline";
 
@@ -59,7 +59,7 @@ export function Control({ spec, value, onChange }: { spec: Field; value: Param; 
 /** The look's own colours as swatches, which keep following the look, and any other colour besides. */
 function ToneRow({ label, value, initial, onChange }: { label: string; value: string; initial: string; onChange: (value: string) => void }) {
   const id = useId();
-  const palette = useProjectStore((state) => getPreset(state.project!.activePresetId).palette);
+  const palette = useProjectStore((state) => themeOf(state.project!).palette);
   const own = value.startsWith("#");
   return (
     <Row label={label} htmlFor={id}>
