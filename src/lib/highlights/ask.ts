@@ -2,7 +2,7 @@ import "server-only";
 import type { TranscriptWord } from "../../types/timeline";
 import { PROVIDERS, type DirectorRequest } from "../ai/providers";
 import { askForMoments } from "../server/llm";
-import { choose, findHighlights, sentencesOf, type FindOptions, type Moment, type Selection, type Sentence } from "./find";
+import { choose, findHighlights, lengthOf, sentencesOf, type FindOptions, type Moment, type Selection, type Sentence } from "./find";
 
 /** Lets a model read the talk and say which parts to keep. Lengths and cuts stay with the code. */
 
@@ -39,7 +39,7 @@ export async function askHighlights(request: DirectorRequest, words: TranscriptW
     pages.at(-1)!.push(i);
     held += length;
   });
-  const spoken = (page: number[]) => page.reduce((sum, i) => sum + sentences[i].end - sentences[i].start, 0);
+  const spoken = (page: number[]) => lengthOf(page.map((i) => sentences[i]));
   const total = spoken(sentences.map((_, i) => i));
 
   const found: Moment[] = [];

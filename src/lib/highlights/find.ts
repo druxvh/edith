@@ -28,7 +28,7 @@ export interface Moment {
   to: number;
   start: number;
   end: number;
-  /** Seconds of talk in it, without the long pauses. */
+  /** Seconds it takes in the finished cut, without the long pauses. */
   seconds: number;
   /** From 0 to 1, against the best one of this talk. */
   score: number;
@@ -236,6 +236,14 @@ function titleOf(sentences: Sentence[], words: TranscriptWord[], rarity: Map<str
   return best ? upperFirst(best.text) : "Untitled part";
 }
 
+/** A pause longer than this is cut out of the video, a shorter one stays. */
+const PAUSE_KEPT = 0.45;
+/** Air left at both ends of a part. */
+const AIR = 0.4;
+/** How long some sentences in a row will be in the finished cut. */
+export const lengthOf = (sentences: Sentence[]): number =>
+  sentences.reduce((total, s, i) => total + s.end - s.start + (i > 0 ? Math.min(PAUSE_KEPT, Math.max(0, s.start - sentences[i - 1].end)) : 0), AIR);
+
 export interface FindOptions {
   /** Length of the finished cut, in seconds. */
   seconds: number;
@@ -264,7 +272,7 @@ export function findHighlights(words: TranscriptWord[], { seconds, levels }: Fin
     const own = sentences.slice(a, b + 1);
     const text = own.map((s) => s.text).join(" ");
     const spoken = own.reduce((total, s) => total + s.to - s.from + 1, 0);
-    const length = own.reduce((total, s) => total + s.end - s.start, 0);
+    const length = lengthOf(own);
     const per = 100 / Math.max(60, spoken);
     const particular = Math.min(3, count(text, PARTICULAR)) + Math.min(3, count(text, /(?<=[a-z,] )\p{Lu}[\p{L}]+/gu) * 0.5);
     const telling = Math.min(4, count(text, TELLING));
