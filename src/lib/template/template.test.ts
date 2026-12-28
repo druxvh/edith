@@ -140,6 +140,30 @@ describe("chapter cards", () => {
     expect(kept!.startFrame).toBe(after.startFrame + after.durationInFrames);
   });
 
+  it("keep their layers to themselves when something is added by hand", () => {
+    const dressed = put(made[0], story);
+    const text = { type: "text" as const, placement: "center" as const, props: { text: "By hand", size: 40, align: "center" as const, font: "body" as const, background: "none" as const, shadow: false } };
+    // A moment in the talk with nothing on but what the template keeps on.
+    const talk = talkSpan(dressed.aRollSegments);
+    const quiet = (frame: number) => dressed.overlays.every((o) => o.lasts || o.startFrame >= frame + 150 || o.startFrame + o.durationInFrames <= frame);
+    const free = Array.from({ length: talk.to - talk.from - 150 }, (_, i) => talk.from + i).find(quiet)!;
+    expect(free).toBeDefined();
+    const one = addOverlay(dressed, text, free, "one", { durationInFrames: 60, newLayer: "x1" })!;
+    const two = addOverlay(one, text, free, "two", { durationInFrames: 60, newLayer: "x2" })!;
+    const filling = { type: "motion" as const, placement: "center" as const, props: { kind: "versus", params: {} } };
+    const three = addOverlay(two, filling, free, "three", { durationInFrames: 60, newLayer: "x3" })!;
+    const four = addOverlay(three, filling, free + 90, "four", { durationInFrames: 60, newLayer: "x4" })!;
+    sound(four);
+    const depth = (id: string) => four.layers.findIndex((l) => l.id === four.overlays.find((o) => o.id === id)!.layer);
+    const logo = four.layers.findIndex((l) => l.id === "tpl-brand-logo");
+    for (const id of ["one", "two", "three", "four"]) expect(four.overlays.find((o) => o.id === id)!.layer).not.toMatch(/^tpl-/);
+    // The logo stays in front of what is beside the speaker, and out of the way of what fills the picture.
+    expect(depth("two")).toBeLessThan(depth("one"));
+    expect(logo).toBeLessThan(depth("two"));
+    expect(depth("three")).toBeLessThan(logo);
+    expect(four.overlays.find((o) => o.id === "four")!.layer).toBe(four.overlays.find((o) => o.id === "three")!.layer);
+  });
+
   it("go on a video without a template as ordinary clips", () => {
     const dressed = putChapterCards(story, chapterCard("giant_title", {}, 2.4), ids());
     sound(dressed);

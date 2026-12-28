@@ -5,6 +5,7 @@ import type { Ease, PresetTheme } from "../../types/timeline";
 import { hash } from "../fx/noise";
 import { clamp01, useBlockMotion, useExit } from "../motion";
 import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
+import { lightness } from "../theme-of";
 
 /** Names of the look's own colours. A graphic that uses one follows a change of look. */
 export const TONES = { accent: "Accent", second: "Second colour", text: "Text", background: "Background", surface: "Surface", white: "White", black: "Black" } as const;
@@ -65,7 +66,9 @@ export function useGraphic() {
   };
 }
 
-export const softShadow = (u: (px: number) => number, strength = 0.6) => `0 ${u(3)}px ${u(24)}px rgba(0,0,0,${strength})`;
+/** Dark letters stand on something pale, where a shadow would only be a smudge. */
+export const isDarkInk = (ink: string) => /^#[0-9a-f]{6}/i.test(ink) && lightness(ink) < 0.42;
+export const softShadow = (u: (px: number) => number, strength = 0.6, ink = "#FFFFFF") => (isDarkInk(ink) ? "none" : `0 ${u(3)}px ${u(24)}px rgba(0,0,0,${strength})`);
 
 /** The look's card material, for graphics that are not a plain card. */
 export function useSurface(): CSSProperties {

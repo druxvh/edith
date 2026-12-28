@@ -41,6 +41,9 @@ type WithLayers = Pick<TimelineProject, "layers">;
 export const layerById = (project: WithLayers, id: string): Layer | undefined => project.layers.find((layer) => layer.id === id);
 export const layersOf = (project: WithLayers, kind: LayerKind): Layer[] => project.layers.filter((layer) => layer.kind === kind);
 export const videoLayer = (project: WithLayers): Layer => project.layers.find((layer) => layer.kind === "video")!;
+/** What the layers of a brand template are called inside. They are made anew with the template, so work done by hand stays off them. */
+export const BRAND_PREFIX = "tpl-";
+export const isBrandLayer = (layer: Pick<Layer, "id">): boolean => layer.id.startsWith(BRAND_PREFIX);
 export const isLocked = (project: WithLayers, id: string): boolean => layerById(project, id)?.locked ?? false;
 /** Position from the front. Used to tell what covers what. */
 export const depthOf = (project: WithLayers, id: string): number => project.layers.findIndex((layer) => layer.id === id);

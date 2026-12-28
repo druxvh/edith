@@ -99,7 +99,7 @@ export const editorialHeadline = define({
     const wanted = new Set(italic.toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean));
     const starts = lines.map((_, row) => lines.slice(0, row).reduce((sum, line) => sum + line.split(/\s+/).filter(Boolean).length, 0));
     return (
-      <div style={{ textAlign: align, fontSize: u(portrait ? size * 0.62 : size), lineHeight: 1.02, color: tone(palette, color), textShadow: softShadow(u, 0.4) }}>
+      <div style={{ textAlign: align, fontSize: u(portrait ? size * 0.62 : size), lineHeight: 1.02, color: tone(palette, color), textShadow: softShadow(u, 0.4, tone(palette, color)) }}>
         {lines.map((line, row) => (
           <div key={row}>
             {line.split(/\s+/).filter(Boolean).map((word, i) => {

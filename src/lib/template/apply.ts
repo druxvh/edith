@@ -4,7 +4,7 @@ import { insertStill, keepLasting, NEUTRAL_GRADE, openCuts, setTransition, withS
 import { endOf } from "../edl/blocks";
 import { cameraOf } from "../edl/on-camera";
 import { CARD_NAME, chaptersOf } from "../edl/chapters";
-import { layerById, normalizeLayers, videoLayer } from "../edl/layers";
+import { BRAND_PREFIX, isBrandLayer, layerById, normalizeLayers, videoLayer } from "../edl/layers";
 import { isStill, segmentAt, segmentEnd, sourceEnd, talkSpan } from "../edl/segments";
 
 /**
@@ -46,7 +46,7 @@ export function filled<T>(value: T, facts: Facts): T {
 }
 
 /** Id a template's layer has inside a video. */
-const layerIn = (id: string) => (id.startsWith("tpl-") ? id : `tpl-${id}`);
+const layerIn = (id: string) => (id.startsWith(BRAND_PREFIX) ? id : `${BRAND_PREFIX}${id}`);
 
 /** Takes away whatever a template added, and the layers it made if nothing else is on them. */
 export function removeTemplate(project: TimelineProject): TimelineProject {
@@ -73,7 +73,7 @@ export function removeTemplate(project: TimelineProject): TimelineProject {
 /** Layers a template brought along and has nothing on. */
 function withoutSpare(project: TimelineProject): TimelineProject {
   const used = new Set([...project.overlays.map((o) => o.layer), ...(project.audio ?? []).map((a) => a.layer)]);
-  const layers = project.layers.filter((layer) => !layer.id.startsWith("tpl-") || used.has(layer.id));
+  const layers = project.layers.filter((layer) => !isBrandLayer(layer) || used.has(layer.id));
   return layers.length === project.layers.length ? project : { ...project, layers };
 }
 
@@ -153,7 +153,7 @@ function people(project: TimelineProject, template: BrandTemplate): { id?: strin
   return template.host?.name ? [{ name: template.host.name, role: template.host.role || template.show }] : [];
 }
 
-const NAMES_LAYER = "tpl-names";
+const NAMES_LAYER = `${BRAND_PREFIX}names`;
 /** Shorter than this and nobody has read the name. */
 const LEAST_NAME_SECONDS = 2;
 /**

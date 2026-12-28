@@ -1,6 +1,6 @@
 import type { AudioBlock, Layer, TimelineProject } from "../../types/timeline";
 import { byStart, MIN_BLOCK_FRAMES, nearestRoom, nearestStart, overlaps, trimBounds, type Edge } from "./blocks";
-import { addLayer, EFFECTS_LAYER, isLayerOn, isLocked, layerById, layersOf, MUSIC_LAYER } from "./layers";
+import { addLayer, EFFECTS_LAYER, isBrandLayer, isLayerOn, isLocked, layerById, layersOf, MUSIC_LAYER } from "./layers";
 import { chaptersOf } from "./chapters";
 import { turnsOf } from "./rounds";
 import { clamp } from "./time";
@@ -18,7 +18,7 @@ function layerFor(project: TimelineProject, kind: "music" | "effect", from: numb
   const home = layerById(project, kind === "music" ? MUSIC_LAYER : EFFECTS_LAYER);
   if (home && free(home)) return home;
   const wanted = kind === "music" ? "music" : "sound";
-  const others = layersOf(project, "sound").filter((layer) => layer.id !== MUSIC_LAYER && layer.id !== EFFECTS_LAYER && free(layer));
+  const others = layersOf(project, "sound").filter((layer) => layer.id !== MUSIC_LAYER && layer.id !== EFFECTS_LAYER && !isBrandLayer(layer) && free(layer));
   return others.find((layer) => layer.role === wanted) ?? others.find((layer) => layer.role === undefined);
 }
 

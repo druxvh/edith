@@ -1,8 +1,9 @@
 import type { ARollSegment, FramingKey, Keyframe, OverlayBlock, OverlayProps, OverlayType, Param, TimelineProject, Transform, TransformKey } from "../../types/timeline";
 import { clipKeys, removeKey, setKey, shiftKeys, valueAt } from "./animate";
 import { byStart, MIN_BLOCK_FRAMES, nearestRoom, nearestStart, overlaps, trimBounds, type Edge } from "./blocks";
-import { addLayer, depthOf, DIRECTOR_LAYER, isLayerOn, isLocked, layerById, layersOf, roleOfType, videoLayer } from "./layers";
+import { addLayer, depthOf, DIRECTOR_LAYER, isBrandLayer, isLayerOn, isLocked, layerById, layersOf, roleOfType, videoLayer } from "./layers";
 import { clamp } from "./time";
+import { coversByItself } from "./visibility";
 
 /**
  * Manual edits to graphics, as pure functions from project to project. Unlike the AI sanitizer
@@ -59,19 +60,27 @@ const defaultPlacement = (type: OverlayType) => (type === "lower_third" ? "left"
 
 /**
  * The layer a new graphic goes on so that it can be seen: in front of everything on screen at
- * that time, but no further forward than needed. Null when that takes a new layer.
+ * that time, but no further forward than needed. Null when that takes a new layer, at `index` if it matters.
+ *
+ * A logo or a bar that a template keeps on is not in the way: a graphic goes behind it, so that it stays
+ * in sight. Only what fills the whole picture goes in front, or the logo would be on it as well.
  */
-function layerInFront(project: TimelineProject, type: OverlayType, from: number, to: number): string | null {
-  const role = roleOfType(type);
+function layerInFront(project: TimelineProject, block: NewOverlay, from: number, to: number): { layer: string | null; index?: number } {
+  const role = roleOfType(block.type);
+  const covers = coversByItself(block);
   const inFrontOfVideo = layersOf(project, "graphics").filter((layer) => depthOf(project, layer.id) < depthOf(project, videoLayer(project).id));
   // Effects hide nothing, so what is added goes behind them and they work on it as well.
-  const frontmost = inFrontOfVideo.findIndex((layer) => onLayer(project, layer.id).some((o) => o.type !== "adjustment" && overlaps(o, from, to)));
+  const frontmost = inFrontOfVideo.findIndex((layer) => onLayer(project, layer.id).some((o) => o.type !== "adjustment" && (covers || !(o.lasts && o.template)) && overlaps(o, from, to)));
   const open = inFrontOfVideo
     .slice(0, frontmost === -1 ? undefined : frontmost)
     // The director's layer is replaced when it directs again, so hand-placed work stays off it.
-    .filter((layer) => !layer.locked && isLayerOn(project, layer) && layer.id !== DIRECTOR_LAYER && (!layer.role || layer.role === role));
-  return (open.findLast((layer) => role && layer.role === role) ?? open.at(-1))?.id ?? null;
+    .filter((layer) => !layer.locked && isLayerOn(project, layer) && layer.id !== DIRECTOR_LAYER && !isBrandLayer(layer) && layer.name !== (covers ? undefined : FULL_SCREEN) && (!layer.role || layer.role === role));
+  const layer = (open.findLast((l) => role && l.role === role) ?? open.at(-1))?.id ?? null;
+  const branded = inFrontOfVideo.slice(0, Math.max(0, frontmost)).some(isBrandLayer);
+  return { layer, index: branded && !covers ? depthOf(project, inFrontOfVideo[frontmost].id) : undefined };
 }
+/** Where graphics that fill the picture go when a template keeps a logo in front of all the others. */
+const FULL_SCREEN = "Full screen";
 
 export interface AddOptions {
   durationInFrames?: number;
@@ -98,11 +107,11 @@ export function addOverlay(project: TimelineProject, block: NewOverlay | Overlay
   }
   const startFrame = clamp(Math.round(atFrame), 0, total - least);
   const spot = { startFrame, durationInFrames: Math.min(wanted, total - startFrame) };
-  const open = layerInFront(project, template.type, startFrame, startFrame + spot.durationInFrames);
+  const { layer: open, index } = layerInFront(project, template, startFrame, startFrame + spot.durationInFrames);
   if (open) return place(project, open, spot);
 
   const newLayer = options.newLayer ?? `layer-${id}`;
-  const grown = addLayer(project, "graphics", newLayer);
+  const grown = addLayer(project, "graphics", newLayer, { index, ...(project.layers.some(isBrandLayer) && coversByItself(template) && { name: FULL_SCREEN }) });
   if (grown !== project) return place(grown, newLayer, spot);
   // Out of layers. Better a little early or late than not at all.
   for (const layer of layersOf(project, "graphics")) {

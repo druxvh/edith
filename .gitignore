@@ -43,3 +43,6 @@ next-env.d.ts
 
 # edith local media + renders
 /.data
+
+# the recording behind the demo “How India really pays” belongs to its makers, so it stays on this computer
+/public/demo

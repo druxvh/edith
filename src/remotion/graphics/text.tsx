@@ -116,7 +116,7 @@ export const highlighter = define({
             return (
               <span style={{ position: "relative", display: "inline-block", isolation: "isolate" }}>
                 {on ? <span style={{ zIndex: -1, ...bar }} /> : null}
-                <span style={{ color: on && filled && t > 0.5 ? inkOn(palette, marker) : undefined, textShadow: on && filled ? undefined : softShadow(u, 0.5) }}>{word}</span>
+                <span style={{ color: on && filled && t > 0.5 ? inkOn(palette, marker) : undefined, textShadow: on && filled ? undefined : softShadow(u, 0.5, String(type.color)) }}>{word}</span>
               </span>
             );
           }}
@@ -147,7 +147,7 @@ export const scramble = define({
     // Leaves the way it came, so the same graphic can hide the words again.
     const shown = exit > 0 ? 1 - exit : seconds / settle;
     return (
-      <div style={{ ...type, whiteSpace: "pre-wrap", textShadow: softShadow(u) }}>
+      <div style={{ ...type, whiteSpace: "pre-wrap", textShadow: softShadow(u, 0.6, String(type.color)) }}>
         {letters.map((letter, i) => {
           const at = (i / letters.length) * 0.7 + hash(i + 2) * 0.3;
           if (letter === " ") return " ";
@@ -192,7 +192,7 @@ export const slicedTitle = define({
           const side = i % 2 === 0 ? -1 : 1;
           const gone = ease("ease_in", exit);
           return (
-            <span key={i} style={{ position: "absolute", inset: 0, clipPath: `inset(${(i / slices) * 116 - 8}% -20% ${108 - ((i + 1) / slices) * 116}% -20%)`, transform: `translateX(${u(side * distance * (1 - join) - side * distance * gone)}px)`, opacity: clamp01(join * 3) * (1 - gone), textShadow: softShadow(u, 0.4) }}>
+            <span key={i} style={{ position: "absolute", inset: 0, clipPath: `inset(${(i / slices) * 116 - 8}% -20% ${108 - ((i + 1) / slices) * 116}% -20%)`, transform: `translateX(${u(side * distance * (1 - join) - side * distance * gone)}px)`, opacity: clamp01(join * 3) * (1 - gone), textShadow: softShadow(u, 0.4, String(type.color)) }}>
               {text}
             </span>
           );
@@ -262,7 +262,7 @@ export const waveText = define({
     const { seconds, exit, u, palette, ramp } = useGraphic();
     const type = useType(size, font, color);
     return (
-      <div style={{ ...type, opacity: 1 - exit, textShadow: softShadow(u) }}>
+      <div style={{ ...type, opacity: 1 - exit, textShadow: softShadow(u, 0.6, String(type.color)) }}>
         <Pieces text={text} by="letters">
           {(letter, i) => {
             const wave = Math.sin(seconds * speed * Math.PI * 2 - i * 0.45);
@@ -363,7 +363,7 @@ export const echoText = define({
           const n = copies - i;
           return <span key={i} style={{ position: "absolute", inset: 0, color: "transparent", WebkitTextStroke: `${u(3)}px ${tone(palette, trail)}`, opacity: 1 - n / (copies + 1), transform: `translate(${u(Math.cos(rad) * reach * n)}px, ${u(Math.sin(rad) * reach * n)}px)` }}>{text}</span>;
         })}
-        <span style={{ position: "relative", textShadow: softShadow(u, 0.45) }}>{text}</span>
+        <span style={{ position: "relative", textShadow: softShadow(u, 0.45, String(type.color)) }}>{text}</span>
       </div>
     );
   },
@@ -396,7 +396,7 @@ export const wordSwap = define({
     const longest = list.reduce((a, b) => (b.length > a.length ? b : a), "");
     const ink = tone(palette, accent);
     return (
-      <div style={{ ...type, lineHeight: 1.2, opacity: clamp01(enter * 1.5) * (1 - exit), transform: `translateY(${u((1 - enter) * 36)}px)`, textShadow: boxed ? undefined : softShadow(u) }}>
+      <div style={{ ...type, lineHeight: 1.2, opacity: clamp01(enter * 1.5) * (1 - exit), transform: `translateY(${u((1 - enter) * 36)}px)`, textShadow: boxed ? undefined : softShadow(u, 0.6, String(type.color)) }}>
         {before}{" "}
         <span style={{ position: "relative", display: "inline-block", verticalAlign: "bottom", overflow: "hidden", padding: "0 0.14em", color: boxed ? inkOn(palette, accent) : ink, background: boxed ? ink : undefined, borderRadius: boxed ? "0.14em" : undefined }}>
           <span style={{ opacity: 0 }}>{longest}</span>

@@ -3,7 +3,7 @@ import { ease } from "../../lib/edl/animate";
 import { Card } from "../components/Card";
 import { define, field } from "./define";
 import { iconFor } from "./icons";
-import { alpha, clamp01, inkOn, tone, useGraphic, useSurface } from "./kit";
+import { alpha, clamp01, inkOn, isDarkInk, tone, useGraphic, useSurface } from "./kit";
 
 /** Splits "1993: Images arrive" into its two halves. */
 const pair = (line: string): [string, string] => {
@@ -363,7 +363,7 @@ export const odometer = define({
     const enter = pop();
     const digits = [...value];
     return (
-      <div style={{ textAlign: "center", opacity: clamp01(enter * 1.6) * (1 - exit), filter: `drop-shadow(0 ${u(4)}px ${u(20)}px rgba(0,0,0,0.5))` }}>
+      <div style={{ textAlign: "center", opacity: clamp01(enter * 1.6) * (1 - exit), filter: isDarkInk(tone(palette, color)) ? undefined : `drop-shadow(0 ${u(4)}px ${u(20)}px rgba(0,0,0,0.5))` }}>
         <div style={{ ...numeric, color: tone(palette, color), fontSize: u(size), lineHeight: 1.05, display: "inline-flex" }}>
           {digits.map((digit, i) => {
             if (!/\d/.test(digit)) return <span key={i} style={{ whiteSpace: "pre" }}>{digit}</span>;
