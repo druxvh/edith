@@ -233,8 +233,8 @@ function checkFlashing(project: TimelineProject, found: Finding[], passed: strin
 const NOT_SHOWN = new Set(["design", "layout", "font", "align", "background", "side", "mark", "arrow", "shape", "fit", "kind", "src", "imageSrc", "accentWord", "prefix", "suffix"]);
 /** Repeats of one phrase, or letters that are there to look at. Nobody reads them to the end. */
 const DRESSING = new Set(["text_rows", "turning_badge", "voice_visualiser", "news_bar", "code_window", "comment_stream", "post_stack", "headline_cuts", "phrase_match", "topic_bar", "logo_bug", "peeking_eyes", "letter_field"]);
-/** Pages of which only a few words are meant to be read, and the settings that hold those. */
-const POINTS_AT: Record<string, readonly string[]> = { read_along: ["read"], web_search: ["query"] };
+/** Pages of which only a few words are meant to be read, and the settings that hold those. A word that keeps changing is watched. */
+const POINTS_AT: Record<string, readonly string[]> = { read_along: ["read"], web_search: ["query"], word_swap: ["before", "after"] };
 
 const countWords = (text: string) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 /** Everything a graphic gives people to read, line by line. */
@@ -259,7 +259,9 @@ export function linesOn(overlay: OverlayBlock): string[] {
   };
   return walk(overlay.props);
 }
-export const wordsOn = (overlay: OverlayBlock): number => linesOn(overlay).reduce((n, line) => n + countWords(line), 0);
+/** What there is to read. Words picked out of a line, to be marked in it, are part of that line. */
+const toRead = (overlay: OverlayBlock): string[] => linesOn(overlay).filter((line, i, all) => !all.some((other, k) => k !== i && other.length > line.length && other.includes(line)));
+export const wordsOn = (overlay: OverlayBlock): number => toRead(overlay).reduce((n, line) => n + countWords(line), 0);
 /** Seconds a person needs to find some words on the picture and read them. */
 export const readingTime = (words: number): number => 0.7 + words * 0.27;
 
@@ -270,7 +272,7 @@ function checkGraphics(project: TimelineProject, found: Finding[], passed: strin
   const read = new Set<string>();
   for (const overlay of [...shown].sort((a, b) => a.startFrame - b.startFrame)) {
     // A line that was up before only has to be recognised, not read again.
-    const fresh = linesOn(overlay).filter((line) => !read.has(line));
+    const fresh = toRead(overlay).filter((line) => !read.has(line));
     fresh.forEach((line) => read.add(line));
     const words = fresh.reduce((n, line) => n + countWords(line), 0);
     if (words < 2) continue;

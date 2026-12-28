@@ -1,6 +1,6 @@
 # Edith
 
-A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 700 transitions, motion graphics, effects, animations and caption styles.
+A video editor for people talking to a camera: podcasts, interviews, lessons. It listens to the clip, makes the first cut and places the graphics. Then you finish it by hand, with named layers, keyframes and a library of over 750 transitions, motion graphics, effects, animations and caption styles. A brand template makes the next video look like the last one.
 
 ## Run it
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000, press **Try it**, then **Use the sample** and **Create edit**. No keys are needed. The first export downloads a headless Chrome (about 140 MB), once.
+Open http://localhost:3000, press **Try it**, then **Use the sample** and **Create edit**. No keys are needed. Home also shows a finished video, which opens in the editor like any other. The first export downloads a headless Chrome (about 140 MB), once.
 
 ## Let it hear your clips
 
@@ -40,25 +40,33 @@ Keys stay in your browser. Each request carries the key to the Edith server, whi
 
 The default Claude model, `claude-opus-5-6`, needs 30-day data retention. With zero data retention, choose `claude-opus-5-5`. If a current Claude model declines a request, Anthropic may answer with another Claude model.
 
+## Make it a show
+
+- **Brand templates.** A template keeps the logo and its place, the intro, the outro, chapter cards, name straps, a topic or progress bar, colours, typefaces, captions, transitions between shots and music. Start from one of seven, or save a video you have made by hand as a template. Put it on when you start an edit, or on a finished one, and take it off again: your own work stays. Templates can be saved to a file and shared.
+- **Chapters.** `Shift M` starts one at the playhead. Chapters travel with the words, name the topic bar, get a card of their own, and copy as the list YouTube makes chapters from.
+- **A long recording, cut short.** Choose a length, from half a minute to 45 minutes, for recordings of up to five hours. Edith picks the parts that belong together, finds the chapters and the line to open with, and you decide which parts stay.
+- **Who is talking.** Label a few sentences for each person and Edith finds the rest by voice, on your computer. Name straps then go under the right face, and a cropped picture follows the person who speaks.
+- **Music that changes.** One music clip can hold several tracks. The next one takes over at every chapter, and all of them go quiet under speech.
+
 ## What you can do by hand
 
 - **Move anything.** Click a graphic on the picture and drag it. Drag it along the timeline, or up and down to another layer.
 - **Layers.** As many as you want, up to 80: graphics, text, pictures, effects, music, voice-over and sound. Name, colour, reorder, fold, merge, lock, hide and solo them, set how tall each one is, or put them behind the video.
 - **See what happened.** Every change is named in the status bar and in History, where you can jump back to any step. New transitions and graphics play once when you add them, and if something is not on screen Edith says why and offers the fix.
 - **Your layout.** Drag panels anywhere, make them tabs, switch between workspaces, save your own.
-- **Graphics.** 266 templates, 192 of them motion graphics: launch-film headlines, liquid glass panels, glowing charts, a world map, foil balloons, chalk, stamps and torn paper, roadmaps, before and after, tickets, receipts, emails, calls and QR codes that scan, snow and fireworks, moving backdrops. Each has its own controls, its colours, and any of 18 typefaces.
+- **Graphics.** 365 templates, 291 of them motion graphics of 179 kinds: launch-film headlines, articles and contracts that are read along, picture walls and film strips, a board of clues, a journey through the years, liquid glass panels, glowing charts, a world map, foil balloons, chalk, stamps and torn paper, roadmaps, tickets, receipts, chats, calls and QR codes that scan, moving backdrops. Each has its own controls, its colours, and any of 18 typefaces.
 - **Effects.** 108 ready-made from 68 kinds, stacked in any order on a clip, a graphic, a layer, or a part of the picture you draw. Blur, glow, halftone, dither, VHS, glitch, duotone, comic, night vision and more, each with a strength that can fade, pulse or follow the voice.
 - **Animation.** 60 entrances and exits, 38 loops, 12 easings, with their own strength, side, wait and speed. Keyframes for position, scale, rotation and opacity.
-- **Transitions.** 126 presets from 105 kinds, with direction, length, easing, intensity, colours, number of pieces, blur and where they open from.
+- **Transitions.** 138 presets from 111 kinds, with direction, length, easing, intensity, colours, number of pieces, blur and where they open from.
 - **Any shape.** Crop to 9:16, 1:1 or 4:5 and the picture follows whoever is talking, shot by shot. Drag it to frame a clip yourself.
 - **Speaker layouts.** Slide the picture aside, frame it, or shrink it to a corner while a graphic is up.
 - **Clips.** Trim, split, reorder, change speed, reframe, grade with 18 looks, add 17 camera moves.
 - **Captions.** 36 ready-made styles from 23 effects. Set the typeface, weight, spacing, place, tilt, backing, outline, glow, how phrases arrive and leave, a colour per speaker, and emphasis on key words. Drag them on the picture.
-- **Looks.** Nine: fonts, colours, card material and springs that go together, from Keynote and Liquid Glass to Paper and Broadcast.
-- **Transcript.** Select words to cut them from the video, bring cut words back, remove repeats, say who is talking.
-- **Sound.** Voice level per clip, music that dips under speech, 12 effects, fades, and a recorder for voice-overs.
-- **Finished styles.** Viral short, launch film, liquid glass, paper cut, podcast clip, documentary, explainer and camcorder change the whole look in one click and leave your cuts alone.
-- **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT and VTT subtitles, a transcript, or the edit as JSON.
+- **Looks.** Ten: fonts, colours, card material and springs that go together, from Keynote and Liquid Glass to Paper, Gallery and Broadcast.
+- **Transcript.** Select words to cut them from the video, bring cut words back, correct what was misheard, tidy sentences a cut has left open, remove repeats, choose the line that is heard first, say who is talking.
+- **Sound.** Voice level per clip, five pieces of music that dip under speech, 12 effects, fades, and a recorder for voice-overs.
+- **Finished styles.** Viral short, launch film, liquid glass, paper cut, podcast clip, documentary, two explainers and camcorder change the whole look in one click and leave your cuts alone.
+- **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT and VTT subtitles, chapters, a transcript, or the edit as JSON.
 
 Press `/` for every command by name, and `?` for the shortcuts.
 
@@ -89,12 +97,15 @@ clip ─ listen ─ tighten ─ AI Director ─ sanitize ─ TimelineProject (JS
 | --- | --- |
 | `src/types/timeline.ts` | Every Zod schema: timeline, looks, AI output, API contracts |
 | `src/lib/edl/` | Pure edit logic: cuts, layers, keyframes, captions, visibility, sanitizer |
-| `src/lib/library/` | The template catalogue, finished styles and the accessibility check |
+| `src/lib/library/` | The library’s catalogue, finished styles and the accessibility check |
+| `src/lib/template/` | Brand templates: what is in one, putting it on, taking it off, making one from a video |
+| `src/lib/highlights/` | Choosing the best parts of a long recording |
 | `src/lib/director/` | The prompt, the parser and the built-in rules |
 | `src/lib/server/` | Speech, model calls, uploads, rendering |
 | `scripts/speech-worker.mjs` | Speech recognition, in a process of its own so its memory is given back |
 | `src/remotion/` | Looks, motion graphics, effects and the composition |
 | `src/components/` | Landing page, Home, studio, library, properties, timeline, settings |
+| `scripts/music.mjs`, `scripts/sfx.mjs` | Compose the music and the sound effects |
 | `scripts/gallery.mjs`, `scripts/stills.mjs` | Render contact sheets of the library and of the sample |
 
 To add a motion graphic, write one `define({ … })` in `src/remotion/graphics` and name it in `index.ts`. It appears in the library, the properties panel and exports by itself.
@@ -121,4 +132,5 @@ npm run build
 - **Speech models.** Parakeet TDT 0.6B v3 and Parakeet TDT-CTC 110M by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, whose runtime is Apache 2.0.
 - **Remotion.** Free for individuals and small teams. Larger companies need a [company licence](https://remotion.dev/license).
 - **Wordmark.** Drawn from Playfair Display Italic, SIL Open Font License.
-- **Sound effects.** Synthesised by `scripts/sfx.mjs`, free to use.
+- **Second demo.** “How India really pays” is cut from an episode of WTF by Nikhil Kamath. The recording belongs to its makers and is not part of this repository, so a fresh copy shows the first demo only.
+- **Music and sound effects.** Composed and synthesised by `scripts/music.mjs` and `scripts/sfx.mjs`, free to use.
