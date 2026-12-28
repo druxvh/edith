@@ -102,11 +102,13 @@ const PART_SECONDS = 30;
 /** Fewer frames at once each time, because it is nearly always memory that a part has failed for. */
 const TRIES = [concurrency, Math.max(1, Math.floor(concurrency / 2)), 1];
 
-/** Where each part begins and ends, both frames included. All are the same length but the last, or the sound would not join up. */
+/** Where each part begins and ends, both frames included. All are the same length, and the last a little shorter, or the sound would not join up. */
 export function partsOf(durationInFrames: number, fps: number): [first: number, last: number][] {
-  const length = PART_SECONDS * fps;
-  if (durationInFrames <= length * 1.5) return [[0, durationInFrames - 1]];
-  return Array.from({ length: Math.ceil(durationInFrames / length) }, (_, i) => [i * length, Math.min(durationInFrames, (i + 1) * length) - 1]);
+  const most = PART_SECONDS * fps;
+  if (durationInFrames <= most * 1.5) return [[0, durationInFrames - 1]];
+  const count = Math.ceil(durationInFrames / most);
+  const length = Math.ceil(durationInFrames / count);
+  return Array.from({ length: count }, (_, i) => [i * length, Math.min(durationInFrames, (i + 1) * length) - 1]);
 }
 
 /** One frame as a PNG at full size. */

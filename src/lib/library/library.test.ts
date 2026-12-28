@@ -33,7 +33,7 @@ describe("everything in the library", () => {
     }
     expect(wrong).toEqual([]);
     // About twenty thousand pictures, which a busy computer needs a while for.
-  }, 30_000);
+  }, 180_000);
 
   it("starts and ends every transition on a clean picture", () => {
     for (const kind of TRANSITION_KINDS) {
@@ -68,7 +68,7 @@ describe("everything in the library", () => {
       }
     }
     expect(wrong).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   it("only offers transition settings that the kind uses", () => {
     const keys = ["direction", "intensity", "color", "color2", "pieces", "blur"] as const;

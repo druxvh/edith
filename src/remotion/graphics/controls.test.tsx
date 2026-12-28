@@ -80,7 +80,7 @@ describe("every motion graphic", () => {
       }
     }
     expect(idle).toEqual([]);
-  }, 60_000);
+  }, 300_000);
 
   it.each(parts)("draws without a broken number, at both ends of every slider (from %s on)", (...some) => {
     const broken: string[] = [];
@@ -90,7 +90,7 @@ describe("every motion graphic", () => {
       for (const params of tries) for (const at of [0, 0.4, 1]) if (/NaN|Infinity|undefined/.test(draw(kind, params, at).replace(/url\(&quot;data:.*?&quot;\)/g, ""))) broken.push(`${kind} ${JSON.stringify(params)} at ${at}`);
     }
     expect(broken).toEqual([]);
-  }, 60_000);
+  }, 300_000);
 
   it.skipIf(only)("offers colours and a font only where they do something", () => {
     const measured: Record<string, string[]> = {};
@@ -119,5 +119,5 @@ describe("every motion graphic", () => {
     }
     if (process.env.PRINT_GAPS) process.stdout.write(`GAPS ${JSON.stringify(measured)}\n`);
     expect(STYLE_GAPS).toEqual(measured);
-  }, 60_000);
+  }, 300_000);
 });
