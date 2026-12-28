@@ -3,7 +3,7 @@ import { SAMPLE_TRANSCRIPT } from "../../data/sample";
 import { sampleProject } from "../../data/sample-project";
 import { TimelineProjectSchema, type TimelineProject } from "../../types/timeline";
 import { openWith } from "../highlights/cut";
-import { captionsBySpeaker, correctWords, cutSource, looseEnds, tidyLooseEnds } from "./edit";
+import { captionsBySpeaker, correctWords, cutSource, joinScraps, looseEnds, tidyLooseEnds } from "./edit";
 
 const words = SAMPLE_TRANSCRIPT;
 const base = sampleProject("editorial-dark");
@@ -83,8 +83,22 @@ describe("captions by speaker", () => {
     const who = words.map((_, i) => (i < at ? "speaker-1" : "speaker-2"));
     const next = captionsBySpeaker(base, words, who);
     sound(next);
-    expect(next.captions.length).toBe(base.captions.length + (next.captions.some((c) => c.id.includes("~v")) ? 1 : 0));
+    expect(said(next)).toBe(said(base));
     expect(new Set(next.captions.map((c) => c.speaker))).toEqual(new Set(["speaker-1", "speaker-2"]));
     next.captions.forEach((c, i) => i > 0 && expect(c.startFrame).toBeGreaterThanOrEqual(next.captions[i - 1].startFrame + next.captions[i - 1].durationInFrames));
+  });
+
+  it("puts a lone first word back to its sentence, and leaves whole short lines alone", () => {
+    const i = base.captions.findIndex((c) => c.words.length > 4 && c.words.length < 11);
+    const line = base.captions[i];
+    const [first, second] = line.words;
+    const torn = { ...base, captions: base.captions.toSpliced(i, 1, { ...line, id: "torn", durationInFrames: second.from, words: [first] }, { ...line, startFrame: line.startFrame + second.from, durationInFrames: line.durationInFrames - second.from, words: line.words.slice(1).map((w) => ({ ...w, from: w.from - second.from, to: w.to - second.from })) }) };
+    const joined = joinScraps(torn);
+    sound(joined);
+    expect(joined.captions.find((c) => c.id === "torn")).toMatchObject({ startFrame: line.startFrame, durationInFrames: line.durationInFrames, words: line.words });
+    const other = { ...torn, captions: torn.captions.map((c) => (c.id === "torn" ? { ...c, speaker: "speaker-9" } : c)) };
+    expect(joinScraps(other).captions.find((c) => c.id === "torn")!.words).toHaveLength(1);
+    const ended = { ...torn, captions: torn.captions.map((c) => (c.id === "torn" ? { ...c, words: [{ ...first, text: "Yes." }] } : c)) };
+    expect(joinScraps(ended).captions.find((c) => c.id === "torn")!.words).toHaveLength(1);
   });
 });

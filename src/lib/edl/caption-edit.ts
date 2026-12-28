@@ -137,7 +137,35 @@ export function captionsBySpeaker(project: TimelineProject, words: TranscriptWor
       return { ...caption, id: i === 0 ? caption.id : `${caption.id}~v${i}`, speaker: run.speaker, startFrame: caption.startFrame + from, durationInFrames: Math.max(1, until - from), words: run.words.map((w) => ({ ...w, from: w.from - from, to: Math.min(w.to, until) - from })) };
     });
   });
-  return { ...project, captions };
+  return joinScraps({ ...project, captions });
+}
+
+/** Longest a line may get when a word or two that stood alone come back to it. */
+const ROOMY = 12;
+/** Words that were said further apart than this do not belong to one line, however close a cut puts them. */
+const APART_SECONDS = 6;
+/**
+ * Puts a word or two that stand alone back to the line they belong to. A first word is easily taken for
+ * the last one of whoever spoke before, and would flash by as a line of its own once that is put right.
+ */
+export function joinScraps(project: TimelineProject): TimelineProject {
+  const { fps, aRollSegments } = project;
+  const said = (frame: number) => timelineToSource(aRollSegments, frame) / fps;
+  const captions: CaptionBlock[] = [];
+  for (const caption of project.captions) {
+    const last = captions.at(-1);
+    const tail = last?.words.at(-1);
+    const belongs = last && tail && last.speaker === caption.speaker
+      && (last.words.length <= 2 || caption.words.length <= 2)
+      && last.words.length + caption.words.length <= ROOMY
+      && !/[.?!…]["')\]]?$/.test(tail.text)
+      && caption.startFrame - (last.startFrame + tail.to) <= 0.6 * fps
+      && Math.abs(said(caption.startFrame) - said(last.startFrame + tail.from)) <= APART_SECONDS;
+    if (!belongs) { captions.push(caption); continue; }
+    const shift = caption.startFrame - last.startFrame;
+    captions[captions.length - 1] = { ...last, durationInFrames: shift + caption.durationInFrames, words: [...last.words, ...caption.words.map((word) => ({ ...word, from: word.from + shift, to: word.to + shift }))] };
+  }
+  return captions.length === project.captions.length ? project : { ...project, captions };
 }
 
 /** Shares the time some words took out among the words that replace them, by how long each is to say. */
