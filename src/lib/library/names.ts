@@ -2,7 +2,7 @@ import { blockById, type BlockRef } from "../edl/edit";
 import { MARK_NAMES } from "../../remotion/components/marks";
 import { effectName } from "../../remotion/effects";
 import { graphicParams } from "../../remotion/graphics";
-import type { OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
+import type { ARollSegment, OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
 import { TRANSITION_NAMES } from "./transitions";
 
 /** What each sort of graphic is called. */
@@ -61,15 +61,20 @@ export function overlayLabel(overlay: OverlayBlock): string {
 
 export const shorten = (text: string, max = 28): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`);
 
+/** What a clip is called: its own name, else what it is, with clips of the recording counted. */
+export function clipName(segments: ARollSegment[], clip: ARollSegment): string {
+  if (clip.name) return clip.name;
+  if (clip.still) return clip.still.frame === undefined ? "Blank clip" : "Held picture";
+  return `Clip ${segments.filter((s) => !s.still).indexOf(clip) + 1}`;
+}
+
 /** A name for any block, to use in the history, in messages and for screen readers. */
 export function blockLabel(project: TimelineProject, ref: BlockRef): string {
   const block = blockById(project, ref);
   if (!block) return "Item";
   switch (ref.track) {
-    case "aroll": {
-      const clip = block as TimelineProject["aRollSegments"][number];
-      return clip.name ?? `Clip ${project.aRollSegments.indexOf(clip) + 1}`;
-    }
+    case "aroll":
+      return clipName(project.aRollSegments, block as ARollSegment);
     case "overlay":
       return overlayLabel(block as OverlayBlock);
     case "caption":

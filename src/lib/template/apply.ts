@@ -2,8 +2,9 @@ import type { ARollSegment, AudioBlock, Grade, Layer, OverlayBlock, TimelineProj
 import type { BrandTemplate, TemplatePart, TemplateTransition } from "../../types/template";
 import { insertStill, keepLasting, NEUTRAL_GRADE, openCuts, setTransition, withSegments } from "../edl/edit";
 import { endOf, overlaps } from "../edl/blocks";
+import { CARD_NAME, chaptersOf } from "../edl/chapters";
 import { layerById, normalizeLayers, videoLayer } from "../edl/layers";
-import { isStill, segmentAt, sourceEnd, talkSpan } from "../edl/segments";
+import { isStill, segmentAt, segmentEnd, sourceEnd, talkSpan } from "../edl/segments";
 
 /**
  * Puts a brand template on a video and takes it off again. Everything it adds carries the
@@ -18,6 +19,9 @@ export interface Facts {
   host: string;
   role: string;
   date: string;
+  /** Only on a chapter card. */
+  chapter?: string;
+  number?: string;
 }
 export const factsFor = (template: Pick<BrandTemplate, "show" | "logo" | "host">, project: Pick<TimelineProject, "title">, today: Date): Facts => ({
   title: project.title,
@@ -32,7 +36,7 @@ export const factsFor = (template: Pick<BrandTemplate, "show" | "logo" | "host">
 export function filled<T>(value: T, facts: Facts): T {
   if (typeof value === "string") {
     if (!value.includes("{")) return value;
-    const text = value.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(facts, name) ? facts[name as keyof Facts] : whole));
+    const text = value.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(facts, name) ? (facts[name as keyof Facts] ?? "") : whole));
     return text.trim() as T;
   }
   if (Array.isArray(value)) return value.map((item) => filled(item, facts)) as T;
@@ -52,13 +56,17 @@ export function removeTemplate(project: TimelineProject): TimelineProject {
     transitions: project.transitions.filter((t) => !t.template),
     ...(project.audio && { audio: project.audio.filter((a) => !a.template) }),
   };
-  const next = kept.length > 0 && kept.length < project.aRollSegments.length ? withSegments(cleared, kept) : cleared;
-  const used = new Set([...next.overlays.map((o) => o.layer), ...(next.audio ?? []).map((a) => a.layer)]);
-  return { ...next, layers: next.layers.filter((layer) => !layer.id.startsWith("tpl-") || used.has(layer.id)) };
+  return withoutSpare(kept.length > 0 && kept.length < project.aRollSegments.length ? withSegments(cleared, kept) : cleared);
+}
+/** Layers a template brought along and has nothing on. */
+function withoutSpare(project: TimelineProject): TimelineProject {
+  const used = new Set([...project.overlays.map((o) => o.layer), ...(project.audio ?? []).map((a) => a.layer)]);
+  const layers = project.layers.filter((layer) => !layer.id.startsWith("tpl-") || used.has(layer.id));
+  return layers.length === project.layers.length ? project : { ...project, layers };
 }
 
 /** Makes sure the template's layers exist: graphics in front of everything else that is drawn, sound at the end. */
-function withLayersOf(project: TimelineProject, template: BrandTemplate): TimelineProject {
+function withLayersOf(project: TimelineProject, template: Pick<BrandTemplate, "layers">): TimelineProject {
   const missing = template.layers.filter((layer) => (layer.kind === "graphics" || layer.kind === "sound") && !layerById(project, layerIn(layer.id))).map((layer): Layer => ({ ...layer, id: layerIn(layer.id) }));
   if (missing.length === 0) return project;
   const captions = project.layers.findIndex((l) => l.kind === "captions");
@@ -69,11 +77,18 @@ function withLayersOf(project: TimelineProject, template: BrandTemplate): Timeli
 
 type NewId = (prefix: string) => string;
 
+interface Own {
+  /** Without an id, what is added belongs to the video like anything made by hand. */
+  template: Pick<BrandTemplate, "intro"> & { id?: string };
+  facts: Facts;
+  newId: NewId;
+}
+const PART_NAMES = { start: "Intro", between: CARD_NAME, end: "Outro" } as const;
+
 /** Puts one part of a template on the timeline, on a clip of its own. */
-function addPart(project: TimelineProject, part: TemplatePart, where: "start" | "end", { template, facts, newId }: { template: BrandTemplate; facts: Facts; newId: NewId }): TimelineProject {
+function addPart(project: TimelineProject, part: TemplatePart, where: keyof typeof PART_NAMES, at: number, { template, facts, newId }: Own): TimelineProject {
   const id = newId("clip");
-  const at = where === "start" ? 0 : project.durationInFrames;
-  const opened = insertStill(project, at, { id, seconds: part.durationInFrames / project.fps, still: part.still, name: where === "start" ? "Intro" : "Outro", template: template.id });
+  const opened = insertStill(project, at, { id, seconds: part.durationInFrames / project.fps, still: part.still, name: PART_NAMES[where], template: template.id });
   const clip = opened.aRollSegments.find((s) => s.id === id)!;
   const inside = <T extends OverlayBlock | AudioBlock>(block: T, prefix: string): T => ({ ...block, id: newId(prefix), layer: layerIn(block.layer), template: template.id, startFrame: clip.startFrame + Math.min(block.startFrame, clip.durationInFrames - 1), durationInFrames: Math.min(block.durationInFrames, opened.durationInFrames - clip.startFrame - Math.min(block.startFrame, clip.durationInFrames - 1)) });
   let next: TimelineProject = {
@@ -81,15 +96,34 @@ function addPart(project: TimelineProject, part: TemplatePart, where: "start" | 
     overlays: [...opened.overlays, ...part.overlays.map((o) => filled(inside(o, "overlay"), facts))].sort((a, b) => a.startFrame - b.startFrame),
     audio: [...(opened.audio ?? []), ...part.audio.map((a) => inside(a, "audio"))].sort((a, b) => a.startFrame - b.startFrame),
   };
-  const cutInto = where === "start" ? next.aRollSegments[next.aRollSegments.indexOf(clip) + 1] : clip;
-  if (part.transition && cutInto) next = putTransition(next, cutInto.id, part.transition, { template, facts, newId });
+  if (!part.transition) return next;
+  // An intro is left through it, an outro entered, and a chapter's card both.
+  const i = next.aRollSegments.indexOf(clip);
+  for (const into of [where !== "start" && i > 0 ? clip : undefined, where !== "end" ? next.aRollSegments[i + 1] : undefined]) if (into) next = putTransition(next, into.id, part.transition, { template, facts, newId });
   return next;
 }
 
-function putTransition(project: TimelineProject, into: string, transition: TemplateTransition, { template, facts, newId }: { template: BrandTemplate; facts: Facts; newId: NewId }): TimelineProject {
+/** A card for every chapter. The first one can do without when an intro has only just said what this is about. */
+function addChapterCards(project: TimelineProject, part: TemplatePart, own: Own): TimelineProject {
+  const { from } = talkSpan(project.aRollSegments);
+  const counted = JSON.stringify(part.overlays).includes("{number}");
+  const chapters = chaptersOf(project).filter((c) => counted || !own.template.intro || c.from - from > project.fps);
+  // From the last to the first, so that no card moves a place that is still to come.
+  return chapters.toReversed().reduce((next, c) => addPart(next, part, "between", c.from, { ...own, facts: { ...own.facts, chapter: c.title, number: String(c.number) } }), project);
+}
+
+function putTransition(project: TimelineProject, into: string, transition: TemplateTransition, { template, facts, newId }: Own): TimelineProject {
   if (project.transitions.some((t) => t.toSegmentId === into)) return project;
   return setTransition(project, into, newId("transition"), { ...filled(transition, facts), template: template.id });
 }
+
+const CARD_LAYERS: Layer[] = [
+  { id: "brand-cards", kind: "graphics", name: "Chapter cards" },
+  { id: "brand-sound", kind: "sound", name: "Chapter sounds" },
+];
+/** Title cards for a video that wears no template. They are ordinary clips and graphics from then on. */
+export const putChapterCards = (project: TimelineProject, part: TemplatePart, newId: NewId): TimelineProject =>
+  normalizeLayers(addChapterCards(withLayersOf(project, { layers: CARD_LAYERS }), part, { template: {}, facts: { title: project.title, show: "", logo: "", host: "", role: "", date: "" }, newId }));
 
 /** Cuts where time was skipped or the angle changed. A transition anywhere else hides nothing. */
 export function jumps(project: TimelineProject): ARollSegment[] {
@@ -132,12 +166,15 @@ export function applyTemplate(start: TimelineProject, template: BrandTemplate, f
   let project: TimelineProject = { ...removeTemplate(start), activePresetId: template.look, theme: template.theme, captionStyle: template.captions };
   if (grade) project = { ...project, aRollSegments: project.aRollSegments.map((s) => (isStill(s) ? s : { ...s, grade })) };
   project = withLayersOf(project, template);
+  if (template.chapter) project = addChapterCards(project, template.chapter, own);
   if (template.cuts) {
     const { transition, every } = template.cuts;
     for (const cut of jumps(project).filter((_, i) => i % every === every - 1 || every === 1)) project = putTransition(project, cut.id, transition, own);
   }
-  if (template.intro) project = addPart(project, template.intro, "start", own);
-  if (template.outro) project = addPart(project, template.outro, "end", own);
+  // A taste of the talk is heard first, and the intro comes behind it.
+  const taste = project.aRollSegments.findLast((s) => s.teaser);
+  if (template.intro) project = addPart(project, template.intro, "start", taste ? segmentEnd(taste) : 0, own);
+  if (template.outro) project = addPart(project, template.outro, "end", project.durationInFrames, own);
   const lasting = template.lasting.map((block): OverlayBlock => ({ ...filled(block, facts), id: newId("overlay"), layer: layerIn(block.layer), lasts: block.lasts ?? "talk", template: template.id }));
   const music = template.music && { ...template.music, id: newId("audio"), layer: layerIn(template.music.layer), lasts: "video" as const, repeat: true, template: template.id };
   project = {
@@ -145,7 +182,7 @@ export function applyTemplate(start: TimelineProject, template: BrandTemplate, f
     overlays: [...project.overlays, ...keepLasting(project.aRollSegments, lasting)].sort((a, b) => a.startFrame - b.startFrame),
     ...((project.audio || music) && { audio: [...(project.audio ?? []), ...(music ? keepLasting(project.aRollSegments, [music]) : [])].sort((a, b) => a.startFrame - b.startFrame) }),
   };
-  return normalizeLayers(addNames(project, template, newId));
+  return normalizeLayers(withoutSpare(addNames(project, template, newId)));
 }
 
 /** The frame on which a video shows most of its template: the talk, with whatever stays on it. */

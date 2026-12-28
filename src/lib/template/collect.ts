@@ -1,6 +1,7 @@
 import type { BrandTemplate, TemplatePart, TemplateTransition } from "../../types/template";
 import type { ARollSegment, AudioBlock, Layer, OverlayBlock, TimelineProject, TransitionBlock } from "../../types/timeline";
 import { isBed } from "../edl/edit";
+import { CARD_NAME, chaptersOf } from "../edl/chapters";
 import { isStill, segmentEnd, talkSpan } from "../edl/segments";
 import { jumps } from "./apply";
 
@@ -19,11 +20,19 @@ function opened<T>(value: T, words: [text: string, name: string][]): T {
   return value;
 }
 
+/** A text that is nothing but the chapter's number stands for the number of any chapter. */
+function numbered<T>(value: T, number: string): T {
+  if (typeof value === "string") return (value === number ? "{number}" : value) as T;
+  if (Array.isArray(value)) return value.map((item) => numbered(item, number)) as T;
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, numbered(item, number)])) as T;
+  return value;
+}
+
 /** The still clips at one end of the video, taken together as a single stretch. */
 function partAt(project: TimelineProject, side: "start" | "end"): { from: number; to: number; clips: ARollSegment[] } | null {
   const { aRollSegments: segments } = project;
   const { from, to } = talkSpan(segments);
-  const clips = segments.filter((s) => isStill(s) && (side === "start" ? s.startFrame < from : s.startFrame >= to));
+  const clips = segments.filter((s) => isStill(s) && s.name !== CARD_NAME && (side === "start" ? s.startFrame < from : s.startFrame >= to));
   return clips.length === 0 || clips.length === segments.length ? null : { from: clips[0].startFrame, to: segmentEnd(clips.at(-1)!), clips };
 }
 
@@ -32,7 +41,7 @@ export interface CollectInput {
   name: string;
   now: number;
   /** What the video was dressed with before, if anything. Its show, logo and host carry over. */
-  known?: Pick<BrandTemplate, "show" | "logo" | "host">;
+  known?: Pick<BrandTemplate, "show" | "logo" | "host" | "chapter">;
 }
 
 export function collectTemplate(project: TimelineProject, { id, name, now, known }: CollectInput): BrandTemplate {
@@ -74,6 +83,16 @@ export function collectTemplate(project: TimelineProject, { id, name, now, known
   };
   const intro = part("start");
   const outro = part("end");
+  // The first card stands for all of them, with the title and the number taken out again.
+  const card = project.aRollSegments.find((s) => isStill(s) && s.name === CARD_NAME);
+  const on = card && chaptersOf(project).find((c) => c.from <= card.startFrame && c.to > card.startFrame);
+  const chapter: TemplatePart | undefined = card && on ? {
+    durationInFrames: Math.max(6, Math.min(3600, card.durationInFrames)),
+    still: card.still!,
+    overlays: overlays.filter((o) => !lasting.includes(o) && o.startFrame >= card.startFrame && o.startFrame < segmentEnd(card)).slice(0, 30).map((o) => { const clean = cleanOverlay(o, card.startFrame); return { ...clean, props: numbered(opened(clean.props, [[on.title, "chapter"]]), String(on.number)) } as OverlayBlock; }),
+    audio: audio.filter((a) => a !== bed && a.startFrame >= card.startFrame && a.startFrame < segmentEnd(card)).slice(0, 20).map((a) => cleanSound(a, card.startFrame)),
+    ...((into) => into && { transition: settingsOf(into) })(transitions.find((t) => t.toSegmentId === card.id)),
+  } : known?.chapter;
 
   const strap = overlays.find((o) => o.type === "lower_third");
   const clips = new Map(project.aRollSegments.map((s) => [s.id, s]));
@@ -93,6 +112,7 @@ export function collectTemplate(project: TimelineProject, { id, name, now, known
     layers: layers.filter((layer) => used.has(layer.id)).map(({ id: layerId, kind, name: layerName, role, label, opacity, blend, volume, effects }): Layer => ({ id: layerId, kind, name: layerName, ...(role && { role }), ...(label && { label }), ...(opacity !== undefined && { opacity }), ...(blend && { blend }), ...(volume !== undefined && { volume }), ...(effects && { effects }) })).slice(0, 20),
     ...(intro && { intro }),
     ...(outro && { outro }),
+    ...(chapter && { chapter }),
     lasting: kept,
     ...(strap?.type === "lower_third" && { names: { design: strap.props.design ?? "bar", seconds: Math.min(20, Math.max(1, Math.round((strap.durationInFrames / fps) * 10) / 10)), placement: strap.placement, ...(strap.style && { style: strap.style }) } }),
     ...(between.length > 0 && { cuts: { transition: settingsOf(between[0]), every: Math.min(20, Math.max(1, Math.round(cuts / between.length))) } }),
@@ -106,6 +126,7 @@ export function templateParts(template: BrandTemplate): string[] {
   const has = (kind: string) => template.lasting.some((o) => o.type === "motion" && o.props.kind === kind);
   return [
     template.intro && "Intro",
+    template.chapter && "Chapter cards",
     has("logo_bug") && "Logo",
     has("topic_bar") && "Topic bar",
     template.names && "Name straps",

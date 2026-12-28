@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Pencil, Play, Scissors, Shuffle, Trash2 } from "lucide-react";
-import { addTransitionInto, applyStage, applyTransitionEverywhere, bringForward, copySelection, deleteSelection, duplicateSelection, moveToLayer, newLayer, openLibrary, openPanel, paste, replay, rippleTrim, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
+import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Pencil, Play, Scissors, Shuffle, Snowflake, SquareDashed, Trash2 } from "lucide-react";
+import { addTransitionInto, applyStage, applyTransitionEverywhere, bringForward, copySelection, deleteSelection, duplicateSelection, freezeHere, giveOwnClip, insertBlank, keepOn, moveToLayer, newLayer, openLibrary, openPanel, paste, replay, rippleTrim, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
 import { copyEffects, everyClipLike, pasteEffects } from "@/components/studio/effect-actions";
 import { ContextMenuItem, ContextMenuSeparator, ContextMenuSub } from "@/components/ui/context-menu";
 import { applyToAllSegments, canTransitionInto, clearEffects, effectsOf, mergeCaption, resetTransform, setSpeed } from "@/lib/edl/edit";
@@ -19,11 +19,18 @@ export function BlockMenu() {
   const project = useProjectStore((state) => state.project)!;
   const pasteItem = <ContextMenuItem disabled={!clipboard} shortcut="paste" onSelect={() => paste()}><ClipboardPaste />Paste at the playhead</ContextMenuItem>;
   const split = <ContextMenuItem shortcut="split" onSelect={splitAtPlayhead}><Scissors />Split at the playhead</ContextMenuItem>;
+  const room = (
+    <>
+      <ContextMenuItem shortcut="blank" onSelect={() => insertBlank()}><SquareDashed />Add a blank clip here</ContextMenuItem>
+      <ContextMenuItem shortcut="freeze" onSelect={() => freezeHere()}><Snowflake />Hold the picture here</ContextMenuItem>
+    </>
+  );
   if (!selection || selection.track === "layer") {
     return (
       <>
         {pasteItem}
         {split}
+        {room}
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => newLayer("graphics")}>Add a graphics layer</ContextMenuItem>
         <ContextMenuItem onSelect={() => newLayer("sound")}>Add a sound layer</ContextMenuItem>
@@ -59,6 +66,7 @@ export function BlockMenu() {
         {split}
         <ContextMenuItem shortcut="trimStart" onSelect={() => rippleTrim("previous")}>Trim start to the playhead</ContextMenuItem>
         <ContextMenuItem shortcut="trimEnd" onSelect={() => rippleTrim("next")}>Trim end to the playhead</ContextMenuItem>
+        {room}
         <ContextMenuItem disabled={!canTransitionInto(project, id) || project.transitions.some((t) => t.toSegmentId === id)} onSelect={() => addTransitionInto(id)}><Shuffle />Add a transition into it</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuSub label="Speed">
@@ -99,6 +107,7 @@ export function BlockMenu() {
       </>
     );
   }
+  const block = track === "overlay" ? project.overlays.find((o) => o.id === id) : project.audio?.find((a) => a.id === id);
   return (
     <>
       {track === "overlay" ? <ContextMenuItem onSelect={() => replay({ track, id })}><Play />Play it</ContextMenuItem> : null}
@@ -108,6 +117,8 @@ export function BlockMenu() {
       {split}
       <ContextMenuItem shortcut="startHere" onSelect={() => setEdgeHere("start")}>Start it at the playhead</ContextMenuItem>
       <ContextMenuItem shortcut="endHere" onSelect={() => setEdgeHere("end")}>End it at the playhead</ContextMenuItem>
+      <ContextMenuItem onSelect={() => keepOn(track, id, block?.lasts ? undefined : "video")}>{block?.lasts ? "Give it a length of its own" : "Keep it on for the whole video"}</ContextMenuItem>
+      {track === "overlay" && block && !block.lasts ? <ContextMenuItem onSelect={() => giveOwnClip(id)}>Let the talk wait for it</ContextMenuItem> : null}
       <ContextMenuSeparator />
       <ContextMenuItem shortcut="layerUp" onSelect={() => moveToLayer(-1)}>Move to the layer above</ContextMenuItem>
       <ContextMenuItem shortcut="layerDown" onSelect={() => moveToLayer(1)}>Move to the layer below</ContextMenuItem>

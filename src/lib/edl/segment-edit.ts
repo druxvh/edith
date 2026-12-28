@@ -198,6 +198,23 @@ export function splitAt(project: TimelineProject, frame: number): TimelineProjec
   return segments.length === project.aRollSegments.length ? project : { ...project, aRollSegments: segments };
 }
 
+/**
+ * Goes closer on every other clip of footage. Two pieces of the same shot next to each other then
+ * look like two cameras instead of a jump. Clips that were framed or animated by hand stay.
+ */
+export function alternateFraming(project: TimelineProject, zoom: number): TimelineProject {
+  let close = false;
+  let last: ARollSegment | undefined;
+  const aRollSegments = project.aRollSegments.map((segment) => {
+    if (isStill(segment)) { close = false; last = undefined; return segment; }
+    // Where the footage simply runs on there is no cut to hide.
+    close = last === undefined ? false : sourceEnd(last) === segment.sourceStartFrame ? close : !close;
+    last = segment;
+    return segment.keyframes?.zoom || (segment.zoom !== 1 && segment.zoom !== zoom) ? segment : { ...segment, zoom: close ? zoom : 1 };
+  });
+  return { ...project, aRollSegments };
+}
+
 /* ------------------------------------------------------------------ */
 /* Clips that hold still                                               */
 /* ------------------------------------------------------------------ */

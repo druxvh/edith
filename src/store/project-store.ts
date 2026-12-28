@@ -6,7 +6,9 @@ import { layerById } from "@/lib/edl/layers";
 import { upgradeProject } from "@/lib/edl/upgrade";
 import { describeChange } from "@/lib/library/describe";
 import { getPreset } from "@/remotion/presets";
+import { getLarge, putLarge, removeLarge } from "@/store/large-documents";
 import { dropMissing } from "@/store/ui-store";
+import { HighlightsResponseSchema } from "@/types/highlights";
 import { AiEditResponseSchema, TimelineProjectSchema, TranscribeResponseSchema, TranscriptWordSchema, type TimelineProject } from "@/types/timeline";
 
 /** How the edit came to be. Shown to the user, never undoable, never rendered. */
@@ -18,6 +20,8 @@ export const EditOriginSchema = z.object({
   notes: z.array(z.string()),
   /** What was said, with source timings. Lets people edit by transcript and direct again. */
   words: z.array(TranscriptWordSchema).default([]),
+  /** The parts a long talk was found to have, and which of them are in the edit. */
+  parts: HighlightsResponseSchema.optional().catch(undefined),
 });
 export type EditOrigin = z.infer<typeof EditOriginSchema>;
 
@@ -38,6 +42,8 @@ interface ProjectState {
   origin: EditOrigin | null;
   /** When this edit last reached storage, or null while there are changes that have not. */
   savedAt: number | null;
+  /** While a large edit is on its way out of the database. */
+  opening: boolean;
 }
 const OPENED = "Opened";
 
@@ -46,7 +52,7 @@ const OPENED = "Opened";
  * `playback-store`, so scrubbing at 60fps never notifies anything subscribed here.
  */
 export const useProjectStore = create<ProjectState>()(
-  temporal((): ProjectState => ({ project: null, action: OPENED, change: null, origin: null, savedAt: null }), {
+  temporal((): ProjectState => ({ project: null, action: OPENED, change: null, origin: null, savedAt: null, opening: false }), {
     partialize: (state) => ({ project: state.project, action: state.action }),
     equality: (past, current) => past.project === current.project,
     limit: 200,
@@ -147,7 +153,7 @@ export const redo = () => travel(1);
 
 export function openProject(project: TimelineProject, origin: EditOrigin | null) {
   lastEdit = null;
-  useProjectStore.setState({ project, action: OPENED, change: null, origin, savedAt: null });
+  useProjectStore.setState({ project, action: OPENED, change: null, origin, savedAt: null, opening: false });
   useProjectStore.temporal.getState().clear();
 }
 
@@ -212,37 +218,77 @@ const entryFor = (project: TimelineProject, updatedAt: number, thumb?: string): 
 
 const writeIndex = (entries: ProjectEntry[]) => localStorage.setItem(INDEX_KEY, JSON.stringify(entries));
 
+/** Letters a document may have before it moves out of localStorage, which all edits share. */
+const LARGE = 1_000_000;
+/** Stands in localStorage for a document that is kept in the browser's database. */
+const ELSEWHERE = JSON.stringify("large");
+const isElsewhere = (id: string) => localStorage.getItem(docKey(id)) === ELSEWHERE;
+
+/** Writes a document where it fits, and calls back once it is really there. */
+function writeDoc(id: string, text: string, done: () => void): void {
+  const elsewhere = () =>
+    void putLarge(id, text).then(() => {
+      localStorage.setItem(docKey(id), ELSEWHERE);
+      done();
+    }).catch((error: unknown) => console.warn("Autosave failed", error));
+  if (text.length > LARGE) return elsewhere();
+  const moved = isElsewhere(id);
+  try {
+    localStorage.setItem(docKey(id), text);
+  } catch {
+    // Full, because of other edits. The database has room.
+    return elsewhere();
+  }
+  if (moved) void removeLarge(id).catch(() => undefined);
+  done();
+}
+
 export function saveProject(thumb?: string): void {
   const { project, origin } = useProjectStore.getState();
   if (!project) return;
+  const now = Date.now();
   try {
-    const now = Date.now();
-    localStorage.setItem(docKey(project.id), JSON.stringify({ project, origin }));
-    const entries = listProjects();
-    const known = entries.find((entry) => entry.id === project.id);
-    writeIndex([entryFor(project, now, thumb ?? known?.thumb), ...entries.filter((entry) => entry.id !== project.id)]);
-    useProjectStore.setState({ savedAt: now });
+    writeDoc(project.id, JSON.stringify({ project, origin }), () => {
+      const entries = listProjects();
+      const known = entries.find((entry) => entry.id === project.id);
+      writeIndex([entryFor(project, now, thumb ?? known?.thumb), ...entries.filter((entry) => entry.id !== project.id)]);
+      const state = useProjectStore.getState();
+      // Another edit may have come in while this one was being written.
+      if (state.project === project && state.origin === origin) useProjectStore.setState({ savedAt: now });
+    });
   } catch (error) {
     // Left unsaved on purpose: the header shows it, and the next edit tries again.
     console.warn("Autosave failed", error);
   }
 }
 
-export function readProject(id: string): z.infer<typeof DocSchema> | null {
-  const saved = DocSchema.safeParse(parseStored(docKey(id)));
+type Doc = z.infer<typeof DocSchema>;
+const readDoc = (raw: unknown): Doc | null => {
+  const saved = DocSchema.safeParse(raw);
   return saved.success ? saved.data : null;
+};
+export const readProject = (id: string): Doc | null => readDoc(parseStored(docKey(id)));
+
+/** The same for any edit, wherever it is kept. */
+export async function loadProject(id: string): Promise<Doc | null> {
+  if (!isElsewhere(id)) return readProject(id);
+  const text = await getLarge(id).catch(() => undefined);
+  return text === undefined ? null : readDoc(JSON.parse(text));
 }
+export const isKeptElsewhere = isElsewhere;
 
 export function deleteProject(id: string): void {
+  if (isElsewhere(id)) void removeLarge(id).catch(() => undefined);
   localStorage.removeItem(docKey(id));
   writeIndex(listProjects().filter((entry) => entry.id !== id));
 }
 
-export function copyProject(id: string): void {
-  const saved = readProject(id);
+/** Copies an edit, and says when the copy is there. */
+export async function copyProject(id: string): Promise<void> {
+  const saved = await loadProject(id);
   if (!saved) return;
   const project = { ...saved.project, id: crypto.randomUUID(), title: `${saved.project.title} copy` };
-  localStorage.setItem(docKey(project.id), JSON.stringify({ ...saved, project }));
+  await new Promise<void>((resolve) => writeDoc(project.id, JSON.stringify({ ...saved, project }), resolve));
   const entries = listProjects();
   writeIndex([entryFor(project, Date.now(), entries.find((entry) => entry.id === id)?.thumb), ...entries]);
 }

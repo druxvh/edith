@@ -1,8 +1,9 @@
 "use client";
 
 import { Thumbnail } from "@remotion/player";
-import { Braces, Captions, Check, CircleAlert, Download, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Braces, Captions, Check, CircleAlert, Copy, Download, FileText, Image as ImageIcon, ListOrdered, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 import { Row, Segmented, SelectRow } from "@/components/bench/fields";
 import { Panel, PanelTitle } from "@/components/bench/panel";
@@ -10,6 +11,7 @@ import { downloadBlob, exportStill, fileSlug } from "@/components/export/still";
 import { useCheck } from "@/components/studio/check-dialog";
 import { Button } from "@/components/ui/button";
 import { useElementSize } from "@/hooks/use-element-size";
+import { chapterList } from "@/lib/edl/chapters";
 import { formatClock, formatTimecode } from "@/lib/edl/time";
 import { toSrt, toTranscript, toVtt } from "@/lib/edl/srt";
 import { MainComposition } from "@/remotion/MainComposition";
@@ -61,6 +63,7 @@ export function ExportView() {
     setRenderState((current) => (running = typeof next === "function" ? next(current) : next));
 
   const { width, height, fps, durationInFrames } = project;
+  const chapters = useMemo(() => chapterList(project), [project]);
   const active = render?.status === "preparing" || render?.status === "rendering";
   const id = render?.id;
   const factor = options.shortSide / Math.min(width, height);
@@ -167,6 +170,7 @@ export function ExportView() {
             <Other icon={<ImageIcon />} title="This frame" detail="PNG picture" onClick={() => { seekTo(frame); void exportStill(); }} />
             <Other icon={<Captions />} title="Subtitles" detail="SRT, for YouTube and players" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toSrt(project)], { type: "application/x-subrip" }), `${fileSlug(project.title)}.srt`)} />
             <Other icon={<Captions />} title="Subtitles for the web" detail="VTT, with the speakers’ names" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toVtt(project)], { type: "text/vtt" }), `${fileSlug(project.title)}.vtt`)} />
+            <Other icon={<ListOrdered />} title="Chapters" detail={chapters ? "Times and titles, for the description" : "Start one on the timeline first"} disabled={!chapters} copy onClick={() => void navigator.clipboard.writeText(chapters).then(() => toast.success("Copied. Paste it into the description of the video."), () => downloadBlob(new Blob([chapters], { type: "text/plain" }), `${fileSlug(project.title)}-chapters.txt`))} />
             <Other icon={<FileText />} title="Transcript" detail="Text, to read instead of watch" disabled={project.captions.length === 0} onClick={() => downloadBlob(new Blob([toTranscript(project)], { type: "text/plain" }), `${fileSlug(project.title)}.txt`)} />
             <Other icon={<Braces />} title="Edit list" detail="JSON, everything on the timeline" onClick={() => downloadBlob(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), `${fileSlug(project.title)}.edl.json`)} />
           </div>
@@ -207,12 +211,12 @@ function CheckLine() {
   );
 }
 
-function Other({ icon, title, detail, onClick, disabled }: { icon: ReactNode; title: string; detail: string; onClick: () => void; disabled?: boolean }) {
+function Other({ icon, title, detail, onClick, disabled, copy }: { icon: ReactNode; title: string; detail: string; onClick: () => void; disabled?: boolean; copy?: boolean }) {
   return (
     <button type="button" disabled={disabled} onClick={onClick} className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-md p-2 text-left outline-none enabled:hover:bg-white/7 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 [&_svg]:size-4 [&_svg]:text-muted-foreground">
       {icon}
       <span className="min-w-0 flex-1"><span className="block">{title}</span><span className="block text-xs text-muted-foreground">{detail}</span></span>
-      <Download aria-hidden="true" />
+      {copy ? <Copy aria-hidden="true" /> : <Download aria-hidden="true" />}
     </button>
   );
 }

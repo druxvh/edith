@@ -12,6 +12,7 @@ import { LibraryPanel } from "@/components/library/library-panel";
 import { ProgramMonitor } from "@/components/monitor/program-monitor";
 import { PropertiesPanel } from "@/components/properties/properties-panel";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { TemplateDialog } from "@/components/templates/template-dialog";
 import { TopBar } from "@/components/shell/top-bar";
 import { Announcer } from "@/components/studio/announcer";
 import { CheckDialog } from "@/components/studio/check-dialog";
@@ -19,6 +20,7 @@ import { CommandPalette } from "@/components/studio/command-palette";
 import { focusPanel, focusTimelineItem } from "@/components/studio/getting-around";
 import { HistoryPanel } from "@/components/studio/history-panel";
 import { LayoutMenu } from "@/components/studio/layout-menu";
+import { ShortenDialog } from "@/components/studio/shorten-dialog";
 import { StatusBar } from "@/components/studio/status-bar";
 import { useShortcuts } from "@/components/studio/use-shortcuts";
 import { VoiceRecorder } from "@/components/studio/voice-recorder";
@@ -29,7 +31,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { attachWorkspace, isPanelShown, keepModel, neighbourOf, PANELS, showPanel, startingModel, togglePanel, useLayout, useSheet, type PanelId, type Size } from "@/store/layout-store";
 import { pausePlayback, seekTo } from "@/store/playback-store";
-import { editProject, listProjects, openProject, readProject, redo, startAutosave, undo, useHistory, useProjectStore } from "@/store/project-store";
+import { editProject, isKeptElsewhere, listProjects, loadProject, openProject, readProject, redo, startAutosave, undo, useHistory, useProjectStore } from "@/store/project-store";
 import { resetUi, setUi, useUiStore } from "@/store/ui-store";
 
 /** Opens the project named after the # in the address, or the latest one. Runs before the first render. */
@@ -38,7 +40,18 @@ export function restoreSession(): void {
   const current = useProjectStore.getState().project;
   if (current && (!wanted || current.id === wanted)) return;
   const id = wanted || listProjects()[0]?.id;
-  const saved = id ? readProject(id) : null;
+  if (!id) return;
+  if (isKeptElsewhere(id)) {
+    useProjectStore.setState({ opening: true });
+    void loadProject(id).then((saved) => {
+      // Someone may have gone somewhere else in the meantime.
+      const still = !window.location.hash.slice(1) || window.location.hash.slice(1) === id;
+      if (saved && still) openProject(saved.project, saved.origin);
+      else useProjectStore.setState({ opening: false });
+    });
+    return;
+  }
+  const saved = readProject(id);
   if (saved) openProject(saved.project, saved.origin);
 }
 
@@ -51,7 +64,9 @@ export function Studio() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  return projectId ? <Bench key={projectId} projectId={projectId} /> : <Nothing />;
+  const opening = useProjectStore((state) => state.opening);
+  if (projectId) return <Bench key={projectId} projectId={projectId} />;
+  return opening ? <div role="status" className="flex h-dvh items-center justify-center text-muted-foreground">Opening the edit</div> : <Nothing />;
 }
 
 export const PANEL_ICONS: Record<PanelId, LucideIcon> = { monitor: SquarePlay, timeline: GalleryHorizontalEnd, library: Clapperboard, transcript: ScrollText, director: Sparkles, properties: SlidersHorizontal, layers: Layers2, history: History };
@@ -109,8 +124,10 @@ function Bench({ projectId }: { projectId: string }) {
       </main>
       {mode === "edit" && !phone ? <StatusBar /> : null}
       <SettingsDialog />
+      <TemplateDialog />
       <CommandPalette />
       <CheckDialog />
+      <ShortenDialog />
       {mode === "edit" ? <VoiceRecorder /> : null}
     </div>
   );

@@ -677,6 +677,8 @@ export const ARollSegmentSchema = z.object({
   keyframes: z.partialRecord(z.enum(FRAMING_KEYS), z.array(KeyframeSchema)).optional(),
   /** Time of its own, with nothing of the recording in it: room for an intro, a title, a held frame. */
   still: StillSchema.optional(),
+  /** A line from later on, heard before the talk begins. The intro goes behind it. */
+  teaser: z.boolean().optional(),
   /** Id of the brand template that put it here, which may take it away again. */
   template: z.string().max(60).optional(),
 });
@@ -814,7 +816,13 @@ export const AudioBlockSchema = z.object({
 });
 export type AudioBlock = z.infer<typeof AudioBlockSchema>;
 
-export const MarkerSchema = z.object({ id: z.string().min(1), frame, label: z.string() });
+export const MarkerSchema = z.object({
+  id: z.string().min(1),
+  frame,
+  label: z.string().max(80),
+  /** A new part of the video starts here, and the label is its title. */
+  chapter: z.boolean().optional(),
+});
 export type Marker = z.infer<typeof MarkerSchema>;
 
 /** What shows around the picture when it does not fill the frame. */
@@ -985,6 +993,8 @@ export const AiEditRequestSchema = z.object({
   cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
   /** Off to start from a plain cut with captions and no graphics. */
   graphics: z.boolean().default(true),
+  /** Only these parts of the talk, in seconds of the recording, and a line from them to open with. */
+  keep: z.object({ stretches: z.array(z.object({ start: z.number(), end: z.number() })).min(1).max(200), hook: z.object({ start: z.number(), end: z.number() }).nullable() }).optional(),
   director: DirectorRequestSchema.optional(),
   brief: BriefSchema.default({ notes: "", density: "balanced" }),
 });

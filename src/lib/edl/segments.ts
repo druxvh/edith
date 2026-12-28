@@ -123,9 +123,9 @@ export function makeStill(segments: ARollSegment[], id: string, durationInFrames
   return { id, startFrame: 0, durationInFrames, sourceStartFrame: (Math.floor(last / STILL_ROOM) + 1) * STILL_ROOM, zoom: 1, ...DEFAULT_FOCUS, still };
 }
 
-/** Where the talk runs, from the first clip of footage to the last, leaving out an intro and an outro. */
+/** Where the talk runs, from the first clip of footage to the last, leaving out a taste of it, an intro and an outro. */
 export function talkSpan(segments: ARollSegment[]): { from: number; to: number } {
-  const first = segments.find((s) => !isStill(s));
+  const first = segments.find((s) => !isStill(s) && !s.teaser) ?? segments.find((s) => !isStill(s));
   const last = segments.findLast((s) => !isStill(s));
   return first && last ? { from: first.startFrame, to: segmentEnd(last) } : { from: 0, to: totalDuration(segments) };
 }
@@ -153,15 +153,11 @@ export function packSegments(segments: ARollSegment[]): ARollSegment[] {
   });
 }
 
-/** Exact timeline frame for a source frame, or null when that frame was cut. */
+/** Exact timeline frame for a source frame, or null when that frame was cut. The talk itself comes before a taste of it. */
 export function sourceToTimelineExact(segments: ARollSegment[], sourceFrame: number): number | null {
-  for (const segment of segments) {
-    if (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment)) {
-      const offset = Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment));
-      return segment.startFrame + Math.min(offset, segment.durationInFrames - 1);
-    }
-  }
-  return null;
+  const plays = (segment: ARollSegment) => sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment);
+  const segment = segments.find((s) => !s.teaser && plays(s)) ?? segments.find(plays);
+  return segment ? placeIn(segment, sourceFrame) : null;
 }
 
 /** Every place a source frame plays. The same words can be heard twice, as a taste at the start and in full later. */

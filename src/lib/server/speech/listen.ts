@@ -1,14 +1,14 @@
 import "server-only";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
+import { createReadStream, existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import type { TranscriptWord } from "../../../types/timeline";
-import { measureLoudness, packLoudness } from "../../edl/loudness";
+import { evenLevels, LOUDNESS_RATE, packLoudness } from "../../edl/loudness";
 import { isFillerWord } from "../../fillers";
 import { spokenNumbers } from "../../numbers";
 import type { SpeechModelId } from "../../speech";
@@ -39,12 +39,37 @@ export async function extractSound(file: string, signal?: AbortSignal): Promise<
   }
 }
 
+/** How loud the recording is, 30 times a second. Read bit by bit: four hours of sound would not fit in a small computer. */
 export async function soundLevels(wav: string): Promise<string> {
-  const raw = await readFile(wav);
-  const start = raw.indexOf("data", 12, "latin1") + 8;
-  const samples = new Float32Array(Math.floor((raw.length - start) / 2));
-  for (let i = 0; i < samples.length; i++) samples[i] = raw.readInt16LE(start + i * 2) / 32768;
-  return packLoudness(measureLoudness(samples, RATE));
+  const levels: number[] = [];
+  const size = RATE / LOUDNESS_RATE;
+  let [sum, taken, next] = [0, 0, size];
+  let skip = -1;
+  let odd: number | null = null;
+  for await (const piece of createReadStream(wav, { highWaterMark: 1 << 20 }) as AsyncIterable<Buffer>) {
+    let at = 0;
+    if (skip === -1) {
+      at = piece.indexOf("data", 12, "latin1") + 8;
+      skip = 0;
+    }
+    if (odd !== null && at < piece.length) {
+      const sample = ((piece[at] << 8) | odd) << 16 >> 16;
+      sum += (sample / 32768) ** 2;
+      taken += 1;
+      at += 1;
+      odd = null;
+    }
+    for (; at + 1 < piece.length; at += 2) {
+      if (taken >= next) {
+        levels.push(Math.sqrt(sum / size));
+        [sum, next] = [0, next + size];
+      }
+      sum += (piece.readInt16LE(at) / 32768) ** 2;
+      taken += 1;
+    }
+    if (at < piece.length) odd = piece[at];
+  }
+  return packLoudness(evenLevels(Float32Array.from(levels)));
 }
 
 const LineSchema = z.union([

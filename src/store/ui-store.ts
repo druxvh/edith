@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import type { BlockRef, EffectSeed } from "@/lib/edl/edit";
+import type { BrandTemplate } from "@/types/template";
 import type { AudioBlock, OverlayBlock } from "@/types/timeline";
 
 export type TrackId = BlockRef["track"];
 /** What the properties panel is about: something on the timeline, or a whole layer. */
 export type Selection = BlockRef | { track: "layer"; id: string } | null;
 export type Tool = "select" | "razor";
-export type LibrarySection = "graphics" | "motion" | "effects" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
+export type LibrarySection = "templates" | "graphics" | "motion" | "effects" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
 /** Copied blocks keep their distances, measured from the first one. */
 export interface Clipboard {
   overlays: OverlayBlock[];
@@ -45,13 +46,17 @@ interface UiState {
   /** Program monitor size: a fraction, or null to fit. */
   zoom: number | null;
   safeMargins: boolean;
-  dialog: "settings" | "shortcuts" | "commands" | "check" | null;
+  dialog: "settings" | "shortcuts" | "commands" | "check" | "shorten" | null;
   /** The voice-over recorder, which floats over the editor. */
   recorder: boolean;
   /** Opens Settings on a certain page, when something sent the person there. */
   settingsPage: string | null;
   /** The layer whose name is being typed. */
   renaming: string | null;
+  /** The marker whose name and settings are open. */
+  marker: string | null;
+  /** The brand template that is open for editing. A new one is only kept once it is saved. */
+  template: BrandTemplate | null;
 }
 
 const initial: UiState = {
@@ -77,6 +82,8 @@ const initial: UiState = {
   recorder: false,
   settingsPage: null,
   renaming: null,
+  marker: null,
+  template: null,
 };
 export const useUiStore = create<UiState>()(() => initial);
 

@@ -48,7 +48,7 @@ export function RecentEdits({ entries, now, onChange }: { entries: ProjectEntry[
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`More for ${entry.title}`} className="relative z-10 text-muted-foreground"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-36">
-                  <DropdownMenuItem onSelect={() => { copyProject(entry.id); onChange(); }}><Copy aria-hidden="true" />Duplicate</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void copyProject(entry.id).then(onChange)}><Copy aria-hidden="true" />Duplicate</DropdownMenuItem>
                   <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(entry)}><Trash2 aria-hidden="true" />Delete</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

@@ -8,7 +8,8 @@ import path from "node:path";
 import { apiError, ensureDir, extensionFor, MEDIA_ROUTE, UPLOAD_DIR } from "@/lib/server/media";
 
 const MB = 1024 * 1024;
-const LIMITS = { video: 1024 * MB, audio: 100 * MB, image: 20 * MB };
+/** A four-hour podcast in Full HD is a few gigabytes, and it only goes from one folder of this computer to another. */
+const LIMITS = { video: 8192 * MB, audio: 300 * MB, image: 20 * MB };
 
 class TooLarge extends Error {}
 

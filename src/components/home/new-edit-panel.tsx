@@ -2,10 +2,11 @@
 
 import { ArrowLeft, Check, ChevronRight, CircleAlert, Cpu, Ear, Loader2 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { Field, Segmented, Switch } from "@/components/bench/fields";
+import { Field, Segmented, SelectRow, Switch } from "@/components/bench/fields";
 import type { Clip } from "@/components/home/clip";
 import { useDirector, useServerStatus } from "@/components/settings/model-status";
 import { engineFor, SpeechChoices, useSpeech } from "@/components/settings/speech-page";
+import { newTemplate } from "@/components/templates/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,9 +16,10 @@ import { formatClock } from "@/lib/edl/time";
 import { SPEECH_MODEL_IDS, SPEECH_MODELS } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 import { updateSettings, useSettings } from "@/store/settings-store";
+import { useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
 
-export type Stage = "upload" | "model" | "transcribe" | "direct" | "open";
+export type Stage = "upload" | "model" | "transcribe" | "choose" | "direct" | "open";
 export interface Job {
   stages: Stage[];
   stage: Stage;
@@ -30,12 +32,21 @@ export interface EditSettings {
   aspect: AspectRatio;
   graphics: boolean;
   notes: string;
+  /** Seconds of the finished cut, or null to keep the whole talk. */
+  length: number | null;
+  /** The brand template it is dressed in, or null for none. */
+  template: string | null;
 }
+
+/** Lengths worth offering for a recording: only ones that are clearly shorter. */
+const LENGTHS = [[30, "30 seconds"], [60, "1 minute"], [180, "3 minutes"], [300, "5 minutes"], [600, "10 minutes"], [1200, "20 minutes"], [2700, "45 minutes"]] as const;
+const lengthsFor = (seconds: number) => LENGTHS.filter(([length]) => length < seconds * 0.8);
 
 const STAGE_NAMES: Record<Stage, string> = {
   upload: "Copying the clip",
   model: "Getting speech recognition ready",
   transcribe: "Listening to every word",
+  choose: "Finding the best parts",
   direct: "Cutting and placing graphics",
   open: "Opening the editor",
 };
@@ -45,6 +56,8 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
   const cut = useSettings((s) => s.cut);
   const brief = useSettings((s) => s.brief);
   const director = useDirector();
+  const templates = useTemplates((s) => s.templates);
+  const lengths = lengthsFor(clip.durationInSeconds);
   const ids = { title: useId(), notes: useId() };
   return (
     <section aria-label="New edit" className="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-panel">
@@ -57,6 +70,13 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
         <fieldset disabled={job !== null} className="min-w-0 space-y-4 p-4 disabled:opacity-50">
           <div className="-mx-1 md:hidden">{picker}</div>
           <Field label="Name" htmlFor={ids.title}><Input id={ids.title} value={settings.title} maxLength={80} placeholder="Untitled edit" onChange={(event) => onSettings({ title: event.target.value })} /></Field>
+          <SelectRow label="Template" value={settings.template ?? "none"} options={[{ value: "none", label: "None" }, ...templates.map((t) => ({ value: t.id, label: t.name })), { value: "new", label: "Make a new one…" }]} onChange={(value) => (value === "new" ? newTemplate() : onSettings({ template: value === "none" ? null : value }))} />
+          {lengths.length > 0 ? (
+            <div>
+              <SelectRow label="Length" value={String(settings.length ?? "all")} options={[{ value: "all", label: `The whole talk, ${formatClock(clip.durationInSeconds)}` }, ...lengths.map(([value, label]) => ({ value: String(value), label: `The best ${label}` }))]} onChange={(value) => onSettings({ length: value === "all" ? null : Number(value) })} />
+              {settings.length !== null ? <p className="mt-1.5 text-xs text-pretty text-muted-foreground">{director.connected ? `${director.name} reads` : "Edith reads"} the transcript and keeps the parts that say the most. You can swap them in the editor.</p> : null}
+            </div>
+          ) : null}
           <Field label="Shape">
             <Segmented label="Shape of the video" value={settings.aspect} onChange={(aspect) => onSettings({ aspect })} options={(Object.keys(ASPECTS) as AspectRatio[]).map((value) => ({ value, label: value }))} />
           </Field>

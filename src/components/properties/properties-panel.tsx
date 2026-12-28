@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, Captions, Eye, EyeOff, Film, FlipHorizontal2, Play, Shuffle, Trash2, type LucideIcon } from "lucide-react";
+import { AudioLines, Captions, Eye, EyeOff, Film, FlipHorizontal2, Play, Shuffle, Snowflake, SquareDashed, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CaptionStyle } from "@/components/properties/caption-style";
 import { EffectsSection } from "@/components/properties/effects-section";
@@ -8,9 +8,10 @@ import { TypefaceRow } from "@/components/properties/typeface-row";
 import { ColorRow, Field, NumberRow, PointRow, Row, ScrubNumber, SecondsRow, Section, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { KeyframeRow, type KeyedProperty } from "@/components/bench/keyframe-row";
-import { ContentForm } from "@/components/properties/content-form";
+import { ContentForm, FilePicker } from "@/components/properties/content-form";
+import { PICTURE_FILES } from "@/components/properties/picture-list";
 import { SequencePanel } from "@/components/properties/sequence-panel";
-import { applyFix, applyLoop, applyMotion, applyMove, applyStage, applyTransitionEverywhere, bringForward, deleteSelection, duplicateSelection, foldLayer, openLibrary, previewEdge, removeLayer, replay } from "@/components/studio/actions";
+import { applyFix, applyLoop, applyMotion, applyMove, applyStage, applyTransitionEverywhere, bringForward, deleteSelection, duplicateSelection, foldLayer, giveOwnClip, keepOn, openLibrary, previewEdge, removeLayer, replay } from "@/components/studio/actions";
 import { overlayIcon } from "@/components/studio/overlay-meta";
 import { LABEL_NAMES } from "@/components/timeline/layer-header";
 import { DRAWN_ROLES, HEARD_ROLES, LayerIcon, ROLE_HINTS } from "@/components/timeline/layer-meta";
@@ -21,11 +22,11 @@ import * as edit from "@/lib/edl/edit";
 import { followsSpeaker } from "@/lib/edl/subject";
 import { canDeleteLayer, labelOf, layerItems, layersOf, renameLayer, ROLE_NAMES, updateLayer } from "@/lib/edl/layers";
 import { retimeCaptionText } from "@/lib/edl/captions";
-import { sourceEnd, speedOf } from "@/lib/edl/segments";
+import { segmentAt, sourceEnd, speedOf } from "@/lib/edl/segments";
 import { STAGE_NAMES } from "@/lib/edl/stage";
 import { clamp, formatTimecode } from "@/lib/edl/time";
 import { maxTransitionFrames, MIN_TRANSITION_FRAMES } from "@/lib/edl/transitions";
-import { visibilityOf, type Visibility } from "@/lib/edl/visibility";
+import { coversFrame, visibilityOf, type Visibility } from "@/lib/edl/visibility";
 import { EASE_NAMES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES } from "@/lib/library/animations";
 import { blockLabel, overlayKindName } from "@/lib/library/names";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
@@ -38,7 +39,7 @@ import { themeOf } from "@/remotion/theme-of";
 import { currentFrame } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { select, setUi, useUiStore } from "@/store/ui-store";
-import { BLENDS, CAMERA_MOVES, EASES, LABELS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Layer, type LayerRole, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
+import { BLENDS, CAMERA_MOVES, EASES, LABELS, LASTS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Lasts, type Layer, type LayerRole, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
 
 const EASE_OPTIONS = EASES.map((value) => ({ value, label: EASE_NAMES[value] }));
 const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", screen: "Screen", lighten: "Lighten", multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light", difference: "Difference" };
@@ -60,7 +61,8 @@ export function PropertiesPanel() {
       }
       case "aroll": {
         const segment = find(project.aRollSegments);
-        if (segment) body = <ClipProperties key={segment.id} segment={segment} project={project} />;
+        if (segment?.still && segment.still.frame === undefined) body = <BlankProperties key={segment.id} segment={segment} project={project} />;
+        else if (segment) body = <ClipProperties key={segment.id} segment={segment} project={project} />;
         break;
       }
       case "caption": {
@@ -270,11 +272,23 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveOverlay(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimOverlay(p, id, "end", startFrame + frames), { mergeKey: `${id}:length` })} />
+        <LastsRow track="overlay" id={id} value={overlay.lasts} />
         <SelectRow label="Layer" value={overlay.layer} options={layersOf(project, "graphics").map((l) => ({ value: l.id, label: l.name }))} onChange={(layer) => editProject((p) => edit.moveOverlay(p, id, startFrame, layer))} />
+        {!overlay.lasts && coversFrame(overlay) && segmentAt(project.aRollSegments, startFrame)?.still === undefined ? (
+          <div className="rounded-lg bg-white/5 p-2.5 text-xs">
+            <p className="mb-2 text-pretty text-muted-foreground">This hides the speaker, who goes on talking behind it.</p>
+            <Button variant="secondary" size="xs" onClick={() => giveOwnClip(id)}>Let the talk wait for it</Button>
+          </div>
+        ) : null}
         <div className="flex gap-1.5"><Button variant="secondary" size="xs" onClick={() => bringForward(id, "front")}>Bring to the front</Button><Button variant="secondary" size="xs" onClick={() => bringForward(id, "back")}>Send back</Button></div>
       </Section>
     </>
   );
+}
+
+/** Whether something has a length of its own or stays on from one end to the other. */
+function LastsRow({ track, id, value }: { track: "overlay" | "audio"; id: string; value: Lasts | undefined }) {
+  return <SelectRow label="Stays on" value={value ?? "own"} options={[{ value: "own", label: "As long as it is" }, ...LASTS.map((lasts) => ({ value: lasts, label: edit.LASTS_NAMES[lasts] }))]} onChange={(next) => keepOn(track, id, next === "own" ? undefined : (next as Lasts))} />;
 }
 
 /** Small pictures of each layout: the frame, and where the speaker goes in it. */
@@ -392,8 +406,36 @@ const TONE_ROWS: { key: Exclude<keyof Grade, "look" | "lookAmount">; label: stri
   { key: "blur", label: "Blur", min: 0 },
 ];
 
+/** The cut into a clip: the transition that is on it, or the way to one. */
+function CutInto({ segment, project }: { segment: ARollSegment; project: TimelineProject }) {
+  const transition = project.transitions.find((t) => t.toSegmentId === segment.id);
+  if (transition) return <Button variant="secondary" size="sm" onClick={() => select({ track: "transition", id: transition.id })}><Shuffle aria-hidden="true" />Edit the transition into this clip</Button>;
+  return edit.canTransitionInto(project, segment.id) ? <Button variant="secondary" size="sm" onClick={() => openLibrary("transitions")}><Shuffle aria-hidden="true" />Add a transition into this clip</Button> : null;
+}
+
+/** A clip with nothing of the recording in it: how long it is, and what it stands on. */
+function BlankProperties({ segment, project }: { segment: ARollSegment; project: TimelineProject }) {
+  const { fps } = project;
+  const { id, still, durationInFrames } = segment;
+  return (
+    <>
+      <Heading icon={SquareDashed} project={project} target={{ track: "aroll", id }} kind="Blank clip" />
+      <Section title="Blank clip" onReset={still?.color ? () => editProject((p) => edit.updateStill(p, id, { color: undefined })) : undefined}>
+        <SecondsRow label="Lasts" frames={durationInFrames} fps={fps} min={edit.MIN_SEGMENT_FRAMES} onChange={(frames) => editProject((p) => edit.setStillLength(p, id, frames), { mergeKey: `${id}:length` })} />
+        <ColorRow label="Ground" value={still?.color} inherited={themeOf(project).palette.background} onChange={(color) => editProject((p) => edit.updateStill(p, id, { color }), { mergeKey: `${id}:ground` })} />
+        <p className="text-xs text-pretty text-muted-foreground">Nothing of the recording plays here. Put a title, a picture or a clip of your own on it from the library.</p>
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openLibrary("graphics")}>Browse titles</Button>
+          <CutInto segment={segment} project={project} />
+        </div>
+      </Section>
+      <EffectsSection key={id} target={{ on: "clip", id }} />
+    </>
+  );
+}
+
 function ClipProperties({ segment, project }: { segment: ARollSegment; project: TimelineProject }) {
-  const { fps, transitions, aRollSegments } = project;
+  const { fps, aRollSegments } = project;
   const { id, startFrame, durationInFrames } = segment;
   const index = aRollSegments.findIndex((s) => s.id === id);
   const local = () => clamp(currentFrame() - startFrame, 0, durationInFrames - 1);
@@ -410,13 +452,13 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
     const on = keys.some((key) => segment.keyframes?.[key]);
     editProject((p) => keys.filter((key) => Boolean(segment.keyframes?.[key]) === on).reduce((q, key) => edit.toggleFramingKeys(q, id, key, frame), p));
   };
-  const transition = transitions.find((t) => t.toSegmentId === id);
   const following = followsSpeaker(project, segment);
   const reframed = segment.zoom !== 1 || segment.focusX !== 0.5 || segment.rotation || segment.mirrored || segment.keyframes;
 
   return (
     <>
-      <Heading icon={Film} project={project} target={{ track: "aroll", id }} kind="Clip" />
+      <Heading icon={segment.still ? Snowflake : Film} project={project} target={{ track: "aroll", id }} kind={segment.still ? "Held picture" : "Clip"} />
+      {segment.still ? <Section title="Held picture"><SecondsRow label="Lasts" frames={durationInFrames} fps={fps} min={edit.MIN_SEGMENT_FRAMES} onChange={(frames) => editProject((p) => edit.setStillLength(p, id, frames), { mergeKey: `${id}:length` })} /></Section> : null}
       <Section title="Layout" actions={segment.stage ? <Button variant="ghost" size="xs" onClick={() => editProject((p) => edit.applyToAllSegments(p, id, "stage"))}>Apply to all</Button> : undefined} onReset={segment.stage ? () => applyStage("full", id) : undefined}>
         <StagePicker value={segment.stage ?? "full"} onChange={(stage) => applyStage(stage, id)} />
       </Section>
@@ -436,10 +478,10 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
         <Button variant="secondary" size="sm" className="mr-1.5" onClick={() => setUi({ reframing: true })}>Reframe on the picture</Button>
         <Button variant="secondary" size="sm" aria-pressed={segment.mirrored ?? false} onClick={() => editProject((p) => edit.updateSegment(p, id, { mirrored: segment.mirrored ? undefined : true }))}><FlipHorizontal2 aria-hidden="true" />{segment.mirrored ? "Unflip" : "Flip"}</Button>
       </Section>
-      <Section title="Speed">
+      {segment.still ? null : <Section title="Speed">
         <NumberRow label="Speed" value={speedOf(segment) * 100} min={MIN_SPEED * 100} max={MAX_SPEED * 100} step={0.5} suffix=" %" onChange={(speed) => editProject((p) => edit.setSpeed(p, id, Math.round(speed) / 100), { mergeKey: `${id}:speed` })} />
         <Segmented label="Speed presets" value={String(speedOf(segment))} onChange={(speed) => editProject((p) => edit.setSpeed(p, id, Number(speed)))} options={["0.5", "0.75", "1", "1.25", "1.5", "2"].map((value) => ({ value, label: `${Number(value) * 100}` , name: `${Number(value) * 100}%` }))} />
-      </Section>
+      </Section>}
       <Section
         title="Colour"
         actions={<><Button variant="ghost" size="xs" onClick={() => openLibrary("colour")}>Browse</Button>{segment.grade ? <Button variant="ghost" size="xs" onClick={() => editProject((p) => edit.applyToAllSegments(p, id, "grade"))}>Apply to all</Button> : null}</>}
@@ -456,20 +498,16 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
         <SelectRow label="Move" value={segment.move?.kind ?? "none"} options={CAMERA_MOVES.map((value) => ({ value, label: MOVE_NAMES[value] }))} onChange={(kind) => applyMove(kind, id)} />
         {segment.move ? <SliderRow label="Strength" value={segment.move.amount} min={0} max={1} suffix="%" onChange={(amount) => editProject((p) => edit.updateSegment(p, id, { move: { kind: segment.move!.kind, amount } }), { mergeKey: `${id}:move` })} /> : null}
       </Section>
-      <Section title="Sound" actions={segment.volume !== undefined ? <Button variant="ghost" size="xs" onClick={() => editProject((p) => edit.applyToAllSegments(p, id, "volume"))}>Apply to all</Button> : undefined}>
+      {segment.still ? null : <Section title="Sound" actions={segment.volume !== undefined ? <Button variant="ghost" size="xs" onClick={() => editProject((p) => edit.applyToAllSegments(p, id, "volume"))}>Apply to all</Button> : undefined}>
         <SliderRow label="Volume" value={segment.volume ?? 1} min={0} max={2} neutral={1} suffix="%" onChange={(volume) => editProject((p) => edit.updateSegment(p, id, { volume }), { mergeKey: `${id}:volume` })} />
-      </Section>
+      </Section>}
       <Section title="Source">
         <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5">
           <dt className="text-muted-foreground">Position</dt><dd className="tabular">{index + 1} of {aRollSegments.length}</dd>
           <dt className="text-muted-foreground">Lasts</dt><dd className="tabular">{(durationInFrames / fps).toFixed(2)} s</dd>
-          <dt className="text-muted-foreground">In the original</dt><dd className="tabular">{formatTimecode(segment.sourceStartFrame, fps)} to {formatTimecode(sourceEnd(segment), fps)}</dd>
+          <dt className="text-muted-foreground">In the original</dt><dd className="tabular">{segment.still ? formatTimecode(segment.still.frame ?? 0, fps) : `${formatTimecode(segment.sourceStartFrame, fps)} to ${formatTimecode(sourceEnd(segment), fps)}`}</dd>
         </dl>
-        {transition ? (
-          <Button variant="secondary" size="sm" onClick={() => select({ track: "transition", id: transition.id })}><Shuffle aria-hidden="true" />Edit the transition into this clip</Button>
-        ) : edit.canTransitionInto(project, id) ? (
-          <Button variant="secondary" size="sm" onClick={() => openLibrary("transitions")}><Shuffle aria-hidden="true" />Add a transition into this clip</Button>
-        ) : null}
+        <CutInto segment={segment} project={project} />
       </Section>
     </>
   );
@@ -480,7 +518,7 @@ function ClipProperties({ segment, project }: { segment: ARollSegment; project: 
 /* ------------------------------------------------------------------ */
 
 /** A transition with nothing chosen, so that everything is as it comes. */
-const PLAIN = { direction: undefined, ease: undefined, intensity: undefined, color: undefined, color2: undefined, pieces: undefined, blur: undefined, x: undefined, y: undefined } satisfies Partial<TransitionBlock>;
+const PLAIN = { direction: undefined, ease: undefined, intensity: undefined, color: undefined, color2: undefined, pieces: undefined, blur: undefined, x: undefined, y: undefined, image: undefined } satisfies Partial<TransitionBlock>;
 
 function TransitionProperties({ transition, project }: { transition: TransitionBlock; project: TimelineProject }) {
   const { aRollSegments, sourceDurationInFrames, fps } = project;
@@ -509,6 +547,7 @@ function TransitionProperties({ transition, project }: { transition: TransitionB
         <SelectRow label="Easing" value={params.ease} options={EASE_OPTIONS} onChange={(ease) => set({ ease })} />
         {uses.color ? <ColorRow label={uses.color === true ? "Colour" : uses.color} value={transition.color} inherited={params.color} from="As it comes" onChange={(color) => set({ color }, `${id}:color`)} /> : null}
         {uses.color2 ? <ColorRow label={uses.color2 === true ? "Second colour" : uses.color2} value={transition.color2} inherited={params.color2} from="As it comes" onChange={(color2) => set({ color2 }, `${id}:color2`)} /> : null}
+        {uses.image ? <Field label={uses.image}><FilePicker accept={PICTURE_FILES} label={uses.image.toLowerCase()} hasFile={Boolean(transition.image)} onPicked={(image) => set({ image })} onRemove={() => set({ image: undefined })} /></Field> : null}
         {uses.center ? <PointRow label="Opens from" x={params.x} y={params.y} aspect={project.width / project.height} onChange={(point) => set(point, `${id}:point`)} /> : null}
       </Section>
       <Section title="Timing">
@@ -574,10 +613,12 @@ function AudioProperties({ block, project }: { block: AudioBlock; project: Timel
         <SecondsRow label="Fade in" frames={block.fadeInFrames} fps={fps} onChange={(frames) => set({ fadeInFrames: clamp(frames, 0, block.durationInFrames) }, "fadeIn")} />
         <SecondsRow label="Fade out" frames={block.fadeOutFrames} fps={fps} onChange={(frames) => set({ fadeOutFrames: clamp(frames, 0, block.durationInFrames) }, "fadeOut")} />
         <Switch label="Lower under speech" hint="Dips while someone is talking and comes back in the gaps." checked={block.duck ?? false} onChange={(duck) => set({ duck }, "duck")} />
+        <Switch label="Start over when it ends" hint="Repeats for as long as you make it." checked={block.repeat ?? false} onChange={(on) => editProject((p) => edit.setRepeat(p, id, on), { label: on ? "Let a sound repeat" : "Stopped a sound repeating" })} />
       </Section>
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={block.startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveAudio(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={block.durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimAudio(p, id, "end", block.startFrame + frames), { mergeKey: `${id}:length` })} />
+        <LastsRow track="audio" id={id} value={block.lasts} />
         <SelectRow label="Layer" value={block.layer} options={layersOf(project, "sound").map((l) => ({ value: l.id, label: l.name }))} onChange={(layer) => editProject((p) => edit.moveAudio(p, id, block.startFrame, layer))} />
       </Section>
     </>

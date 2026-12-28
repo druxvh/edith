@@ -1,5 +1,6 @@
 import { memo, useMemo, type CSSProperties } from "react";
 import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { chaptersOf } from "../lib/edl/chapters";
 import { isLayerOn, isVoiceOn, layerById, videoLayer } from "../lib/edl/layers";
 import { timelineLevels } from "../lib/edl/loudness";
 import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
@@ -15,7 +16,7 @@ import { OverlayLayer } from "./components/OverlayLayer";
 import { SoundTrack } from "./components/SoundTrack";
 import { Adjustment, LayerEffects } from "./effects/stack";
 import "./fonts";
-import { LevelsProvider } from "./graphics/kit";
+import { ChaptersProvider, LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
 import { fetchFaces, themed } from "./theme-of";
 import { ThemeProvider } from "./theme";
@@ -76,6 +77,8 @@ export function MainComposition({ project }: MainCompositionProps) {
   const covering = useMemo(() => visible.filter(coversFrame), [visible]);
   const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
   const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
+  const { markers, durationInFrames } = project;
+  const chapters = useMemo(() => chaptersOf({ markers, durationInFrames, aRollSegments }), [markers, durationInFrames, aRollSegments]);
   const stage = useMemo(() => ({ overlays, aRollSegments, layers }), [overlays, aRollSegments, layers]);
   // A second copy of the footage costs a second decoder, so it is only there when it can be seen.
   const open = useMemo(() => project.fit === "fit" || stageCues(stage).some((cue) => FRAMED_STAGES.has(cue.stage)), [project.fit, stage]);
@@ -85,7 +88,7 @@ export function MainComposition({ project }: MainCompositionProps) {
 
   return (
     <ThemeProvider theme={theme}>
-      <LevelsProvider value={levels}>
+      <LevelsProvider value={levels}><ChaptersProvider value={chapters}>
         <AbsoluteFill data-canvas style={{ ...canvasStyle(theme), background: theme.palette.background, isolation: "isolate" }}>
           <CanvasReset />
           {open || !on.has(footage.id) ? <AbsoluteFill style={{ zIndex: 0 }}>{backdrop === "blur" && aRollSrc && on.has(footage.id) ? <BlurredFootage src={aRollSrc} segments={aRollSegments} sourceDurationInFrames={sourceDurationInFrames} /> : <Backdrop kind={backdrop} />}</AbsoluteFill> : null}
@@ -118,7 +121,7 @@ export function MainComposition({ project }: MainCompositionProps) {
           )}
           <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} />
         </AbsoluteFill>
-      </LevelsProvider>
+      </ChaptersProvider></LevelsProvider>
     </ThemeProvider>
   );
 }

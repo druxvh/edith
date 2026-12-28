@@ -7,6 +7,7 @@ import { APICallError, generateObject, NoObjectGeneratedError, type LanguageMode
 import { z } from "zod";
 import { DEFAULT_ANTHROPIC_MODEL, PROVIDER_IDS, PROVIDERS, type Connection, type DirectorRequest, type ServerStatus } from "../ai/providers";
 import { readJson, toPlan, type ParsedPlan } from "../director/parse-plan";
+import { AiMomentsSchema, type AiMoments } from "../highlights/ask-schema";
 import { AiEditPlanSchema } from "../../types/timeline";
 
 /** An error whose message is written for the person using the app and never contains a key. */
@@ -144,10 +145,8 @@ export async function listModels(connection: Connection): Promise<string[]> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Asking for a plan                                                   */
+/* Asking                                                              */
 /* ------------------------------------------------------------------ */
-
-const planJsonSchema = z.toJSONSchema(AiEditPlanSchema);
 
 /** Models that take an effort level and can hand a declined request to another Claude model. */
 const CURRENT_CLAUDE = /^claude-(opus-5(-\d)?|sonnet-5-\d|fable-5-\d)$/;
@@ -171,7 +170,7 @@ function modelFor(request: DirectorRequest): LanguageModel {
 }
 
 /** Ollama's own API, because its OpenAI-style one ignores the context size and would cut off long transcripts. */
-async function askOllama(request: DirectorRequest, system: string, prompt: string, signal: AbortSignal): Promise<string> {
+async function askOllama(request: DirectorRequest, system: string, prompt: string, format: unknown, signal: AbortSignal): Promise<string> {
   const needed = Math.ceil((system.length + prompt.length) / 3) + 5_000;
   const response = await fetch(`${endpointOf(request)}/api/chat`, {
     method: "POST",
@@ -184,7 +183,7 @@ async function askOllama(request: DirectorRequest, system: string, prompt: strin
         { role: "system", content: system },
         { role: "user", content: prompt },
       ],
-      format: planJsonSchema,
+      format,
       think: false,
       // Streamed so a slow computer never looks like a dead connection.
       stream: true,
@@ -222,25 +221,29 @@ async function askOllama(request: DirectorRequest, system: string, prompt: strin
 const LOCAL_TIMEOUT_MS = 10 * 60_000;
 const CLOUD_TIMEOUT_MS = 3 * 60_000;
 
-/** Runs the director on the chosen model and returns only what fits the schema. */
-export async function askForPlan(request: DirectorRequest, system: string, prompt: string, signal?: AbortSignal): Promise<ParsedPlan> {
+/**
+ * Puts a question to the chosen model and hands back the JSON it answered with, turned into what
+ * was wanted by `read`. An answer that `read` can do nothing with counts as no answer.
+ */
+async function ask<T>(request: DirectorRequest, { system, prompt, schema, name, read }: { system: string; prompt: string; schema: z.ZodType; name: string; read: (reply: unknown) => T | null }, signal?: AbortSignal): Promise<T> {
+  const jsonSchema = z.toJSONSchema(schema);
   const info = PROVIDERS[request.provider];
   const timeout = AbortSignal.timeout(info.local ? LOCAL_TIMEOUT_MS : CLOUD_TIMEOUT_MS);
   const abortSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const unusable = () => new ProviderError(`"${request.model}" did not return an edit Edith could use. ${info.local ? "A larger model usually helps." : "Try again, or pick another model."}`);
+  const unusable = () => new ProviderError(`"${request.model}" did not return anything Edith could use. ${info.local ? "A larger model usually helps." : "Try again, or pick another model."}`);
 
   try {
     let reply: unknown;
     if (info.api === "ollama") {
-      reply = readJson(await askOllama(request, system, prompt, abortSignal));
+      reply = readJson(await askOllama(request, system, prompt, jsonSchema, abortSignal));
     } else {
       // These servers promise JSON but not a schema, so the schema goes in the instructions.
-      const spelledOut = info.api === "compatible" ? `${system}\n\nReply with one JSON object and nothing else. It must match this JSON Schema:\n${JSON.stringify(planJsonSchema)}` : system;
+      const spelledOut = info.api === "compatible" ? `${system}\n\nReply with one JSON object and nothing else. It must match this JSON Schema:\n${JSON.stringify(jsonSchema)}` : system;
       try {
         const { object } = await generateObject({
           model: modelFor(request),
-          schema: AiEditPlanSchema,
-          schemaName: "edit_plan",
+          schema,
+          schemaName: name,
           system: spelledOut,
           prompt,
           maxOutputTokens: 16_000,
@@ -260,7 +263,7 @@ export async function askForPlan(request: DirectorRequest, system: string, promp
         reply = error.text ? readJson(error.text) : undefined;
       }
     }
-    const parsed = toPlan(reply);
+    const parsed = read(reply);
     if (!parsed) throw unusable();
     return parsed;
   } catch (error) {
@@ -272,3 +275,11 @@ export async function askForPlan(request: DirectorRequest, system: string, promp
     throw explain(error, request, request.model);
   }
 }
+
+/** Runs the director on the chosen model and returns only what fits the schema. */
+export const askForPlan = (request: DirectorRequest, system: string, prompt: string, signal?: AbortSignal): Promise<ParsedPlan> =>
+  ask(request, { system, prompt, schema: AiEditPlanSchema, name: "edit_plan", read: toPlan }, signal);
+
+/** Asks which parts of a talk are worth keeping. Sentences are counted from 0, the way the prompt numbers them. */
+export const askForMoments = (request: DirectorRequest, system: string, prompt: string, signal?: AbortSignal): Promise<AiMoments> =>
+  ask(request, { system, prompt, schema: AiMomentsSchema, name: "moments", read: (reply) => { const parsed = AiMomentsSchema.safeParse(reply); return parsed.success && parsed.data.moments.length > 0 ? parsed.data : null; } }, signal);

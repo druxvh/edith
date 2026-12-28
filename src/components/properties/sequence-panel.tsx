@@ -1,16 +1,17 @@
 "use client";
 
 import { Captions, Info, RotateCcw, TriangleAlert } from "lucide-react";
-import { Row, Section, Segmented, SelectRow, Switch } from "@/components/bench/fields";
+import { ColorRow, Row, Section, Segmented, SelectRow, SliderRow, Switch } from "@/components/bench/fields";
 import { CaptionStyle } from "@/components/properties/caption-style";
+import { TypefaceRow } from "@/components/properties/typeface-row";
 import { Button } from "@/components/ui/button";
 import { ASPECTS, aspectOf, rebuildCaptions, setAspect, type AspectRatio } from "@/lib/edl/edit";
 import { formatClock } from "@/lib/edl/time";
-import { PRESETS } from "@/remotion/presets";
+import { getPreset, PRESETS } from "@/remotion/presets";
 import { editProject, useProjectStore, type EditOrigin } from "@/store/project-store";
 import { applyPreset } from "@/components/studio/actions";
 import { setUi } from "@/store/ui-store";
-import { BACKDROPS, type Backdrop } from "@/types/timeline";
+import { BACKDROPS, type Backdrop, type PresetTheme, type ThemeOverride } from "@/types/timeline";
 
 const BACKDROP_NAMES: Record<Backdrop, string> = { look: "From the look", blur: "Blurred video", aurora: "Aurora", grid: "Grid floor", dots: "Dot wave", dither: "Dithered hills", waves: "Floating shapes" };
 
@@ -39,6 +40,25 @@ function DemoNotice() {
   );
 }
 
+const COLOURS: readonly (readonly [key: "accent" | "second" | "background" | "surface" | "text", label: string])[] = [["accent", "Main"], ["second", "Second"], ["background", "Ground"], ["surface", "Cards"], ["text", "Text"]];
+
+/** Own colours and typefaces on top of a look. The brand templates use the same rows. */
+export function ThemeRows({ look, value, onChange }: { look: PresetTheme; value: ThemeOverride | undefined; onChange: (patch: Partial<ThemeOverride>, field: string) => void }) {
+  return (
+    <>
+      {COLOURS.map(([key, label]) => <ColorRow key={key} label={label} value={value?.[key]} inherited={look.palette[key] ?? look.palette.accent} from={key === "second" ? "Same as main" : "From the look"} onChange={(color) => onChange({ [key]: color }, key)} />)}
+      <TypefaceRow label="Headings" value={value?.heading} onChange={(heading) => onChange({ heading }, "heading")} />
+      <TypefaceRow label="Text" value={value?.body} onChange={(body) => onChange({ body }, "body")} />
+      <SliderRow label="Corners" value={value?.corners ?? look.card.radius} min={0} max={80} step={1} neutral={look.card.radius} scale={1} onChange={(corners) => onChange({ corners }, "corners")} />
+    </>
+  );
+}
+/** Without the settings that were cleared, and nothing at all when none is left. */
+export const themeWith = (theme: ThemeOverride | undefined, patch: Partial<ThemeOverride>): ThemeOverride | undefined => {
+  const next = Object.fromEntries(Object.entries({ ...theme, ...patch }).filter(([, value]) => value !== undefined));
+  return Object.keys(next).length > 0 ? next : undefined;
+};
+
 /** What the panel shows when nothing is selected: settings for the whole video. */
 export function SequencePanel() {
   const project = useProjectStore((state) => state.project)!;
@@ -64,6 +84,10 @@ export function SequencePanel() {
           <dt className="text-muted-foreground">Length</dt><dd className="tabular">{formatClock(project.durationInFrames / fps)}</dd>
           <dt className="text-muted-foreground">Contents</dt><dd>{plural(project.aRollSegments.length, "clip")}, {plural(project.overlays.length, "graphic")}</dd>
         </dl>
+      </Section>
+      <Section title="Your colours and type" startFolded onReset={project.theme ? () => editProject((p) => ({ ...p, theme: undefined }), { label: "Went back to the look’s own colours" }) : undefined}>
+        <ThemeRows look={getPreset(project.activePresetId)} value={project.theme} onChange={(patch, field) => editProject((p) => ({ ...p, theme: themeWith(p.theme, patch) }), { mergeKey: `theme:${field}`, label: "Changed the video’s colours and type" })} />
+        <p className="text-xs text-pretty text-muted-foreground">They go through everything in the video: graphics, captions, titles and transitions. A brand template can carry them to other videos.</p>
       </Section>
       <CaptionStyle>
         {origin && origin.words.length > 0 ? (

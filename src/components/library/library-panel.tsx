@@ -1,6 +1,6 @@
 "use client";
 
-import { Captions, ChefHat, Clapperboard, LayoutTemplate, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Captions, ChefHat, Clapperboard, LayoutTemplate, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
@@ -8,12 +8,14 @@ import { Empty } from "@/components/bench/panel";
 import { draggable } from "@/components/library/drag";
 import { PresetThumb } from "@/components/library/preset-thumb";
 import { CaptionThumb, EffectThumb, GraphicThumb, LookThumb, LoopThumb, MotionThumb, MoveThumb, RecipeThumb, StageThumb, Tile, TransitionThumb } from "@/components/library/thumbs";
-import { addFile, addGraphic, addSound, applyCaptionStyle, applyLook, applyLoop, applyMotion, applyMove, applyPreset, applyRecipe, applyStage, applyTransition, applyTransitionEverywhere, swapGraphic } from "@/components/studio/actions";
+import { addFile, addGraphic, addMusic, addSound, applyCaptionStyle, applyLook, applyLoop, applyMotion, applyMove, applyPreset, applyRecipe, applyStage, applyTransition, applyTransitionEverywhere, swapGraphic } from "@/components/studio/actions";
 import { applyEffect, selectedTargets, targetName } from "@/components/studio/effect-actions";
 import { Button } from "@/components/ui/button";
+import { newTemplate, putTemplateOn, takeTemplateOff, templateOn } from "@/components/templates/actions";
+import { TemplateButtons, TemplateList } from "@/components/templates/template-list";
 import { useElementSize } from "@/hooks/use-element-size";
 import { STAGE_NAMES } from "@/lib/edl/stage";
-import { CAPTION_TEMPLATES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES, SOUNDS, type SoundTemplate } from "@/lib/library/animations";
+import { CAPTION_TEMPLATES, LOOK_NAMES, LOOP_NAMES, MOTION_NAMES, MOVE_NAMES, MUSIC, SOUNDS, type SoundTemplate } from "@/lib/library/animations";
 import { EFFECT_GROUPS, EFFECT_TEMPLATES, type EffectGroup, type EffectTemplate } from "@/lib/library/effects";
 import { GRAPHIC_CATEGORIES, GRAPHICS, type GraphicCategory, type GraphicTemplate } from "@/lib/library/graphics";
 import { MOTION_CATEGORIES, MOTION_TEMPLATES } from "@/lib/library/motion";
@@ -23,10 +25,12 @@ import { cn } from "@/lib/utils";
 import type { MotionCategory } from "@/remotion/graphics/define";
 import { PRESETS } from "@/remotion/presets";
 import { useProjectStore } from "@/store/project-store";
+import { useTemplates } from "@/store/template-store";
 import { setUi, useUiStore, type LibrarySection } from "@/store/ui-store";
 import { CAMERA_MOVES, LOOKS, LOOP_KINDS, MOTION_KINDS, STAGES, type PresetId } from "@/types/timeline";
 
 const SECTIONS: { id: LibrarySection; label: string; icon: LucideIcon }[] = [
+  { id: "templates", label: "Templates", icon: BadgeCheck },
   { id: "recipes", label: "Recipes", icon: ChefHat },
   { id: "graphics", label: "Graphics", icon: Shapes },
   { id: "motion", label: "Motion", icon: Clapperboard },
@@ -141,6 +145,8 @@ const Hint = ({ children }: { children: ReactNode }) => <p className="mb-2.5 px-
 function SectionView({ section }: { section: LibrarySection }) {
   const presetId = useProjectStore((state) => state.project!.activePresetId);
   switch (section) {
+    case "templates":
+      return <TemplatesSection />;
     case "recipes":
       return (
         <>
@@ -197,6 +203,34 @@ function SectionView({ section }: { section: LibrarySection }) {
         </>
       );
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Brand templates                                                     */
+/* ------------------------------------------------------------------ */
+
+function TemplatesSection() {
+  const wearing = useProjectStore((state) => templateOn(state.project));
+  const count = useTemplates((state) => state.templates.length);
+  return (
+    <>
+      <Hint>Your logo, intro, outro, colours and name straps, ready for every video of a show. Click one to put it on.</Hint>
+      <TemplateButtons fromVideo />
+      {wearing ? (
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-white/5 p-2.5 text-xs">
+          <span className="min-w-0 flex-1 text-pretty">This video wears a template.</span>
+          <Button variant="ghost" size="xs" onClick={takeTemplateOff}>Take it off</Button>
+        </div>
+      ) : null}
+      {count > 0 ? <TemplateList use="Put on this video" onUse={putTemplateOn} wearing={wearing} className="mt-3.5 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]" /> : (
+        <button type="button" onClick={newTemplate} className="mt-3.5 flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-white/20 px-4 py-7 text-center outline-none hover:border-white/50 focus-visible:ring-2 focus-visible:ring-ring">
+          <BadgeCheck className="mb-1 size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+          <span className="font-semibold text-white">Make your first template</span>
+          <span className="text-xs text-pretty text-muted-foreground">Add a logo, pick an intro, and every video starts dressed.</span>
+        </button>
+      )}
+    </>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -405,18 +439,26 @@ function CaptionTile({ template, presetId }: { template: (typeof CAPTION_TEMPLAT
 /* Sounds                                                              */
 /* ------------------------------------------------------------------ */
 
-function SoundRow({ sound }: { sound: SoundTemplate }) {
+/** The piece of music being tried out. One at a time, and pressing it again stops it. */
+let trying: HTMLAudioElement | null = null;
+
+function SoundRow({ sound, music }: { sound: SoundTemplate; music?: boolean }) {
   const play = () => {
+    const again = trying?.getAttribute("src") === sound.src && !trying.paused;
+    trying?.pause();
+    trying = null;
+    if (again) return;
     const audio = new Audio(sound.src);
     audio.volume = sound.volume;
+    if (music) trying = audio;
     void audio.play().catch(() => undefined);
   };
   return (
-    <li className="group/sound flex h-9 items-center gap-2 rounded-lg px-1 hover:bg-white/6" {...draggable({ kind: "sound", id: sound.id })}>
+    <li className="group/sound flex h-9 items-center gap-2 rounded-lg px-1 hover:bg-white/6" {...(music ? {} : draggable({ kind: "sound", id: sound.id }))}>
       <IconButton label={`Play ${sound.name}`} onClick={play}><Volume2 /></IconButton>
       <span className="flex-1 truncate">{sound.name}</span>
       <span className="font-mono text-[0.6875rem] text-muted-foreground tabular">{(sound.frames / 30).toFixed(1)} s</span>
-      <IconButton label={`Add ${sound.name} at the playhead`} onClick={() => addSound(sound)}><Plus /></IconButton>
+      <IconButton label={music ? `Put ${sound.name} under the whole video` : `Add ${sound.name} at the playhead`} onClick={() => (music ? addMusic(sound) : addSound(sound))}><Plus /></IconButton>
     </li>
   );
 }
@@ -431,6 +473,8 @@ function SoundsSection() {
         <Button variant="secondary" size="sm" onClick={() => input.current?.click()}><Upload aria-hidden="true" />Add a track</Button>
         <input ref={input} type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" tabIndex={-1} aria-label="Add music" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) addFile(file, { atFrame: 0 }); }} />
       </div>
+      <h3 className="mb-1 px-1 text-xs text-muted-foreground">Music to begin with</h3>
+      <ul className="mb-3">{MUSIC.map((track) => <SoundRow key={track.id} sound={track} music />)}</ul>
       <div className="mb-3 rounded-xl bg-white/5 p-3">
         <p className="font-semibold">Voice-over</p>
         <p className="mt-0.5 mb-2.5 text-xs text-pretty text-muted-foreground">Speak while the video plays. The recording lands at the playhead, on a layer of its own.</p>

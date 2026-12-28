@@ -45,6 +45,9 @@ export function coversFrame(overlay: OverlayBlock): boolean {
   }
 }
 
+/** Whether a graphic from the library would hide the speaker, and so might want time of its own. */
+export const coversByItself = (block: { type: OverlayBlock["type"]; props: unknown }): boolean => coversFrame(block as OverlayBlock);
+
 /** Where a block plays on the timeline, as [first frame, frame after the last]. */
 export function spanOf(project: TimelineProject, ref: BlockRef): [number, number] | null {
   if (ref.track === "transition") {

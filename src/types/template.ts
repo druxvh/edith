@@ -8,7 +8,7 @@ import { AudioBlockSchema, CaptionOverrideSchema, LayerSchema, LookSchema, LOWER
  * everything it adds to a video stays editable there.
  *
  * Words in a template may hold a name in braces, which is filled in when it is applied:
- * {title}, {show}, {logo}, {host}, {role}, {date}.
+ * {title}, {show}, {logo}, {host}, {role}, {date}, and on a chapter card {chapter} and {number}.
  */
 
 /** What a transition of a template looks like. Where it goes is decided when it is applied. */
@@ -45,6 +45,8 @@ export const BrandTemplateSchema = z.object({
   layers: z.array(LayerSchema).max(20),
   intro: TemplatePartSchema.optional(),
   outro: TemplatePartSchema.optional(),
+  /** A card in front of every chapter, with its title on it. */
+  chapter: TemplatePartSchema.optional(),
   /** Graphics that stay on: the logo in the corner, a topic bar, a progress bar. */
   lasting: z.array(OverlayBlockSchema).max(12),
   /** Name straps, one for each person who has a name, the first time they speak. */

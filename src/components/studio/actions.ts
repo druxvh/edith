@@ -16,7 +16,7 @@ import { showPanel, useLayout, type PanelId } from "@/store/layout-store";
 import { currentFrame, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
 import { adjustView, editProject, updateOrigin, useProjectStore } from "@/store/project-store";
 import { select, selectedRefs, setUi, useUiStore, type LibrarySection } from "@/store/ui-store";
-import type { CameraMove, LayerRole, Look, LoopKind, MotionKind, OverlayBlock, PresetId, Stage, TimelineProject } from "@/types/timeline";
+import type { CameraMove, Lasts, LayerRole, Look, LoopKind, MotionKind, OverlayBlock, PresetId, Stage, TimelineProject } from "@/types/timeline";
 
 /** Commands shared by the library, the timeline, the canvas, the properties panel and the keyboard. */
 
@@ -388,6 +388,67 @@ export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">,
   present({ track: "overlay", id });
 }
 
+/** Opens the timeline at the playhead for a clip with nothing of the recording in it. */
+export function insertBlank(seconds = 3): void {
+  const id = newId("clip");
+  editProject((p) => edit.insertStill(p, currentFrame(), { id, seconds }), { label: "Added a blank clip" });
+  const clip = project()?.aRollSegments.find((s) => s.id === id);
+  if (!clip) return;
+  select({ track: "aroll", id });
+  seekTo(clip.startFrame);
+}
+
+/** Holds the picture under the playhead still for a moment. The sound of the talk waits. */
+export function freezeHere(seconds = 2): void {
+  const id = newId("clip");
+  const before = project();
+  editProject((p) => edit.freezeAt(p, currentFrame(), id, seconds), { label: "Held the picture" });
+  if (project() === before) return void toast("There is no picture of the recording here to hold.");
+  select({ track: "aroll", id });
+}
+
+/** Adds a graphic on a clip of its own, so the talk stops for it and goes on afterwards. */
+export function addGraphicOnClip(template: Pick<GraphicTemplate, "block" | "seconds"> & { name?: string }): void {
+  const p = project();
+  if (!p) return;
+  const [clip, id] = [newId("clip"), newId("overlay")];
+  editProject((q) => {
+    const opened = edit.insertStill(q, currentFrame(), { id: clip, seconds: template.seconds, ...(template.name && { name: template.name }) });
+    const from = opened.aRollSegments.find((s) => s.id === clip)!.startFrame;
+    // The speaker is not in the picture here, so there is nobody to move aside.
+    const { stage: _stage, ...block } = edit.refit(template.block, "16:9", edit.aspectOf(q));
+    return edit.addOverlay(opened, block as edit.NewOverlay, from, id, { durationInFrames: Math.round(template.seconds * q.fps), newLayer: newId("layer") }) ?? opened;
+  }, { label: `Added ${shorten(template.name ?? "a graphic")} on a clip of its own` });
+  present({ track: "overlay", id });
+}
+
+/** Turns a graphic that covers the talk into one the talk waits for. */
+export function giveOwnClip(overlayId: string): void {
+  const clip = newId("clip");
+  editProject((p) => {
+    const overlay = p.overlays.find((o) => o.id === overlayId);
+    if (!overlay) return p;
+    const { startFrame, durationInFrames, layer } = overlay;
+    const without = { ...p, overlays: p.overlays.filter((o) => o.id !== overlayId) };
+    const opened = edit.insertStill(without, startFrame, { id: clip, seconds: durationInFrames / p.fps });
+    const from = opened.aRollSegments.find((s) => s.id === clip)!.startFrame;
+    return { ...opened, overlays: [...opened.overlays, { ...overlay, startFrame: from, layer, stage: undefined }].sort((a, b) => a.startFrame - b.startFrame) };
+  }, { label: "Gave a graphic time of its own" });
+  present({ track: "overlay", id: overlayId });
+}
+
+/** Makes a graphic or a sound reach from one end of the video, or of the talk, to the other. */
+export function keepOn(track: "overlay" | "audio", id: string, lasts: Lasts | undefined): void {
+  const before = project();
+  editProject((p) => edit.setLasts(p, track, id, lasts, newId("layer")), { label: lasts ? `Kept on for ${edit.LASTS_NAMES[lasts].toLowerCase()}` : "Gave it a length of its own" });
+  if (project() === before) full();
+}
+
+/** Closer on one clip, wider on the next, so that cuts in the same shot look meant. */
+export function alternateFraming(zoom = 1.14): void {
+  editProject((p) => edit.alternateFraming(p, zoom), { label: "Went closer on every other clip" });
+}
+
 /** Swaps the selected graphic for another from the library, keeping its place and time. */
 export function swapGraphic(template: Pick<GraphicTemplate, "block">, id = selectedOverlay()?.id): void {
   if (!id) return;
@@ -396,7 +457,7 @@ export function swapGraphic(template: Pick<GraphicTemplate, "block">, id = selec
 }
 
 /** Every setting, set or not, so nothing of the transition that was there before stays behind. */
-const patchOf = ({ kind, direction, ease, intensity, color, color2, pieces, blur, x, y, frames }: Omit<TransitionTemplate, "id" | "name" | "category">) => ({ kind, direction, ease, intensity, color, color2, pieces, blur, x, y, durationInFrames: frames });
+const patchOf = ({ kind, direction, ease, intensity, color, color2, pieces, blur, x, y, image, frames }: Omit<TransitionTemplate, "id" | "name" | "category">) => ({ kind, direction, ease, intensity, color, color2, pieces, blur, x, y, image, durationInFrames: frames });
 
 /** Puts a transition on a cut: the one given, the selected one, or the nearest to the playhead. */
 export function applyTransition(template: TransitionTemplate, toSegmentId?: string): void {
@@ -513,6 +574,19 @@ export function addSound(sound: SoundTemplate, atFrame = currentFrame(), layer?:
   place({ name: sound.name, src: sound.src, sourceDurationInFrames: sound.frames, volume: sound.volume }, atFrame, layer);
 }
 
+/** Music that starts over, under the whole video. The bed that was there before makes room for it. */
+export function addMusic(track: SoundTemplate): void {
+  const p = project();
+  if (!p) return;
+  const id = newId("audio");
+  editProject((q) => {
+    const without = { ...q, audio: (q.audio ?? []).filter((a) => !(a.lasts === "video" && a.repeat)) };
+    const added = edit.addAudio(without, { name: track.name, src: track.src, sourceDurationInFrames: track.frames, volume: track.volume, fadeInFrames: q.fps, fadeOutFrames: q.fps * 2, duck: true }, 0, id, { newLayer: newId("layer") });
+    return added ? edit.setLasts(added, "audio", id, "video", newId("layer")) : q;
+  }, { label: `Put “${track.name}” under the video` });
+  if (project()?.audio?.some((a) => a.id === id)) select({ track: "audio", id });
+}
+
 function place(sound: edit.NewSound, atFrame: number, layer?: string): void {
   const p = project();
   if (!p) return;
@@ -588,6 +662,17 @@ export function addFile(file: File, placing: Placing = {}): void {
 /* ------------------------------------------------------------------ */
 
 export const addMarker = () => editProject((p) => edit.toggleMarker(p, currentFrame(), newId("marker")));
+
+/** Starts a chapter at the playhead, and opens it to be given a title. A marker that is there already becomes one. */
+export function addChapter(): void {
+  const p = project();
+  if (!p) return;
+  const frame = currentFrame();
+  const here = p.markers?.find((m) => Math.abs(m.frame - frame) < 3);
+  const id = here?.id ?? newId("marker");
+  editProject((q) => edit.updateMarker(here ? q : edit.toggleMarker(q, frame, id), id, { chapter: true }), { label: "Started a chapter" });
+  setUi({ marker: id });
+}
 
 export function jumpToEdit(direction: 1 | -1): void {
   const p = project();

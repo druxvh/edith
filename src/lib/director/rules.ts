@@ -21,15 +21,15 @@ interface Idea {
 }
 
 const set = (words: string) => new Set(words.split(" "));
-const STOP_WORDS = set("a about after all also am an and any are as at be been being but by can could did do does doing don't for from get go going gonna got had has have he her here him his how i i'm i've if in into is isn't it it's its just kind know let like look make me mean more my no not now of off okay on one or our out over really right said say see she so some something still than that that's the their them then there there's these they they're thing things think this those to too up us very was wasn't we we're well were what what's when where which who why will with would yeah yes you you're your");
+export const STOP_WORDS = set("a about after all also am an and any are as at be been being but by can could did do does doing don't for from get go going gonna got had has have he her here him his how i i'm i've if in into is isn't it it's its just kind know let like look make me mean more my no not now of off okay on one or our out over really right said say see she so some something still than that that's the their them then there there's these they they're thing things think this those to too up us very was wasn't we we're well were what what's when where which who why will with would yeah yes you you're your");
 /** Words that make a line worth reading, and by how much. */
-const STRONG: Record<string, number> = Object.fromEntries([
+export const STRONG: Record<string, number> = Object.fromEntries([
   ...[..."never always nobody nothing everything everyone only first best worst biggest hardest fastest greatest secret truth mistake impossible".split(" ")].map((w) => [w, 3]),
   ...[..."most every must stop important importantly key changed changes wrong perfect problem reason huge love hate free need exactly crucial powerful simple finally ever".split(" ")].map((w) => [w, 2]),
 ]);
 /** How people start a sentence before they start the thought. Left out of what is shown. */
 const LEAD_INS = [["i", "mean"], ["you", "know"], ["and"], ["but"], ["so"], ["because"], ["like"], ["well"], ["now"], ["then"], ["okay"], ["ok"], ["right"], ["yeah"], ["yes"], ["oh"], ["anyway"], ["actually"], ["basically"], ["look"], ["see"], ["also"], ["plus"], ["honestly"]];
-const HEDGES = /\b(i think|i guess|i mean|sort of|kind of|whatever|i don't know)\b/;
+export const HEDGES = /\b(i think|i guess|i mean|sort of|kind of|whatever|i don't know)\b/;
 const ORDINALS = [["first", "one", "1"], ["second", "two", "2"], ["third", "three", "3"], ["fourth", "four", "4"], ["fifth", "five", "5"]];
 const SCALE: Record<string, string> = { thousand: "K", million: "M", billion: "B", k: "K", m: "M", b: "B" };
 const UNITS: Record<string, string> = { minutes: " min", minute: " min", hours: " hrs", hour: " hr", days: " days", weeks: " wks", months: " mo", years: " yrs", percent: "%", x: "x", times: "x" };
