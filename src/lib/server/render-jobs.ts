@@ -94,6 +94,21 @@ function scaleFor(project: TimelineProject, shortSide: number): number {
   return 1;
 }
 
+/**
+ * A long video is made in parts of this many seconds and put together at the end. A small computer that
+ * runs out of memory then loses one part, which is made again, and not everything it has done so far.
+ */
+const PART_SECONDS = 30;
+/** Fewer frames at once each time, because it is nearly always memory that a part has failed for. */
+const TRIES = [concurrency, Math.max(1, Math.floor(concurrency / 2)), 1];
+
+/** Where each part begins and ends, both frames included. All are the same length but the last, or the sound would not join up. */
+export function partsOf(durationInFrames: number, fps: number): [first: number, last: number][] {
+  const length = PART_SECONDS * fps;
+  if (durationInFrames <= length * 1.5) return [[0, durationInFrames - 1]];
+  return Array.from({ length: Math.ceil(durationInFrames / length) }, (_, i) => [i * length, Math.min(durationInFrames, (i + 1) * length) - 1]);
+}
+
 /** One frame as a PNG at full size. */
 export async function renderFrame(project: TimelineProject, frame: number, origin: string): Promise<Buffer> {
   const { ensureBrowser, renderStill, selectComposition } = await import("@remotion/renderer");
@@ -109,6 +124,7 @@ export async function renderFrame(project: TimelineProject, frame: number, origi
 export function startRender(project: TimelineProject, origin: string, options: RenderOptions): RenderJob {
   const id = randomUUID();
   let cancelRender: (() => void) | null = null;
+  const partsDir = path.join(RENDER_DIR, `${id}.parts`);
   const job: RenderJob = {
     id,
     status: "preparing",
@@ -124,7 +140,7 @@ export function startRender(project: TimelineProject, origin: string, options: R
   const cancelled = () => job.status === "cancelled";
 
   void (async () => {
-    const { ensureBrowser, makeCancelSignal, renderMedia, selectComposition } = await import("@remotion/renderer");
+    const { combineChunks, ensureBrowser, makeCancelSignal, renderMedia, selectComposition } = await import("@remotion/renderer");
     const { cancelSignal, cancel } = makeCancelSignal();
     cancelRender = cancel;
     await ensureDir(RENDER_DIR);
@@ -135,25 +151,45 @@ export function startRender(project: TimelineProject, origin: string, options: R
     const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
     if (cancelled()) return;
     job.status = "rendering";
-    await renderMedia({
-      serveUrl,
-      composition,
-      inputProps,
-      codec: "h264",
-      ...ENCODING[options.quality],
-      concurrency,
-      offthreadVideoCacheSizeInBytes,
-      scale: scaleFor(project, options.shortSide),
-      outputLocation: job.file,
-      cancelSignal,
-      onProgress: ({ progress }) => {
-        job.progress = progress;
-      },
-    });
+    const { durationInFrames, fps } = composition;
+    const parts = partsOf(durationInFrames, fps);
+    const whole = parts.length === 1;
+    const settings = { serveUrl, composition, inputProps, ...ENCODING[options.quality], offthreadVideoCacheSizeInBytes, scale: scaleFor(project, options.shortSide), cancelSignal };
+    if (!whole) await ensureDir(partsDir);
+    const place = (i: number, extension: string) => path.join(partsDir, `${i}.${extension}`);
+    for (const [i, frameRange] of parts.entries()) {
+      for (const [attempt, at] of TRIES.entries()) {
+        try {
+          await renderMedia({
+            ...settings,
+            concurrency: at,
+            // What each part needs so that its picture and its sound can be put behind the one before.
+            ...(whole ? { codec: "h264", outputLocation: job.file } : { codec: "h264-ts", outputLocation: place(i, "ts"), separateAudioTo: place(i, "aac"), audioCodec: "aac", forSeamlessAacConcatenation: true, enforceAudioTrack: true, numberOfGifLoops: null, compositionStart: 0, frameRange }),
+            onProgress: ({ progress }) => {
+              job.progress = Math.max(job.progress, ((i + progress) / parts.length) * (whole ? 1 : 0.98));
+            },
+          });
+          break;
+        } catch (error) {
+          if (cancelled() || attempt === TRIES.length - 1) throw error;
+          console.warn(`Part ${i + 1} of ${parts.length} failed and is made again`, error instanceof Error ? error.message : error);
+          // A moment for the memory of what has just stopped to be given back.
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+        }
+      }
+    }
+    if (!whole) {
+      await combineChunks({
+        outputLocation: job.file, codec: "h264", audioCodec: "aac", fps, preferLossless: false, cancelSignal,
+        videoFiles: parts.map((_, i) => place(i, "ts")), audioFiles: parts.map((_, i) => place(i, "aac")),
+        framesPerChunk: parts[0][1] + 1, compositionDurationInFrames: durationInFrames,
+      });
+      await rm(partsDir, { recursive: true, force: true });
+    }
     job.progress = 1;
     job.status = "done";
   })().catch(async (error: unknown) => {
-    await rm(job.file, { force: true });
+    await Promise.all([rm(job.file, { force: true }), rm(partsDir, { recursive: true, force: true })]);
     if (cancelled()) return;
     console.error("Render failed", error);
     job.status = "error";

@@ -8,6 +8,8 @@ import type { Param, Placement, Stage } from "../../types/timeline";
  */
 interface Base {
   label: string;
+  /** Belongs to an entry of a list, and is only asked for when the list is that long. */
+  needs?: { list: string; count: number };
 }
 export type Field =
   | (Base & { type: "text"; value: string; long?: boolean; max?: number })
@@ -35,7 +37,7 @@ export const field = {
   table: (label: string, value: { label: string; value: number }[], max: number) => ({ type: "table" as const, label, value, max }),
   image: (label: string) => ({ type: "image" as const, label, value: "" as string }),
   pictures: (label: string, max: number) => ({ type: "pictures" as const, label, value: [] as string[], max }),
-  icon: (label: string, value: string) => ({ type: "icon" as const, label, value }),
+  icon: (label: string, value: string, needs?: Base["needs"]) => ({ type: "icon" as const, label, value, ...(needs && { needs }) }),
 };
 
 export const MOTION_CATEGORIES = ["Text effects", "Reading", "Pictures", "Brand", "Glass", "Data", "Sketch", "Story", "Mockups", "Accents", "Social", "Camera", "Sound", "Backdrops"] as const;

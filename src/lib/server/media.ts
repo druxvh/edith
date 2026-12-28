@@ -43,7 +43,7 @@ export function uploadPathFromSrc(src: string): string | null {
 
 /** The file behind a video this app may read: one that was uploaded, or one that came with it. */
 export function videoFile(src: string): string | null {
-  return /^\/(sample|demo)\/[\w-]+\.mp4$/.test(src) ? path.join(process.cwd(), "public", src) : uploadPathFromSrc(src);
+  return /^\/(sample|demo)\/[\w-]+\.mp4$/.test(src) ? path.join(/* turbopackIgnore: true */ process.cwd(), "public", src) : uploadPathFromSrc(src);
 }
 
 export const ensureDir = (dir: string) => mkdir(dir, { recursive: true });

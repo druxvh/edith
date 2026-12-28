@@ -22,7 +22,9 @@ export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
   const def = graphicDef(overlay.props.kind);
   if (!def) return <p className="text-xs text-pretty text-muted-foreground">This graphic comes from a newer version of Edith, so its settings cannot be shown here.</p>;
   const set = (key: string) => (value: Param) => editProject((p) => setParam(p, overlay.id, key, value), { mergeKey: `${overlay.id}:${key}` });
-  return Object.entries(def.fields).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
+  const { params } = overlay.props;
+  const asked = ({ needs }: Field) => !needs || (resolveParam(def.fields[needs.list], params[needs.list]) as unknown[]).length >= needs.count;
+  return Object.entries(def.fields).filter(([, spec]) => asked(spec)).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
 }
 
 /** The colours a form is about, where that is not the open video, such as in a brand template. */
