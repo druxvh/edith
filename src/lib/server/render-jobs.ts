@@ -156,7 +156,8 @@ export function startRender(project: TimelineProject, origin: string, options: R
     const { durationInFrames, fps } = composition;
     const parts = partsOf(durationInFrames, fps);
     const whole = parts.length === 1;
-    const settings = { serveUrl, composition, inputProps, ...ENCODING[options.quality], offthreadVideoCacheSizeInBytes, scale: scaleFor(project, options.shortSide), cancelSignal };
+    // Players take video of this size to be in the colours of HD. Without saying so, an orange came out as another orange.
+    const settings = { serveUrl, composition, inputProps, colorSpace: "bt709" as const, ...ENCODING[options.quality], offthreadVideoCacheSizeInBytes, scale: scaleFor(project, options.shortSide), cancelSignal };
     if (!whole) await ensureDir(partsDir);
     const place = (i: number, extension: string) => path.join(partsDir, `${i}.${extension}`);
     for (const [i, frameRange] of parts.entries()) {
