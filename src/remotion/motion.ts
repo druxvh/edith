@@ -64,12 +64,15 @@ export function useStaggeredSpring(): (delay: number) => number {
   return (delay) => spring({ frame: frame - delay, fps, config });
 }
 
+/** How many frames a block of this length takes to leave. */
+export const exitFrames = (durationInFrames: number) => Math.min(EXIT_FRAMES, Math.max(1, Math.floor(durationInFrames / 3)));
+
 /** 0 while the block is on screen, rising to 1 on its very last frame. */
 export function useExit(): number {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const { ownsOut } = useBlockMotion();
-  const length = Math.min(EXIT_FRAMES, Math.max(1, Math.floor(durationInFrames / 3)));
+  const length = exitFrames(durationInFrames);
   if (ownsOut) return 0;
   return interpolate(frame, [durationInFrames - 1 - length, durationInFrames - 1], [0, 1], {
     easing: Easing.in(Easing.cubic),

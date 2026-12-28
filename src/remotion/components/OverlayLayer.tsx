@@ -172,7 +172,7 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
   );
 }
 
-const MemoOverlayFrame = memo(OverlayFrame);
+export const MemoOverlayFrame = memo(OverlayFrame);
 
 export function OverlayLayer({ overlays }: { overlays: OverlayBlock[] }) {
   const { fps } = useVideoConfig();

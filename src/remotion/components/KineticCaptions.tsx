@@ -144,8 +144,8 @@ export interface CaptionPlace {
   clearFrom?: number;
 }
 
-/** `placeAt` says where words belong at a frame, when the picture leaves part of the frame free. */
-export function KineticCaptions({ captions, override: chosen, speakers, placeAt }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; placeAt?: (frame: number) => CaptionPlace }) {
+/** `placeAt` says where a line belongs, by the frame it begins at and the one in the middle of it. */
+export function KineticCaptions({ captions, override: chosen, speakers, placeAt }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; placeAt?: (from: number, middle: number) => CaptionPlace }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const theme = useTheme();
@@ -160,7 +160,7 @@ export function KineticCaptions({ captions, override: chosen, speakers, placeAt 
   while (chunkIndex + 1 < chunks.length && chunks[chunkIndex + 1][0].from <= local) chunkIndex += 1;
   const chunk = chunks[chunkIndex];
   // Settled once for each line, by where the picture is half way through it, so that nothing moves while it is read.
-  const { beside, clearFrom } = placeAt?.(caption.startFrame + Math.floor((chunk[0].from + (chunks[chunkIndex + 1]?.[0].from ?? caption.durationInFrames)) / 2)) ?? {};
+  const { beside, clearFrom } = placeAt?.(caption.startFrame + chunk[0].from, caption.startFrame + Math.floor((chunk[0].from + (chunks[chunkIndex + 1]?.[0].from ?? caption.durationInFrames)) / 2)) ?? {};
   const clear = clearFrom === undefined ? 1 : clamp01((frame - clearFrom + 4) / 5);
   // On a pale ground, white words with a shadow would be a smudge. A style with a surface of its own reads anywhere.
   const onGround = beside?.ink !== undefined && !plain.ownBackdrop && !plain.backdrop;
