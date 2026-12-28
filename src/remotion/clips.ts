@@ -1,4 +1,4 @@
-import { sourceEnd, speedOf } from "../lib/edl/segments";
+import { isStill, sourceEnd, speedOf } from "../lib/edl/segments";
 import { resolveTransitions, type ResolvedTransition } from "../lib/edl/transitions";
 import type { ARollSegment, TimelineProject } from "../types/timeline";
 
@@ -37,6 +37,7 @@ export function buildClips(
     const continues =
       current &&
       !transition &&
+      !isStill(segment) &&
       current.speed === speedOf(segment) &&
       sourceEnd(current.segments.at(-1)!) === segment.sourceStartFrame;
     if (continues) {

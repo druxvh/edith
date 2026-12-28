@@ -1,9 +1,11 @@
 import type { ARollSegment, CaptionBlock, CaptionWord, Speaker, TranscriptWord } from "../../types/timeline";
-import { sourceToTimelineExact, totalDuration } from "./segments";
+import { segmentAt, sourceToTimelineAll, totalDuration } from "./segments";
 import { secondsToFrames } from "./time";
 
 const MAX_WORDS_PER_CAPTION = 8;
 const MAX_GAP_SECONDS = 0.6;
+/** Words said further apart than this were not one sentence, however close a cut puts them. */
+const FAR_APART_SECONDS = 6;
 /** How long a caption lingers after its last word when nothing follows it. */
 const TAIL_FRAMES = 8;
 
@@ -54,13 +56,14 @@ export function buildCaptions(
 ): CaptionBlock[] {
   const end = totalDuration(segments);
   const several = speakersIn(transcript).length > 0;
-  const placed = transcript.flatMap((word, i) => {
-    if (word.isFiller) return [];
-    const from = sourceToTimelineExact(segments, secondsToFrames(word.start, fps));
-    if (from === null) return [];
-    const length = Math.max(2, secondsToFrames(word.end - word.start, fps));
-    return [{ text: withoutOrphanComma(word, transcript[i + 1]), from, to: Math.min(end, from + length), speaker: several ? word.speaker : undefined }];
-  });
+  const placed = transcript
+    .flatMap((word, i) => {
+      if (word.isFiller) return [];
+      const length = Math.max(2, secondsToFrames(word.end - word.start, fps));
+      return sourceToTimelineAll(segments, secondsToFrames(word.start, fps)).map((from) => ({ text: withoutOrphanComma(word, transcript[i + 1]), from, to: Math.min(end, from + length), said: word.start, clip: segmentAt(segments, from), speaker: several ? word.speaker : undefined }));
+    })
+    // Clips need not be in the order in which things were said.
+    .sort((a, b) => a.from - b.from);
 
   // Sentences first, then an even split, so no caption is left holding one stray word.
   const sentences: (typeof placed)[] = [];
@@ -71,6 +74,8 @@ export function buildCaptions(
       !group ||
       !last ||
       word.speaker !== last.speaker ||
+      // Two pieces of talk that were never next to each other do not share a caption.
+      (word.clip !== last.clip && Math.abs(word.said - last.said) > FAR_APART_SECONDS) ||
       /[.?!]["')\]]?$/.test(last.text) ||
       word.from - last.to > MAX_GAP_SECONDS * fps;
     if (startsNew) sentences.push([word]);

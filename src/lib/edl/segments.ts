@@ -1,4 +1,4 @@
-import type { ARollSegment, TranscriptWord } from "../../types/timeline";
+import type { ARollSegment, Still, TranscriptWord } from "../../types/timeline";
 import { clamp, secondsToFrames } from "./time";
 
 export const DEFAULT_FOCUS = { focusX: 0.5, focusY: 0.4 } as const;
@@ -107,6 +107,30 @@ export function tightenTranscript(
 }
 
 /* ------------------------------------------------------------------ */
+/* Clips that hold still                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A clip that plays nothing has a place in the source all the same: far behind its end, and each
+ * one to itself. Whatever follows the footage through a cut can then follow these clips as well.
+ */
+const STILLS_FROM = 1_000_000_000;
+const STILL_ROOM = 10_000_000;
+export const isStill = (segment: Pick<ARollSegment, "still">): boolean => segment.still !== undefined;
+
+export function makeStill(segments: ARollSegment[], id: string, durationInFrames: number, still: Still = {}): ARollSegment {
+  const last = segments.filter(isStill).reduce((most, s) => Math.max(most, s.sourceStartFrame), STILLS_FROM - STILL_ROOM);
+  return { id, startFrame: 0, durationInFrames, sourceStartFrame: (Math.floor(last / STILL_ROOM) + 1) * STILL_ROOM, zoom: 1, ...DEFAULT_FOCUS, still };
+}
+
+/** Where the talk runs, from the first clip of footage to the last, leaving out a taste of it, an intro and an outro. */
+export function talkSpan(segments: ARollSegment[]): { from: number; to: number } {
+  const first = segments.find((s) => !isStill(s) && !s.teaser) ?? segments.find((s) => !isStill(s));
+  const last = segments.findLast((s) => !isStill(s));
+  return first && last ? { from: first.startFrame, to: segmentEnd(last) } : { from: 0, to: totalDuration(segments) };
+}
+
+/* ------------------------------------------------------------------ */
 /* Source <-> timeline mapping                                         */
 /* ------------------------------------------------------------------ */
 
@@ -129,15 +153,35 @@ export function packSegments(segments: ARollSegment[]): ARollSegment[] {
   });
 }
 
-/** Exact timeline frame for a source frame, or null when that frame was cut. */
+/** Exact timeline frame for a source frame, or null when that frame was cut. The talk itself comes before a taste of it. */
 export function sourceToTimelineExact(segments: ARollSegment[], sourceFrame: number): number | null {
-  for (const segment of segments) {
-    if (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment)) {
-      const offset = Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment));
-      return segment.startFrame + Math.min(offset, segment.durationInFrames - 1);
-    }
-  }
-  return null;
+  const plays = (segment: ARollSegment) => sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment);
+  const segment = segments.find((s) => !s.teaser && plays(s)) ?? segments.find(plays);
+  return segment ? placeIn(segment, sourceFrame) : null;
+}
+
+/** Every place a source frame plays. The same words can be heard twice, as a taste at the start and in full later. */
+export const sourceToTimelineAll = (segments: ARollSegment[], sourceFrame: number): number[] =>
+  segments.flatMap((segment) => (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment) ? [placeIn(segment, sourceFrame)] : []));
+
+const placeIn = (segment: ARollSegment, sourceFrame: number) => segment.startFrame + Math.min(Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment)), segment.durationInFrames - 1);
+
+/**
+ * Follows moments from one cut of the video to another. A moment stays in its own clip while that
+ * clip still plays it, and otherwise goes to where its footage plays now: the place nearest to
+ * where it was, or null when it is gone.
+ */
+export function follower(before: ARollSegment[], after: ARollSegment[]): (frame: number) => number | null {
+  const now = new Map(after.map((s) => [s.id, s]));
+  return (frame) => {
+    const was = segmentAt(before, frame) ?? before.at(-1);
+    if (!was) return null;
+    const source = was.sourceStartFrame + Math.round((frame - was.startFrame) * speedOf(was));
+    const same = now.get(was.id);
+    if (same && source >= same.sourceStartFrame && source < sourceEnd(same)) return placeIn(same, source);
+    const places = sourceToTimelineAll(after, source);
+    return places.length === 0 ? null : places.reduce((best, place) => (Math.abs(place - frame) < Math.abs(best - frame) ? place : best));
+  };
 }
 
 /** Like `sourceToTimelineExact`, but a cut frame resolves to the next kept moment. */
@@ -145,7 +189,7 @@ export function sourceToTimeline(segments: ARollSegment[], sourceFrame: number):
   const exact = sourceToTimelineExact(segments, sourceFrame);
   if (exact !== null) return exact;
   const next = segments
-    .filter((segment) => segment.sourceStartFrame > sourceFrame)
+    .filter((segment) => !isStill(segment) && segment.sourceStartFrame > sourceFrame)
     .sort((a, b) => a.sourceStartFrame - b.sourceStartFrame)[0];
   return next ? next.startFrame : Math.max(0, totalDuration(segments) - 1);
 }

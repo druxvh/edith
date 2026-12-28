@@ -551,7 +551,7 @@ const DEFAULT_COLOR2: Partial<Record<TransitionKind, string>> = {
   glitch: "#FF004C", color_panels: "text", liquid: "text", star: "text", blocks: "text", lens: "accent", spiral: "#FFFFFF", zipper: "#17191E", tunnel: "text", heart: "#FFD9E3", bubbles: "text", chevrons: "text", equalizer: "text",
 };
 type Palette = PresetTheme["palette"];
-const named = (color: string, palette: Palette): string => (Object.hasOwn(palette, color) ? palette[color as keyof Palette] : color);
+const named = (color: string, palette: Palette): string => palette[color as keyof Palette] ?? (color === "second" ? palette.accent : color);
 export const defaultColor = (kind: TransitionKind, palette: Palette): string => named(DEFAULT_COLOR[kind] ?? "#000000", palette);
 export const defaultColor2 = (kind: TransitionKind, palette: Palette): string => named(DEFAULT_COLOR2[kind] ?? "#FFFFFF", palette);
 export const DEFAULT_INTENSITY = 0.5;

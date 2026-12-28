@@ -7,11 +7,12 @@ import { clamp01, useBlockMotion, useExit } from "../motion";
 import { useCanvas, useTextIn, useTextStyles, useTheme } from "../theme";
 
 /** Names of the look's own colours. A graphic that uses one follows a change of look. */
-export const TONES = { accent: "Accent", text: "Text", background: "Background", surface: "Surface", white: "White", black: "Black" } as const;
+export const TONES = { accent: "Accent", second: "Second colour", text: "Text", background: "Background", surface: "Surface", white: "White", black: "Black" } as const;
 export type Tone = keyof typeof TONES;
 export function tone(palette: PresetTheme["palette"], value: string): string {
   switch (value) {
     case "accent": return palette.accent;
+    case "second": return palette.second ?? palette.accent;
     case "text": return palette.text;
     case "background": return palette.background;
     case "surface": return palette.surface;
@@ -103,6 +104,20 @@ export function marks(text: string, phrase: string): Set<number> {
   // Single words listed out of order still count.
   if (found.size === 0) words.forEach((word, i) => wanted.includes(word) && found.add(i));
   return found;
+}
+
+/** A chapter of the video, in frames of the finished video. */
+export interface ChapterSpan {
+  title: string;
+  from: number;
+  to: number;
+}
+const ChaptersContext = createContext<ChapterSpan[]>([]);
+export const ChaptersProvider = ChaptersContext.Provider;
+/** The chapters as a graphic sees them, counted from its own first frame. Empty when the video has none. */
+export function useChapters(): ChapterSpan[] {
+  const start = useContext(BlockStartContext);
+  return useContext(ChaptersContext).map(({ title, from, to }) => ({ title, from: from - start, to: to - start }));
 }
 
 export interface SoundLevels {

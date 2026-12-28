@@ -50,7 +50,7 @@ export const DEFAULT_PROPS: { [T in OverlayType]: OverlayProps<T> } = {
 };
 
 export type NewOverlay = {
-  [T in OverlayType]: { type: T; props: OverlayProps<T> } & Partial<Pick<OverlayBlock, "name" | "placement" | "motion" | "transform" | "style" | "keyframes" | "stage" | "effects">>;
+  [T in OverlayType]: { type: T; props: OverlayProps<T> } & Partial<Pick<OverlayBlock, "name" | "placement" | "motion" | "transform" | "style" | "keyframes" | "stage" | "effects" | "template">>;
 }[OverlayType];
 
 const onLayer = (project: TimelineProject, layer: string) => project.overlays.filter((o) => o.layer === layer);
@@ -130,13 +130,14 @@ export function trimOverlay(project: TimelineProject, id: string, edge: Edge, fr
   return updateOverlay(project, id, (overlay) => {
     const bounds = trimBounds(onLayer(project, overlay.layer), overlay, edge, frame, project.durationInFrames);
     const keyframes = clipKeys(shiftKeys(overlay.keyframes, bounds.startFrame - overlay.startFrame), bounds.durationInFrames);
-    return { ...overlay, ...bounds, ...(overlay.keyframes && { keyframes }) };
+    // Given an end by hand, it no longer lasts from one end of the video to the other.
+    return { ...overlay, ...bounds, lasts: undefined, ...(overlay.keyframes && { keyframes }) };
   });
 }
 
 /** Copies a graphic with all its settings, on its own layer when there is room at that time. */
 export function duplicateOverlay(project: TimelineProject, source: OverlayBlock, atFrame: number, id: string): TimelineProject | null {
-  const { id: _id, startFrame: _start, durationInFrames, layer, ...rest } = source;
+  const { id: _id, startFrame: _start, lasts: _lasts, template: _template, durationInFrames, layer, ...rest } = source;
   const from = Math.round(atFrame);
   const free = layerById(project, layer) && !isLocked(project, layer) && from + durationInFrames <= project.durationInFrames && !onLayer(project, layer).some((o) => overlaps(o, from, from + durationInFrames));
   return addOverlay(project, rest as NewOverlay, atFrame, id, { durationInFrames, ...(free && { layer }) });
@@ -156,8 +157,8 @@ export function splitOverlay(project: TimelineProject, id: string, frame: number
   const offset = Math.round(frame) - overlay.startFrame;
   if (offset < MIN_BLOCK_FRAMES || overlay.durationInFrames - offset < MIN_BLOCK_FRAMES) return project;
   const still = { kind: "none" as const, durationInFrames: 1, ease: "linear" as const };
-  const first = { ...overlay, durationInFrames: offset, motion: { ...overlay.motion, out: still }, keyframes: clipKeys(overlay.keyframes, offset) };
-  const second = { ...overlay, id: newId, startFrame: overlay.startFrame + offset, durationInFrames: overlay.durationInFrames - offset, motion: { ...overlay.motion, in: still }, keyframes: shiftKeys(overlay.keyframes, offset) };
+  const first = { ...overlay, lasts: undefined, durationInFrames: offset, motion: { ...overlay.motion, out: still }, keyframes: clipKeys(overlay.keyframes, offset) };
+  const second = { ...overlay, lasts: undefined, id: newId, startFrame: overlay.startFrame + offset, durationInFrames: overlay.durationInFrames - offset, motion: { ...overlay.motion, in: still }, keyframes: shiftKeys(overlay.keyframes, offset) };
   return { ...project, overlays: project.overlays.flatMap((o) => (o.id === id ? [first, second] : [o])).sort(byStart) };
 }
 

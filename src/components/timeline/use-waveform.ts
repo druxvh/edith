@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
+import { LOUDNESS_RATE, unpackLoudness } from "@/lib/edl/loudness";
 
 /** Loudest sample in each slice of a file. Used for waveforms and for the level meter. */
 export const PEAKS_PER_SECOND = 60;
 const RATE = 8000;
 /** Decoding needs the whole file in memory, so very large uploads go without a waveform. */
 const MAX_BYTES = 250 * 1024 * 1024;
+
+/** A waveform of sorts from the loudness that was measured on the server. */
+export function peaksFromLoudness(packed: string): Float32Array {
+  const levels = unpackLoudness(packed);
+  const each = PEAKS_PER_SECOND / LOUDNESS_RATE;
+  return Float32Array.from({ length: levels.length * each }, (_, i) => (levels[Math.floor(i / each)] / 255) ** 2 * 0.7);
+}
 
 const cache = new Map<string, Float32Array | null>();
 const loading = new Map<string, Promise<Float32Array | null>>();

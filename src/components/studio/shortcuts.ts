@@ -35,6 +35,7 @@ export const SHORTCUTS = define({
   text: { group: "Tools", what: "Add text", keys: ["T"] },
   snapping: { group: "Tools", what: "Snapping on or off", keys: ["S"] },
   marker: { group: "Tools", what: "Add or remove a marker", keys: ["M"] },
+  chapter: { group: "Tools", what: "Start a chapter", keys: ["Shift+M"] },
   layer: { group: "Tools", what: "Add a layer", keys: ["N"] },
   escape: { group: "Tools", what: "Back to selecting, then select nothing", keys: ["Escape"] },
 
@@ -43,6 +44,8 @@ export const SHORTCUTS = define({
   split: { group: "Editing", what: "Split at the playhead", keys: ["Mod+K"] },
   trimStart: { group: "Editing", what: "Trim the clip’s start to the playhead", keys: ["Q"] },
   trimEnd: { group: "Editing", what: "Trim the clip’s end to the playhead", keys: ["W"] },
+  blank: { group: "Editing", what: "Add a blank clip at the playhead", keys: ["B"] },
+  freeze: { group: "Editing", what: "Hold the picture still at the playhead", keys: ["H"] },
   delete: { group: "Editing", what: "Delete the selection", keys: ["Backspace", "Delete"] },
   copy: { group: "Editing", what: "Copy", keys: ["Mod+C"] },
   paste: { group: "Editing", what: "Paste at the playhead", keys: ["Mod+V"] },

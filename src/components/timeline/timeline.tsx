@@ -13,6 +13,7 @@ import { clock, rowAt, snap, SNAP_PX, snapPoints, type DragSurface, type RowTarg
 import { EmptyRow } from "@/components/timeline/empty-row";
 import { LayerHeader } from "@/components/timeline/layer-header";
 import { LevelMeter } from "@/components/timeline/level-meter";
+import { MarkerFlags, MarkerLines } from "@/components/timeline/markers";
 import { CaptionsRow, GraphicsRow, SoundRow, SurfaceContext, VideoRow } from "@/components/timeline/rows";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -558,7 +559,7 @@ function Lanes() {
                   <AddLayer><button type="button" aria-label="Add a layer" title="Add a layer" onPointerDown={(event) => event.stopPropagation()} className="mr-1.5 flex size-5 items-center justify-center rounded-[5px] outline-none hover:bg-white/12 hover:text-white focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-3.5" aria-hidden="true" /></button></AddLayer>
                   {headers > NARROW_HEADERS ? <span onPointerDown={resizeHeaders} title="Drag to change the width of the names" className="absolute inset-y-0 -right-[3px] w-1.5 cursor-col-resize touch-none hover:bg-value/60" /> : null}
                 </div>
-                {size ? <Ruler scale={scale} seconds={seconds} onScrub={scrub} /> : null}
+                {size ? <div className="relative flex min-w-0 flex-1"><Ruler scale={scale} seconds={seconds} onScrub={scrub} /><MarkerFlags ppf={ppf} start={PAD_START} /></div> : null}
               </div>
               {size ? (
                 <SurfaceContext value={surface}>
@@ -573,7 +574,7 @@ function Lanes() {
                 </SurfaceContext>
               ) : null}
               <div ref={origin} className="pointer-events-none absolute inset-y-0 z-[45] w-0" style={{ left: headers + PAD_START }} aria-hidden="true">
-                <Markers ppf={ppf} />
+                <MarkerLines ppf={ppf} />
                 <div ref={guide} className="absolute inset-y-0 left-0 w-px bg-[#ff5fd2] opacity-0" />
                 <div ref={razor} className={cn("absolute inset-y-0 left-0 w-px bg-white opacity-0", tool === "razor" && "group-hover/lanes:opacity-90")} />
                 <div ref={playhead} data-testid="playhead" className="absolute inset-y-0 left-0 z-10 w-px bg-value">
@@ -591,15 +592,6 @@ function Lanes() {
       <ZoomBar header={headers} scroller={scroller} ppf={ppf} total={total} viewport={viewport} fit={fit / fps} max={max / fps} onZoom={(next, at) => zoomTo(next * fps, at)} />
     </div>
   );
-}
-
-function Markers({ ppf }: { ppf: number }) {
-  const markers = useProjectStore((state) => state.project!.markers);
-  return markers?.map((marker) => (
-    <span key={marker.id} className="absolute inset-y-0 w-px bg-[#5fd38d]/45" style={{ left: marker.frame * ppf }}>
-      <span className="absolute top-1 left-1/2 size-2 -translate-x-1/2 rotate-45 rounded-[1px] bg-[#5fd38d]" />
-    </span>
-  ));
 }
 
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120];

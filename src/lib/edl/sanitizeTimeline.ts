@@ -9,7 +9,7 @@ import {
   type TransitionBlock,
 } from "../../types/timeline";
 import { normalizeLayers } from "./layers";
-import { packSegments, speedOf, totalDuration } from "./segments";
+import { isStill, packSegments, speedOf, totalDuration } from "./segments";
 import { clamp } from "./time";
 import { MIN_TRANSITION_FRAMES, maxTransitionFrames } from "./transitions";
 
@@ -131,6 +131,7 @@ function sanitizeProps(overlay: OverlayBlock): OverlayBlock | null {
 
 function sanitizeSegments(segments: ARollSegment[], sourceDurationInFrames: number): ARollSegment[] {
   const valid = segments.flatMap((segment) => {
+    if (isStill(segment)) return segment.durationInFrames > 0 ? [segment] : [];
     const sourceStartFrame = Math.round(finite(segment.sourceStartFrame));
     const durationInFrames = Math.min(
       Math.round(finite(segment.durationInFrames)),

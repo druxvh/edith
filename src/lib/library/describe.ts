@@ -90,6 +90,8 @@ function describeClips(before: TimelineProject, after: TimelineProject): ChangeS
   const seconds = (after.durationInFrames - before.durationInFrames) / after.fps;
   const ref = (id: string): BlockRef => ({ track: "aroll", id });
   const cut = `${Math.abs(seconds).toFixed(1)} s`;
+  const stills = added.filter((s) => s.still);
+  if (stills.length === 1 && seconds > 0) return { label: stills[0].still!.frame === undefined ? "Added a blank clip" : "Held the picture", refs: [ref(stills[0].id)] };
   if (added.length > 0 && after.durationInFrames === before.durationInFrames) return { label: added.length === 1 ? "Split a clip" : `Split into ${plural(added.length + 1, "clip")}`, refs: added.map((s) => ref(s.id)) };
   if (seconds < 0 && (added.length > 0 || removed.length > 1)) return { label: `Cut ${cut}`, refs: [] };
   if (removed.length === 1 && added.length === 0 && seconds < 0) return { label: `Deleted ${quoted(blockLabel(before, ref(removed[0].id)))}`, refs: [] };
@@ -107,6 +109,7 @@ function describeClips(before: TimelineProject, after: TimelineProject): ChangeS
   if (keys.has("durationInFrames") || keys.has("sourceStartFrame")) return { label: `Trimmed ${target}`, refs };
   if (keys.has("name")) return { label: `Renamed a clip to ${target}`, refs };
   if (keys.has("effects")) return { label: effectWords(real[0].was.effects, real[0].now.effects, target), refs };
+  if (keys.has("still")) return { label: `Changed the ground of ${target}`, refs };
   if (keys.has("grade")) return { label: `Changed the colour of ${target}`, refs };
   if (keys.has("move")) return { label: `Changed the camera move of ${target}`, refs };
   if (keys.has("stage")) return { label: `Changed the layout of ${target}`, refs };
@@ -212,7 +215,9 @@ export function describeChange(before: TimelineProject, after: TimelineProject, 
   if (before.fit !== after.fit) return plain(after.fit === "fit" ? "Showed the whole picture" : "Filled the frame");
   if (!same(before.markers, after.markers)) {
     const change = (after.markers?.length ?? 0) - (before.markers?.length ?? 0);
-    return plain(change > 0 ? "Added a marker" : change < 0 ? "Removed a marker" : "Changed a marker");
+    const chapter = [...(before.markers ?? []), ...(after.markers ?? [])].some((m) => m.chapter && !same((before.markers ?? []).find((o) => o.id === m.id), (after.markers ?? []).find((o) => o.id === m.id)));
+    const what = chapter ? "chapter" : "marker";
+    return plain(change > 0 ? `Added a ${what}` : change < 0 ? `Removed a ${what}` : `Changed a ${what}`);
   }
   return plain("Changed the project");
 }

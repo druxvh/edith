@@ -93,6 +93,15 @@ export interface SoundTemplate {
   volume: number;
 }
 /** Lengths match the files that scripts/sfx.mjs writes, at 30 frames a second. */
+/** Music of our own, made to go round without a seam and to stay out of the way of a voice. */
+export const MUSIC: SoundTemplate[] = [
+  { id: "soft-light", name: "Soft light", src: "/music/soft-light.wav", frames: 720, volume: 0.5 },
+  { id: "easy-walk", name: "Easy walk", src: "/music/easy-walk.wav", frames: 720, volume: 0.45 },
+  { id: "forward", name: "Forward", src: "/music/forward.wav", frames: 576, volume: 0.45 },
+  { id: "late-hour", name: "Late hour", src: "/music/late-hour.wav", frames: 768, volume: 0.5 },
+  { id: "bright-side", name: "Bright side", src: "/music/bright-side.wav", frames: 512, volume: 0.42 },
+];
+
 export const SOUNDS: SoundTemplate[] = [
   { id: "whoosh", name: "Whoosh", src: "/sfx/whoosh.wav", frames: 21, volume: 0.7 },
   { id: "swoosh-soft", name: "Soft swoosh", src: "/sfx/swoosh-soft.wav", frames: 27, volume: 0.7 },

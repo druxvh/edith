@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { setCaptionStyle } from "@/lib/edl/edit";
 import { CAPTION_MODE_NAMES } from "@/lib/library/animations";
 import { captionSettings } from "@/remotion/components/KineticCaptions";
-import { getPreset } from "@/remotion/presets";
+import { themeOf } from "@/remotion/theme-of";
 import { closestWeight, TYPEFACES } from "@/remotion/typefaces";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { CAPTION_ENTRANCES, CAPTION_EXITS, CAPTION_MODES, type CaptionOverride } from "@/types/timeline";
@@ -24,7 +24,7 @@ type Behind = keyof typeof BEHIND;
 export function CaptionStyle({ title = "Captions", children }: { title?: string; children?: ReactNode }) {
   const project = useProjectStore((state) => state.project)!;
   const chosen = project.captionStyle;
-  const style = captionSettings(getPreset(project.activePresetId), chosen);
+  const style = captionSettings(themeOf(project), chosen);
   const set = (patch: CaptionOverride) => editProject((p) => setCaptionStyle(p, patch), { mergeKey: `captions:${Object.keys(patch).join()}` });
   /** Puts some of the settings back to what the style itself does. */
   const reset = (...keys: (keyof CaptionOverride)[]) => (keys.some((key) => chosen?.[key] !== undefined) ? () => set(Object.fromEntries(keys.map((key) => [key, undefined]))) : undefined);

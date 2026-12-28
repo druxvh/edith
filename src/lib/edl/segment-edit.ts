@@ -1,11 +1,12 @@
-import type { ARollSegment, AudioBlock, CaptionBlock, Grade, TimelineProject, TranscriptWord } from "../../types/timeline";
+import type { ARollSegment, AudioBlock, CaptionBlock, Grade, OverlayBlock, Still, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { MAX_SPEED, MIN_SPEED } from "../../types/timeline";
 import { clipKeys, scaleKeys, shiftKeys } from "./animate";
 import { splitSegments } from "./applyPlan";
 import { byStart, settleLayers, type Edge } from "./blocks";
 import { buildCaptions } from "./captions";
 import { patchSegment } from "./overlays";
-import { DEFAULT_FOCUS, packSegments, segmentAt, segmentEnd, sourceEnd, sourceSpan, sourceToTimeline, sourceToTimelineExact, speedOf, timelineToSource, totalDuration } from "./segments";
+import { keepLasting } from "./lasting";
+import { DEFAULT_FOCUS, follower, isStill, makeStill, packSegments, segmentAt, segmentEnd, sourceEnd, sourceSpan, sourceToTimeline, speedOf, timelineToSource, totalDuration } from "./segments";
 import { clamp, secondsToFrames } from "./time";
 import { canTransitionInto } from "./transition-edit";
 
@@ -18,21 +19,25 @@ export const isBed = (sound: AudioBlock, fps: number): boolean => sound.sourceDu
 /**
  * Replaces the A-roll and carries everything else along. Each graphic, sound effect, marker
  * and caption word is followed through the *source* footage, so it stays on the words it
- * belongs to no matter what was cut before it. Music keeps its place on the timeline.
+ * belongs to no matter what was cut before it. Music keeps its place on the timeline. What was
+ * put on a still clip belongs to that clip, and goes when it goes.
  */
 export function withSegments(project: TimelineProject, changed: ARollSegment[]): TimelineProject {
   const before = project.aRollSegments;
   const segments = packSegments(changed);
   const total = totalDuration(segments);
   if (segments.length === 0) return project;
-  const follow = (frame: number) => sourceToTimeline(segments, timelineToSource(before, frame));
+  const exactly = follower(before, segments);
+  const follow = (frame: number) => exactly(frame) ?? sourceToTimeline(segments, timelineToSource(before, frame));
+  const orphaned = (frame: number) => { const on = segmentAt(before, frame); return on !== undefined && isStill(on) && exactly(frame) === null; };
+  const carried = <T extends { startFrame: number; lasts?: unknown }>(blocks: T[]): T[] => blocks.flatMap((block) => (block.lasts ? [block] : orphaned(block.startFrame) ? [] : [{ ...block, startFrame: follow(block.startFrame) }]));
 
   const captions = project.captions.flatMap((caption): CaptionBlock[] => {
     const linger = caption.durationInFrames - caption.words.at(-1)!.to;
     const placed = caption.words.flatMap((word) => {
-      const at = sourceToTimelineExact(segments, timelineToSource(before, caption.startFrame + word.from));
+      const at = exactly(caption.startFrame + word.from);
       if (at === null) return [];
-      const end = sourceToTimelineExact(segments, timelineToSource(before, caption.startFrame + word.to - 1));
+      const end = exactly(caption.startFrame + word.to - 1);
       return [{ word, was: word.from, at, length: end !== null && end >= at ? end - at + 1 : word.to - word.from }];
     });
     // Words that no longer follow one another, because a clip between them moved, part ways.
@@ -71,12 +76,13 @@ export function withSegments(project: TimelineProject, changed: ARollSegment[]):
     ...project,
     aRollSegments: segments,
     durationInFrames: total,
-    overlays: settleLayers(project.overlays.map((o) => ({ ...o, startFrame: follow(o.startFrame) })), total),
+    overlays: settleLayers(keepLasting(segments, carried(project.overlays)), total),
     captions: trimmedCaptions,
   };
   if (project.audio) {
     // Long pieces are music or room tone: they belong to the video, not to a word in it.
-    next.audio = settleLayers(project.audio.map((a) => (isBed(a, project.fps) ? a : { ...a, startFrame: follow(a.startFrame) })), total);
+    const beds = new Set(project.audio.filter((a) => isBed(a, project.fps)).map((a) => a.id));
+    next.audio = settleLayers(keepLasting(segments, [...project.audio.filter((a) => beds.has(a.id)), ...carried(project.audio.filter((a) => !beds.has(a.id)))]), total);
   }
   if (project.markers) {
     next.markers = project.markers.map((m) => ({ ...m, frame: follow(m.frame) })).sort((a, b) => a.frame - b.frame);
@@ -120,7 +126,7 @@ export function applyToAllSegments(project: TimelineProject, id: string, what: "
 /** Plays the same footage faster or slower. Everything after it moves to match. */
 export function setSpeed(project: TimelineProject, id: string, speed: number): TimelineProject {
   const segment = project.aRollSegments.find((s) => s.id === id);
-  if (!segment) return project;
+  if (!segment || isStill(segment)) return project;
   const span = sourceSpan(segment);
   const next = clamp(speed, MIN_SPEED, Math.min(MAX_SPEED, span / MIN_SEGMENT_FRAMES));
   // Rounded down so the clip never asks for a source frame that belongs to its neighbour.
@@ -153,7 +159,7 @@ export function trimSegment(project: TimelineProject, id: string, edge: Edge, de
     const durationInFrames = Math.max(MIN_SEGMENT_FRAMES, Math.floor((end - sourceStartFrame) / speed));
     next = { ...segment, sourceStartFrame, durationInFrames, keyframes: shiftKeys(segment.keyframes, segment.durationInFrames - durationInFrames) };
   } else {
-    const ceiling = Math.min(sourceDurationInFrames, ...others.map((s) => s.sourceStartFrame).filter((s) => s >= end));
+    const ceiling = Math.min(isStill(segment) ? Infinity : sourceDurationInFrames, ...others.map((s) => s.sourceStartFrame).filter((s) => s >= end));
     const nextEnd = clamp(end + step, segment.sourceStartFrame + shortest, ceiling);
     const durationInFrames = Math.max(MIN_SEGMENT_FRAMES, Math.floor((nextEnd - segment.sourceStartFrame) / speed));
     next = { ...segment, durationInFrames, keyframes: clipKeys(segment.keyframes, durationInFrames) };
@@ -190,6 +196,82 @@ export function moveSegment(project: TimelineProject, id: string, toIndex: numbe
 export function splitAt(project: TimelineProject, frame: number): TimelineProject {
   const segments = splitSegments(project.aRollSegments, Math.round(frame), MIN_SEGMENT_FRAMES);
   return segments.length === project.aRollSegments.length ? project : { ...project, aRollSegments: segments };
+}
+
+/**
+ * Goes closer on every other clip of footage. Two pieces of the same shot next to each other then
+ * look like two cameras instead of a jump. Clips that were framed or animated by hand stay.
+ */
+export function alternateFraming(project: TimelineProject, zoom: number): TimelineProject {
+  let close = false;
+  let last: ARollSegment | undefined;
+  const aRollSegments = project.aRollSegments.map((segment) => {
+    if (isStill(segment)) { close = false; last = undefined; return segment; }
+    // Where the footage simply runs on there is no cut to hide.
+    close = last === undefined ? false : sourceEnd(last) === segment.sourceStartFrame ? close : !close;
+    last = segment;
+    return segment.keyframes?.zoom || (segment.zoom !== 1 && segment.zoom !== zoom) ? segment : { ...segment, zoom: close ? zoom : 1 };
+  });
+  return { ...project, aRollSegments };
+}
+
+/* ------------------------------------------------------------------ */
+/* Clips that hold still                                               */
+/* ------------------------------------------------------------------ */
+
+/** Shorter than this, a piece of a clip left over by an insertion is not worth keeping apart. */
+const LEAST_PIECE_FRAMES = 6;
+
+/**
+ * Opens the timeline at a frame and puts a clip there that holds still, for a title, an intro or
+ * a held picture. Everything after it moves along. A graphic that was on screen at that moment
+ * makes way: it ends there, or if it had only just begun, it waits until the talk goes on.
+ */
+export function insertStill(project: TimelineProject, frame: number, clip: { id: string; seconds: number; still?: Still; name?: string; template?: string }): TimelineProject {
+  const { fps, durationInFrames: total } = project;
+  const wanted = clamp(Math.round(frame), 0, total);
+  const cuts = [...project.aRollSegments.map((s) => s.startFrame), total];
+  const near = cuts.reduce((best, cut) => (Math.abs(cut - wanted) < Math.abs(best - wanted) ? cut : best));
+  const at = Math.abs(near - wanted) < LEAST_PIECE_FRAMES ? near : wanted;
+  const segments = splitSegments(project.aRollSegments, at, LEAST_PIECE_FRAMES);
+  const index = segments.findIndex((s) => s.startFrame >= at);
+  const { template, name } = clip;
+  const fresh: ARollSegment = { ...makeStill(segments, clip.id, Math.max(MIN_SEGMENT_FRAMES, Math.round(clip.seconds * fps)), clip.still), ...(name && { name }), ...(template && { template }) };
+  const makeWay = <T extends Pick<OverlayBlock, "startFrame" | "durationInFrames" | "lasts">>(block: T): T => {
+    const inside = !block.lasts && block.startFrame < at && block.startFrame + block.durationInFrames > at;
+    if (!inside) return block;
+    const shown = at - block.startFrame;
+    return shown < fps * 0.6 && block.durationInFrames - shown > fps ? { ...block, startFrame: at, durationInFrames: block.durationInFrames - shown } : { ...block, durationInFrames: shown };
+  };
+  // Split first, so that what starts exactly at the cut is known to belong to what comes after it.
+  const opened: TimelineProject = { ...project, aRollSegments: segments, overlays: project.overlays.map(makeWay) };
+  return withSegments(opened, segments.toSpliced(index === -1 ? segments.length : index, 0, fresh));
+}
+
+/** Holds the picture at a frame still for a while, and then lets the talk go on. */
+export function freezeAt(project: TimelineProject, frame: number, id: string, seconds: number): TimelineProject {
+  const segment = segmentAt(project.aRollSegments, frame);
+  if (!segment || (isStill(segment) && segment.still?.frame === undefined)) return project;
+  const source = segment.still?.frame ?? timelineToSource(project.aRollSegments, frame);
+  const { zoom, focusX, focusY, rotation, mirrored, grade, stage } = segment;
+  const next = insertStill(project, frame, { id, seconds, still: { frame: source }, name: "Held picture" });
+  // It has to look the way the moment looked, or the cut would show.
+  return { ...next, aRollSegments: next.aRollSegments.map((s) => (s.id === id ? { ...s, zoom, focusX, focusY, ...(rotation !== undefined && { rotation }), ...(mirrored !== undefined && { mirrored }), ...(grade && { grade }), ...(stage && { stage }) } : s)) };
+}
+
+export const updateStill = (project: TimelineProject, id: string, patch: Partial<Still>): TimelineProject =>
+  patchSegment(project, id, (segment) => (segment.still ? { ...segment, still: { ...segment.still, ...patch } } : segment));
+
+/** Gives a still clip a length of its own. The rest of the video moves along. */
+export function setStillLength(project: TimelineProject, id: string, durationInFrames: number): TimelineProject {
+  const segment = project.aRollSegments.find((s) => s.id === id);
+  if (!segment || !isStill(segment)) return project;
+  const length = Math.max(MIN_SEGMENT_FRAMES, Math.round(durationInFrames));
+  if (length === segment.durationInFrames) return project;
+  // What fills the clip from its start to its end keeps filling it.
+  const [from, to] = [segment.startFrame, segmentEnd(segment)];
+  const stretched = { ...project, overlays: project.overlays.map((o) => (!o.lasts && o.startFrame >= from && o.startFrame < to && o.startFrame + o.durationInFrames >= to - 2 ? { ...o, durationInFrames: Math.max(MIN_SEGMENT_FRAMES, from + length - o.startFrame) } : o)) };
+  return withSegments(stretched, project.aRollSegments.map((s) => (s.id === id ? { ...s, durationInFrames: length } : s)));
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,7 +1,7 @@
 "use client";
 
 import { RotateCcw } from "lucide-react";
-import { useId, useState } from "react";
+import { createContext, use, useId, useState } from "react";
 import { Row, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { FilePicker, TextList, ValueList } from "@/components/properties/content-form";
@@ -12,9 +12,10 @@ import { graphicDef } from "@/remotion/graphics";
 import { resolveParam, type Field } from "@/remotion/graphics/define";
 import { ICONS } from "@/remotion/graphics/icons";
 import { TONES, tone, type Tone } from "@/remotion/graphics/kit";
-import { getPreset } from "@/remotion/presets";
+import { PRESETS } from "@/remotion/presets";
+import { themeOf } from "@/remotion/theme-of";
 import { editProject, useProjectStore } from "@/store/project-store";
-import type { OverlayOf, Param } from "@/types/timeline";
+import type { OverlayOf, Param, PresetTheme } from "@/types/timeline";
 
 /** The form for any motion graphic, built from the controls it says it has. */
 export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
@@ -23,6 +24,9 @@ export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
   const set = (key: string) => (value: Param) => editProject((p) => setParam(p, overlay.id, key, value), { mergeKey: `${overlay.id}:${key}` });
   return Object.entries(def.fields).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
 }
+
+/** The colours a form is about, where that is not the open video, such as in a brand template. */
+export const PaletteContext = createContext<PresetTheme["palette"] | null>(null);
 
 /** One setting, drawn the way its field asks for. Effects use it as well. */
 export function Control({ spec, value, onChange }: { spec: Field; value: Param; onChange: (value: Param) => void }) {
@@ -59,13 +63,15 @@ export function Control({ spec, value, onChange }: { spec: Field; value: Param; 
 /** The look's own colours as swatches, which keep following the look, and any other colour besides. */
 function ToneRow({ label, value, initial, onChange }: { label: string; value: string; initial: string; onChange: (value: string) => void }) {
   const id = useId();
-  const palette = useProjectStore((state) => getPreset(state.project!.activePresetId).palette);
+  const given = use(PaletteContext);
+  const ofVideo = useProjectStore((state) => (state.project ? themeOf(state.project).palette : null));
+  const palette = given ?? ofVideo ?? PRESETS[0].palette;
   const own = value.startsWith("#");
   return (
     <Row label={label} htmlFor={id}>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        {(Object.keys(TONES) as Tone[]).filter((t) => t !== "surface").map((t) => (
-          <button key={t} type="button" aria-label={`${label}: ${TONES[t]}`} title={t === "accent" || t === "text" || t === "background" ? `${TONES[t]}, from the look` : TONES[t]} aria-pressed={value === t} onClick={() => onChange(t)} className={cn("size-5 shrink-0 rounded-full ring-1 ring-white/25 outline-none focus-visible:ring-2 focus-visible:ring-ring", value === t && "ring-2 ring-white ring-offset-2 ring-offset-panel")} style={{ background: tone(palette, t) }} />
+        {(Object.keys(TONES) as Tone[]).filter((t) => t !== "surface" && (t !== "second" || palette.second !== undefined || value === "second")).map((t) => (
+          <button key={t} type="button" aria-label={`${label}: ${TONES[t]}`} title={t === "white" || t === "black" ? TONES[t] : `${TONES[t]}, from the look`} aria-pressed={value === t} onClick={() => onChange(t)} className={cn("size-5 shrink-0 rounded-full ring-1 ring-white/25 outline-none focus-visible:ring-2 focus-visible:ring-ring", value === t && "ring-2 ring-white ring-offset-2 ring-offset-panel")} style={{ background: tone(palette, t) }} />
         ))}
         <span className={cn("relative size-5 shrink-0 overflow-hidden rounded-full ring-1 ring-white/25", own && "ring-2 ring-white ring-offset-2 ring-offset-panel")} title="Any colour" style={{ background: own ? value : "conic-gradient(#ff5f57, #febc2e, #28c840, #3da9fc, #b26bff, #ff5f57)" }}>
           <input id={id} type="color" value={own ? value : "#ffffff"} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />

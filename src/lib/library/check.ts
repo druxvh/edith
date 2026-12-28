@@ -1,7 +1,7 @@
 import { captionSettings } from "../../remotion/components/KineticCaptions";
 import { effectDef, effectName, effectParams, flashesPerSecond } from "../../remotion/effects";
 import { graphicDef, graphicParams } from "../../remotion/graphics";
-import { getPreset } from "../../remotion/presets";
+import { themeOf } from "../../remotion/theme-of";
 import type { CaptionBlock, Effect, OverlayBlock, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { byStart, endOf, overlaps } from "../edl/blocks";
 import { blockById, changeEffect, effectsOf, isBlockLocked, rebuildCaptions, setCaptionStyle, trimBlockTo, updateAudio, type BlockRef, type EffectTarget } from "../edl/edit";
@@ -100,7 +100,7 @@ function uncaptioned(project: TimelineProject, words: TranscriptWord[]): Caption
 
 /** What captions are drawn on, as a colour, or how much their own shadow or outline helps where there is none. */
 function captionGround(project: TimelineProject): { ground: string; ink: string } | { outlined: boolean; shadow: number } {
-  const theme = getPreset(project.activePresetId);
+  const theme = themeOf(project);
   const style = captionSettings(theme, project.captionStyle);
   const veil = (color: string, opacity: number) => { const c = rgbOf(color); return c ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${opacity})` : color; };
   if (style.backdrop === "box" || style.backdrop === "lines") return { ink: style.color, ground: veil(style.backdropColor, style.backdropOpacity) };
@@ -141,7 +141,7 @@ function checkCaptions(project: TimelineProject, { words, light, newId = () => `
     } else passed.push("Everything that is said has a caption");
   }
 
-  const theme = getPreset(project.activePresetId);
+  const theme = themeOf(project);
   const style = captionSettings(theme, project.captionStyle);
   const tall = project.height >= project.width;
   const size = style.fontSize * (tall ? 1.15 : 1);
@@ -287,7 +287,7 @@ function checkGraphics(project: TimelineProject, found: Finding[], passed: strin
   }
   if (!hurried && shown.some((o) => wordsOn(o) > 1)) passed.push("Every graphic stays long enough to be read");
 
-  const { palette } = getPreset(project.activePresetId);
+  const { palette } = themeOf(project);
   let faint = false;
   for (const overlay of shown) {
     const { style } = overlay;

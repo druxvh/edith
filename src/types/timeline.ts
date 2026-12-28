@@ -45,6 +45,7 @@ export const PresetIdSchema = z.enum([
   "keynote",
   "liquid-glass",
   "paper",
+  "gallery",
 ]);
 export type PresetId = z.infer<typeof PresetIdSchema>;
 
@@ -121,6 +122,8 @@ export const PresetThemeSchema = z.object({
     chartMuted: zColor(),
     onAccent: zColor(),
     track: zColor(),
+    /** A second colour of someone's own. Looks do not have one. */
+    second: zColor().optional(),
   }),
   fonts: z.object({
     heading: z.string(),
@@ -160,6 +163,22 @@ export const PresetThemeSchema = z.object({
   defaultTransition: TransitionKindSchema,
 });
 export type PresetTheme = z.infer<typeof PresetThemeSchema>;
+
+/** Someone's own colours and typefaces on top of a look, for the whole video. Left out, a value follows the look. */
+export const ThemeOverrideSchema = z.object({
+  accent: zColor(),
+  /** Used by the graphics that have a second colour of their own to choose. */
+  second: zColor(),
+  text: zColor(),
+  background: zColor(),
+  surface: zColor(),
+  heading: TypefaceSchema,
+  body: TypefaceSchema,
+  numeric: TypefaceSchema,
+  /** Corners of cards, in pixels of the 1080px design. */
+  corners: z.number().min(0).max(80),
+}).partial();
+export type ThemeOverride = z.infer<typeof ThemeOverrideSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Overlay beats                                                       */
@@ -527,6 +546,11 @@ export const StyleOverrideSchema = z.object({
 });
 export type StyleOverride = z.infer<typeof StyleOverrideSchema>;
 
+/** Stays on for the whole video, or for all of the talk but not its intro and outro, however long that gets. */
+export const LASTS = ["video", "talk"] as const;
+export const LastsSchema = z.enum(LASTS);
+export type Lasts = z.infer<typeof LastsSchema>;
+
 const overlayBase = {
   id: z.string().min(1),
   /** What the editor calls it. Left out, it is named after its content. */
@@ -543,6 +567,8 @@ const overlayBase = {
   motion: MotionSchema.optional(),
   style: StyleOverrideSchema.optional(),
   effects: EffectsSchema.optional(),
+  lasts: LastsSchema.optional(),
+  template: z.string().max(60).optional(),
 };
 
 export const OverlayBlockSchema = z.discriminatedUnion("type", [
@@ -617,6 +643,15 @@ export type CameraMove = z.infer<typeof CameraMoveSchema>;
 export const FRAMING_KEYS = ["zoom", "focusX", "focusY", "rotation"] as const;
 export type FramingKey = (typeof FRAMING_KEYS)[number];
 
+/** What a clip shows when nothing of the recording plays in it. */
+export const StillSchema = z.object({
+  /** Its ground. Left out, the look decides. */
+  color: zColor().optional(),
+  /** Source frame that is held still instead of a plain ground. */
+  frame: frame.optional(),
+});
+export type Still = z.infer<typeof StillSchema>;
+
 /** A kept piece of the source video. Segments are always contiguous on the timeline. */
 export const ARollSegmentSchema = z.object({
   id: z.string().min(1),
@@ -641,6 +676,12 @@ export const ARollSegmentSchema = z.object({
   stage: StageSchema.optional(),
   effects: EffectsSchema.optional(),
   keyframes: z.partialRecord(z.enum(FRAMING_KEYS), z.array(KeyframeSchema)).optional(),
+  /** Time of its own, with nothing of the recording in it: room for an intro, a title, a held frame. */
+  still: StillSchema.optional(),
+  /** A line from later on, heard before the talk begins. The intro goes behind it. */
+  teaser: z.boolean().optional(),
+  /** Id of the brand template that put it here, which may take it away again. */
+  template: z.string().max(60).optional(),
 });
 export type ARollSegment = z.infer<typeof ARollSegmentSchema>;
 
@@ -669,6 +710,7 @@ export const TransitionBlockSchema = z.object({
   y: z.number().min(0).max(1).optional(),
   /** A logo that passes by, for the ones that carry one. */
   image: z.string().max(300).optional(),
+  template: z.string().max(60).optional(),
 });
 export type TransitionBlock = z.infer<typeof TransitionBlockSchema>;
 
@@ -768,10 +810,20 @@ export const AudioBlockSchema = z.object({
   fadeOutFrames: frame,
   /** Drops under the voice while captions show someone speaking. */
   duck: z.boolean().optional(),
+  /** Starts over when it ends, for as long as the block is. */
+  repeat: z.boolean().optional(),
+  lasts: LastsSchema.optional(),
+  template: z.string().max(60).optional(),
 });
 export type AudioBlock = z.infer<typeof AudioBlockSchema>;
 
-export const MarkerSchema = z.object({ id: z.string().min(1), frame, label: z.string() });
+export const MarkerSchema = z.object({
+  id: z.string().min(1),
+  frame,
+  label: z.string().max(80),
+  /** A new part of the video starts here, and the label is its title. */
+  chapter: z.boolean().optional(),
+});
 export type Marker = z.infer<typeof MarkerSchema>;
 
 /** What shows around the picture when it does not fill the frame. */
@@ -787,6 +839,8 @@ export const TimelineProjectSchema = z.object({
   height: duration,
   durationInFrames: duration,
   activePresetId: PresetIdSchema,
+  /** Own colours and typefaces, on top of the look. */
+  theme: ThemeOverrideSchema.optional(),
   aRollSrc: z.string(),
   sourceDurationInFrames: duration,
   aRollSegments: z.array(ARollSegmentSchema).min(1),
@@ -940,6 +994,8 @@ export const AiEditRequestSchema = z.object({
   cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
   /** Off to start from a plain cut with captions and no graphics. */
   graphics: z.boolean().default(true),
+  /** Only these parts of the talk, in seconds of the recording, and a line from them to open with. */
+  keep: z.object({ stretches: z.array(z.object({ start: z.number(), end: z.number() })).min(1).max(200), hook: z.object({ start: z.number(), end: z.number() }).nullable() }).optional(),
   director: DirectorRequestSchema.optional(),
   brief: BriefSchema.default({ notes: "", density: "balanced" }),
 });

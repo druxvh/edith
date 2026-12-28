@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import { Readable, Transform } from "node:stream";
@@ -8,7 +8,8 @@ import path from "node:path";
 import { apiError, ensureDir, extensionFor, MEDIA_ROUTE, UPLOAD_DIR } from "@/lib/server/media";
 
 const MB = 1024 * 1024;
-const LIMITS = { video: 1024 * MB, audio: 100 * MB, image: 20 * MB };
+/** A four-hour podcast in Full HD is a few gigabytes, and it only goes from one folder of this computer to another. */
+const LIMITS = { video: 8192 * MB, audio: 300 * MB, image: 20 * MB };
 
 class TooLarge extends Error {}
 
@@ -24,18 +25,19 @@ export async function POST(request: Request) {
   if (Number(request.headers.get("content-length") ?? 0) > limit) return tooLarge();
 
   await ensureDir(UPLOAD_DIR);
-  const name = `${randomUUID()}.${extension}`;
-  const target = path.join(/* turbopackIgnore: true */ UPLOAD_DIR, name);
-  const partial = `${target}.part`;
+  const partial = path.join(/* turbopackIgnore: true */ UPLOAD_DIR, `${randomUUID()}.${extension}.part`);
+  const content = createHash("sha256");
   let received = 0;
   const counter = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       received += chunk.length;
+      content.update(chunk);
       if (received > limit) done(new TooLarge());
       else done(null, chunk);
     },
   });
 
+  let name: string;
   try {
     await pipeline(
       Readable.fromWeb(request.body as unknown as NodeReadableStream),
@@ -43,7 +45,9 @@ export async function POST(request: Request) {
       createWriteStream(partial),
     );
     if (received === 0) throw new Error("empty");
-    await rename(partial, target);
+    // Named after what is in it: the same recording brought in twice is stored, and listened to, once.
+    name = `${content.digest("hex").slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")}.${extension}`;
+    await rename(partial, path.join(/* turbopackIgnore: true */ UPLOAD_DIR, name));
   } catch (error) {
     await rm(partial, { force: true });
     if (error instanceof TooLarge) return tooLarge();

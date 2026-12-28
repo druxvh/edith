@@ -15,6 +15,7 @@ import { formatClock, secondsToFrames } from "@/lib/edl/time";
 import { cn } from "@/lib/utils";
 import { seekTo } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
+import { setUi } from "@/store/ui-store";
 import type { Speaker, TranscriptWord } from "@/types/timeline";
 
 /** Paragraphs break when someone else talks, and after a sentence once there is enough in them to be worth a timestamp. */
@@ -178,6 +179,7 @@ export function TranscriptPanel() {
           <Search className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a word" aria-label="Find a word" className="h-7 w-full rounded-md border border-input bg-field pl-7 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring" />
         </div>
+        <Button variant="ghost" size="sm" title="Keep only the best parts" onClick={() => setUi({ dialog: "shorten" })}><Scissors aria-hidden="true" />Shorten</Button>
         <Button variant="ghost" size="sm" disabled={fillers.length === 0} onClick={cutFillers}><Eraser aria-hidden="true" />{fillers.length > 0 ? `Cut ${fillers.length} ${fillers.length === 1 ? "filler" : "fillers"}` : "No fillers left"}</Button>
         {repeats.length > 0 ? <Button variant="ghost" size="sm" title="Words said twice in a row" onClick={cutRepeats}><Eraser aria-hidden="true" />Cut {repeats.length} {repeats.length === 1 ? "repeat" : "repeats"}</Button> : null}
       </div>
@@ -199,7 +201,7 @@ export function TranscriptPanel() {
         className="thin-scroll min-h-0 flex-1 cursor-text overflow-y-auto px-3 pb-4 text-[0.9375rem] leading-7 select-none outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {blocks.map((block) => (
-          <div key={block.from} className="mb-3">
+          <div key={block.from} className="mb-3 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]">
             <button type="button" title="Select this part" onPointerDown={(event) => event.stopPropagation()} onClick={() => setRange({ from: block.from, to: block.to - 1 })} className="flex items-baseline gap-2 rounded-sm text-xs leading-5 text-muted-foreground tabular outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
               {formatClock(words[block.from].start)}
               <SpeakerName speaker={speakers?.find((s) => s.id === who?.[block.from])} />

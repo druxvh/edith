@@ -30,6 +30,6 @@ export function FontRow<T extends string>({ label, value, own, onChange }: { lab
 }
 
 const LOOK = [{ value: "look" as const, label: "The look\u2019s fonts" }];
-export const TypefaceRow = ({ value, onChange }: { value: TypefaceId | undefined; onChange: (value: TypefaceId | undefined) => void }) => (
-  <FontRow label="Font" value={value ?? "look"} own={LOOK} onChange={(next) => onChange(next === "look" ? undefined : next)} />
+export const TypefaceRow = ({ label = "Font", value, onChange }: { label?: string; value: TypefaceId | undefined; onChange: (value: TypefaceId | undefined) => void }) => (
+  <FontRow label={label} value={value ?? "look"} own={LOOK} onChange={(next) => onChange(next === "look" ? undefined : next)} />
 );

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { addGraphic, addMarker, copySelection, deleteSelection, duplicateSelection, jumpToEdit, moveToLayer, newLayers, nudgeSelection, paste, resizeSelection, rippleTrim, selectAll, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
+import { addGraphic, addChapter, addMarker, copySelection, deleteSelection, duplicateSelection, freezeHere, insertBlank, jumpToEdit, moveToLayer, newLayers, nudgeSelection, paste, resizeSelection, rippleTrim, selectAll, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
 import { cyclePanels, focusTimelineItem } from "@/components/studio/getting-around";
 import { describeScreen } from "@/components/studio/on-screen";
 import { bindings, comboOf, type ActionId } from "@/components/studio/shortcuts";
@@ -44,6 +44,7 @@ const RUN: Record<ActionId, (event: KeyboardEvent) => unknown> = {
   text: () => addGraphic(TEXT),
   snapping: () => setUi({ snapping: !useUiStore.getState().snapping }),
   marker: addMarker,
+  chapter: addChapter,
   layer: () => newLayers("graphics"),
   escape: () => {
     const { tool, reframing } = useUiStore.getState();
@@ -56,6 +57,8 @@ const RUN: Record<ActionId, (event: KeyboardEvent) => unknown> = {
   split: splitAtPlayhead,
   trimStart: () => rippleTrim("previous"),
   trimEnd: () => rippleTrim("next"),
+  blank: () => insertBlank(),
+  freeze: () => freezeHere(),
   delete: deleteSelection,
   // The browser's own copy is left alone when nothing of ours is selected.
   copy: () => (window.getSelection()?.toString() ? false : copySelection()),

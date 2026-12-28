@@ -19,18 +19,9 @@ export function unpackLoudness(packed: string): Uint8Array {
   return levels;
 }
 
-/** Turns raw samples into even, eye-friendly levels: quiet rooms and loud studios both use the whole range. */
-export function measureLoudness(samples: Float32Array, sampleRate: number): Float32Array {
-  const size = sampleRate / LOUDNESS_RATE;
-  const count = Math.floor(samples.length / size);
-  const levels = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const from = Math.floor(i * size);
-    const to = Math.floor((i + 1) * size);
-    let sum = 0;
-    for (let k = from; k < to; k++) sum += samples[k] * samples[k];
-    levels[i] = Math.sqrt(sum / Math.max(1, to - from));
-  }
+/** Stretches measured levels so that a quiet room and a loud studio both use the whole range. */
+export function evenLevels(levels: Float32Array): Float32Array {
+  const count = levels.length;
   const sorted = Float32Array.from(levels).sort();
   const floor = sorted[Math.floor(count * 0.1)] ?? 0;
   const top = sorted[Math.floor(count * 0.985)] ?? 1;

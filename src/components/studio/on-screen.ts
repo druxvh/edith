@@ -5,7 +5,7 @@ import { visibilityOf } from "@/lib/edl/visibility";
 import { blockLabel, overlayKindName, overlayLabel, shorten } from "@/lib/library/names";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
 import { resolveTransitions } from "@/lib/edl/transitions";
-import { getPreset } from "@/remotion/presets";
+import { themeOf } from "@/remotion/theme-of";
 import { say } from "@/store/announcer";
 import { currentFrame } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
@@ -30,7 +30,7 @@ export function screenInWords(project: TimelineProject, frame: number): string {
   const clip = segmentAt(project.aRollSegments, frame);
   if (clip) parts.push(isLayerOn(project, videoLayer(project)) ? blockLabel(project, { track: "aroll", id: clip.id }) : "The video is hidden");
   const crossing = resolveTransitions(project.aRollSegments, project.transitions, project.sourceDurationInFrames).find((t) => Math.abs(frame - t.cutFrame) <= t.effectiveFrames / 2);
-  if (crossing) parts.push(`In the middle of a transition, ${TRANSITION_NAMES[crossing.kind === "preset" ? getPreset(project.activePresetId).defaultTransition : crossing.kind]}`);
+  if (crossing) parts.push(`In the middle of a transition, ${TRANSITION_NAMES[crossing.kind === "preset" ? themeOf(project).defaultTransition : crossing.kind]}`);
   const seen = project.overlays.filter((o) => now(o) && visibilityOf(project, { track: "overlay", id: o.id }, frame).seen);
   if (seen.length > 0) parts.push(`On screen: ${seen.map((o) => `${overlayKindName(o)}, ${shorten(overlayLabel(o), 60)}`).join("; ")}`);
   const caption = project.captions.find(now);

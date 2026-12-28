@@ -2,14 +2,16 @@
 
 import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { addGraphic, addMarker, applyRecipe, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, jumpToEdit, moveToLayer, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
+import { addGraphic, addGraphicOnClip, addChapter, addMarker, alternateFraming, applyRecipe, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, freezeHere, insertBlank, jumpToEdit, moveToLayer, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
 import { applyEffect } from "@/components/studio/effect-actions";
 import { focusPanel, focusTimelineItem } from "@/components/studio/getting-around";
 import { describeScreen } from "@/components/studio/on-screen";
 import { useKeys, type ActionId } from "@/components/studio/shortcuts";
+import { newTemplate, putTemplateOn, takeTemplateOff, templateFromVideo } from "@/components/templates/actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ROLE_NAMES } from "@/lib/edl/layers";
+import { coversByItself } from "@/lib/edl/visibility";
 import { EFFECT_TEMPLATES } from "@/lib/library/effects";
 import { GRAPHICS } from "@/lib/library/graphics";
 import { MOTION_TEMPLATES } from "@/lib/library/motion";
@@ -19,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { openWorkspace, PANEL_IDS, PANELS, resetWorkspace, setPreference, WORKSPACES } from "@/store/layout-store";
 import { togglePlayback } from "@/store/playback-store";
 import { redo, undo } from "@/store/project-store";
+import { useTemplates } from "@/store/template-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 import { LAYER_ROLES } from "@/types/timeline";
 
@@ -36,6 +39,10 @@ const ACTIONS: Command[] = [
   { name: "Split at the playhead", group: "Edit", keys: "split", run: splitAtPlayhead },
   { name: "Trim start to the playhead", group: "Edit", keys: "trimStart", run: () => rippleTrim("previous") },
   { name: "Trim end to the playhead", group: "Edit", keys: "trimEnd", run: () => rippleTrim("next") },
+  { name: "Add a blank clip at the playhead", group: "Edit", keys: "blank", run: () => insertBlank() },
+  { name: "Hold the picture still at the playhead", group: "Edit", keys: "freeze", run: () => freezeHere() },
+  { name: "Go closer on every other clip", group: "Edit", run: () => alternateFraming() },
+  { name: "Shorten to the best parts", group: "Edit", run: () => setUi({ dialog: "shorten" }) },
   { name: "Delete the selection", group: "Edit", keys: "delete", run: deleteSelection },
   { name: "Duplicate the selection", group: "Edit", keys: "duplicate", run: duplicateSelection },
   { name: "Select every graphic and sound", group: "Edit", keys: "selectAll", run: selectAll },
@@ -49,11 +56,16 @@ const ACTIONS: Command[] = [
   ...(["small", "medium", "large"] as const).map((rows): Command => ({ name: `Timeline rows: ${rows}`, group: "Layers", run: () => setPreference({ rows }) })),
   { name: "Record a voice-over", group: "Sound", run: () => setUi({ recorder: true }) },
   { name: "Add or remove a marker", group: "Edit", keys: "marker", run: addMarker },
+  { name: "Start a chapter at the playhead", group: "Edit", keys: "chapter", run: addChapter },
   { name: "Reframe the clip", group: "Preview", run: () => setUi({ reframing: true }) },
   { name: "Show safe margins", group: "Preview", run: () => setUi({ safeMargins: !useUiStore.getState().safeMargins }) },
   { name: "Show the whole timeline", group: "Timeline", keys: "zoomFit", run: () => zoomTimeline("fit") },
   { name: "Zoom the timeline in", group: "Timeline", keys: "zoomIn", run: () => zoomTimeline("in") },
   { name: "Zoom the timeline out", group: "Timeline", keys: "zoomOut", run: () => zoomTimeline("out") },
+  { name: "Browse brand templates", group: "Library", run: () => openLibrary("templates") },
+  { name: "Make a new brand template", group: "Project", run: newTemplate },
+  { name: "Save this video as a brand template", group: "Project", run: templateFromVideo },
+  { name: "Take the brand template off this video", group: "Project", run: takeTemplateOff },
   { name: "Browse transitions", group: "Library", run: () => openLibrary("transitions") },
   { name: "Browse motion graphics", group: "Library", run: () => openLibrary("motion") },
   { name: "Browse effects", group: "Library", run: () => openLibrary("effects") },
@@ -78,8 +90,10 @@ function commands(): Command[] {
     ...ACTIONS,
     ...PANEL_IDS.map((id) => ({ name: `Show ${PANELS[id]}`, group: "Panels", run: () => focusPanel(id) })),
     ...WORKSPACES.map((w) => ({ name: `Layout: ${w.name}`, group: "Layout", run: () => openWorkspace(w.id) })),
+    ...useTemplates.getState().templates.map((t) => ({ name: `Template: ${t.name}`, group: "Templates", run: () => putTemplateOn(t) })),
     ...RECIPES.map((r) => ({ name: `Recipe: ${r.name}`, group: "Recipes", run: () => applyRecipe(r.id) })),
     ...[...GRAPHICS, ...MOTION_TEMPLATES].map((g) => ({ name: `Add ${g.name}`, group: g.category, run: () => addGraphic(g) })),
+    ...[...GRAPHICS, ...MOTION_TEMPLATES].filter((g) => coversByItself(g.block)).map((g) => ({ name: `Add ${g.name} on a clip of its own`, group: g.category, run: () => addGraphicOnClip(g) })),
     ...EFFECT_TEMPLATES.map((t) => ({ name: `Effect: ${t.name}`, group: t.group, run: () => applyEffect(t) })),
     ...TRANSITIONS.map((t) => ({ name: `Transition: ${t.name}`, group: "Transitions", run: () => applyTransition(t) })),
   ];

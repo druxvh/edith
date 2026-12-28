@@ -21,7 +21,7 @@ export function readProject(value: unknown): { project: TimelineProject } | { pr
   if (!parsed.success) return { problem: "That project is not valid." };
   const project = parsed.data;
   const sources = [project.aRollSrc, ...project.overlays.flatMap(pictures), ...project.transitions.map((transition) => transition.image), ...(project.audio ?? []).map((sound) => sound.src)];
-  if (sources.some((src) => src && !(typeof src === "string" && /^\/(sample|sfx|api\/media)\/[\w.-]+$/.test(src)))) {
+  if (sources.some((src) => src && !(typeof src === "string" && /^\/(sample|sfx|music|api\/media)\/[\w.-]+$/.test(src)))) {
     return { problem: "That project uses media this app did not store." };
   }
   return { project };

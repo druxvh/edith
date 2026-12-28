@@ -1,5 +1,6 @@
 import { memo, useMemo, type CSSProperties } from "react";
 import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { chaptersOf } from "../lib/edl/chapters";
 import { isLayerOn, isVoiceOn, layerById, videoLayer } from "../lib/edl/layers";
 import { timelineLevels } from "../lib/edl/loudness";
 import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
@@ -15,8 +16,9 @@ import { OverlayLayer } from "./components/OverlayLayer";
 import { SoundTrack } from "./components/SoundTrack";
 import { Adjustment, LayerEffects } from "./effects/stack";
 import "./fonts";
-import { LevelsProvider } from "./graphics/kit";
+import { ChaptersProvider, LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
+import { fetchFaces, themed } from "./theme-of";
 import { ThemeProvider } from "./theme";
 
 export type MainCompositionProps = { project: TimelineProject };
@@ -37,7 +39,7 @@ const BlurredFootage = memo(function BlurredFootage({ src, segments, sourceDurat
   return (
     <AbsoluteFill style={{ overflow: "hidden", background: "#000" }}>
       <AbsoluteFill style={{ filter: `blur(${width * 0.028}px) brightness(0.62) saturate(1.2)`, transform: "scale(1.16)" }}>
-        {clips.map((clip) => (
+        {clips.filter((clip) => !clip.segments[0].still).map((clip) => (
           <Sequence key={clip.key} from={clip.segments[0].startFrame} durationInFrames={clip.durationInFrames} premountFor={fps}>
             <OffthreadVideo src={src} muted trimBefore={clip.sourceStartFrame} playbackRate={clip.speed} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           </Sequence>
@@ -60,11 +62,13 @@ const layerStyle = (layer: Layer, depth: number): CSSProperties => ({
 });
 
 export function MainComposition({ project }: MainCompositionProps) {
-  const theme = getPreset(project.activePresetId);
+  const look = getPreset(project.activePresetId);
+  const theme = useMemo(() => themed(look, project.theme), [look, project.theme]);
+  fetchFaces(project.theme, look);
   const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc, overlays, captions, layers, fps, loudness } = project;
   const audio = project.audio ?? NO_AUDIO;
   // Editing a chart must not re-render the video track, and vice versa.
-  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow]);
+  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow, backdrop: project.backdrop }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow, project.backdrop]);
   const on = useMemo(() => new Set(layers.filter((layer) => isLayerOn({ layers }, layer)).map((layer) => layer.id)), [layers]);
   const shown = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
   const visible = useMemo(() => shown.filter((o) => o.type !== "adjustment"), [shown]);
@@ -73,6 +77,8 @@ export function MainComposition({ project }: MainCompositionProps) {
   const covering = useMemo(() => visible.filter(coversFrame), [visible]);
   const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
   const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
+  const { markers, durationInFrames } = project;
+  const chapters = useMemo(() => chaptersOf({ markers, durationInFrames, aRollSegments }), [markers, durationInFrames, aRollSegments]);
   const stage = useMemo(() => ({ overlays, aRollSegments, layers }), [overlays, aRollSegments, layers]);
   // A second copy of the footage costs a second decoder, so it is only there when it can be seen.
   const open = useMemo(() => project.fit === "fit" || stageCues(stage).some((cue) => FRAMED_STAGES.has(cue.stage)), [project.fit, stage]);
@@ -82,7 +88,7 @@ export function MainComposition({ project }: MainCompositionProps) {
 
   return (
     <ThemeProvider theme={theme}>
-      <LevelsProvider value={levels}>
+      <LevelsProvider value={levels}><ChaptersProvider value={chapters}>
         <AbsoluteFill data-canvas style={{ ...canvasStyle(theme), background: theme.palette.background, isolation: "isolate" }}>
           <CanvasReset />
           {open || !on.has(footage.id) ? <AbsoluteFill style={{ zIndex: 0 }}>{backdrop === "blur" && aRollSrc && on.has(footage.id) ? <BlurredFootage src={aRollSrc} segments={aRollSegments} sourceDurationInFrames={sourceDurationInFrames} /> : <Backdrop kind={backdrop} />}</AbsoluteFill> : null}
@@ -115,7 +121,7 @@ export function MainComposition({ project }: MainCompositionProps) {
           )}
           <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} />
         </AbsoluteFill>
-      </LevelsProvider>
+      </ChaptersProvider></LevelsProvider>
     </ThemeProvider>
   );
 }

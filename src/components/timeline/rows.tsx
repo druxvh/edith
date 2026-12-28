@@ -1,18 +1,18 @@
 "use client";
 
-import { Plus, Shuffle } from "lucide-react";
+import { Plus, Shuffle, Snowflake, SquareDashed } from "lucide-react";
 import { createContext, memo, use, useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { addTransitionInto, replay, reveal } from "@/components/studio/actions";
 import { overlayIcon } from "@/components/studio/overlay-meta";
 import { beginDrag, dragKeyframe, type DragMode, type DragSurface } from "@/components/timeline/drag";
-import { THUMB, useFilmstrip, type Filmstrip } from "@/components/timeline/use-filmstrip";
-import { PEAKS_PER_SECOND, useWaveform } from "@/components/timeline/use-waveform";
+import { keptOf, pictureAt, THUMB, useFilmstrip, type Filmstrip } from "@/components/timeline/use-filmstrip";
+import { PEAKS_PER_SECOND, peaksFromLoudness, useWaveform } from "@/components/timeline/use-waveform";
 import { canTransitionInto, isBlockLocked, keyframeFrames, type BlockRef } from "@/lib/edl/edit";
 import { isLocked, videoLayer } from "@/lib/edl/layers";
 import { speedOf } from "@/lib/edl/segments";
 import { formatTimecode } from "@/lib/edl/time";
 import { resolveTransitions } from "@/lib/edl/transitions";
-import { blockLabel, overlayKindName, overlayLabel } from "@/lib/library/names";
+import { blockLabel, clipName, overlayKindName, overlayLabel } from "@/lib/library/names";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
 import { getPreset } from "@/remotion/presets";
@@ -156,9 +156,12 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
   const segments = useProjectStore((state) => state.project!.aRollSegments);
   const fps = useProjectStore((state) => state.project!.fps);
   const src = useProjectStore((state) => state.project!.aRollSrc);
-  const sourceFrames = useProjectStore((state) => state.project!.sourceDurationInFrames);
-  const strip = useFilmstrip(src);
-  const peaks = useWaveform(src);
+  const loudness = useProjectStore((state) => state.project!.loudness);
+  const strip = useFilmstrip(src, () => keptOf({ aRollSegments: segments, fps }));
+  const decoded = useWaveform(src);
+  // A recording too large to decode here was still measured when it was heard.
+  const measured = useMemo(() => (loudness ? peaksFromLoudness(loudness) : null), [loudness]);
+  const peaks = decoded ?? measured;
   const room = layer.folded ? height : height - TRANSITION_STRIP;
   const wave = Math.round(room * 0.38);
   return (
@@ -167,6 +170,8 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
       <div className="absolute inset-x-0 bottom-0" style={{ height: room }}>
         {segments.map((segment, i) => {
           const speed = speedOf(segment);
+          const name = clipName(segments, segment);
+          const blank = segment.still !== undefined && segment.still.frame === undefined;
           const treated = segment.grade !== undefined || segment.move !== undefined || segment.stage !== undefined || segment.keyframes !== undefined || segment.effects !== undefined || segment.zoom > 1;
           return (
             <Block
@@ -177,13 +182,15 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
               frames={segment.durationInFrames}
               ppf={ppf}
               first={i === 0}
-              label={segment.name ?? `Clip ${i + 1}`}
+              label={name}
+              icon={blank ? <SquareDashed /> : segment.still ? <Snowflake /> : undefined}
               badges={[speed !== 1 ? `${Math.round(speed * 100)}%` : null, treated ? "fx" : null].filter(Boolean).join("  ")}
               keys={keysOf(segment)}
-              description={`${segment.name ?? `Clip ${i + 1}`}, starts at ${formatTimecode(segment.startFrame, fps)}`}
+              description={`${name}, starts at ${formatTimecode(segment.startFrame, fps)}`}
             >
-              {strip ? <Thumbs segment={segment} strip={strip} ppf={ppf} sourceFrames={sourceFrames} /> : null}
-              {peaks && !layer.folded ? (
+              {blank ? <span className="absolute inset-0" style={{ background: segment.still!.color ?? "repeating-linear-gradient(135deg, #2f3038 0 6px, #26272e 6px 12px)" }} aria-hidden="true" /> : null}
+              {strip && !blank ? <Thumbs segment={segment} strip={strip} ppf={ppf} fps={fps} /> : null}
+              {peaks && !layer.folded && !segment.still ? (
                 <span className={cn("absolute inset-x-0 bottom-0 bg-black/55", layer.muted && "opacity-30")} style={{ height: wave }}>
                   <Wave peaks={peaks} from={segment.sourceStartFrame / fps} span={(segment.durationInFrames * speed) / fps} width={segment.durationInFrames * ppf} height={wave} gain={(segment.volume ?? 1) * (layer.volume ?? 1)} color="#8fe3f5" />
                 </span>
@@ -196,14 +203,14 @@ export function VideoRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
   );
 }
 
-const Thumbs = memo(function Thumbs({ segment, strip, ppf, sourceFrames }: { segment: ARollSegment; strip: Filmstrip; ppf: number; sourceFrames: number }) {
+const Thumbs = memo(function Thumbs({ segment, strip, ppf, fps }: { segment: ARollSegment; strip: Filmstrip; ppf: number; fps: number }) {
   const tiles = Math.ceil((segment.durationInFrames * ppf) / THUMB.width);
   const speed = speedOf(segment);
   return (
     <span className="absolute inset-x-0 top-0 bottom-0 flex opacity-90" aria-hidden="true">
       {Array.from({ length: tiles }, (_, i) => {
-        const at = segment.sourceStartFrame + Math.min(segment.durationInFrames, ((i + 0.5) * THUMB.width) / ppf) * speed;
-        const index = Math.min(strip.count - 1, Math.floor((at / sourceFrames) * strip.count));
+        const at = segment.still?.frame ?? segment.sourceStartFrame + Math.min(segment.durationInFrames, ((i + 0.5) * THUMB.width) / ppf) * speed;
+        const index = pictureAt(strip, at / fps);
         return (
           <span
             key={i}
@@ -217,7 +224,7 @@ const Thumbs = memo(function Thumbs({ segment, strip, ppf, sourceFrames }: { seg
 });
 
 /** Draws part of a file's loudness, mirrored around the middle. */
-const Wave = memo(function Wave({ peaks, from, span, width, height, gain, color }: { peaks: Float32Array; from: number; span: number; width: number; height: number; gain: number; color: string }) {
+const Wave = memo(function Wave({ peaks, from, span, width, height, gain, color, round }: { peaks: Float32Array; from: number; span: number; width: number; height: number; gain: number; color: string; /** Seconds after which a sound that repeats starts over. */ round?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const pixels = Math.min(4000, Math.max(1, Math.round(width)));
   useEffect(() => {
@@ -226,15 +233,16 @@ const Wave = memo(function Wave({ peaks, from, span, width, height, gain, color 
     context.clearRect(0, 0, pixels, height);
     context.fillStyle = color;
     for (let x = 0; x < pixels; x++) {
-      const a = Math.floor((from + (x / pixels) * span) * PEAKS_PER_SECOND);
-      const b = Math.max(a + 1, Math.floor((from + ((x + 1) / pixels) * span) * PEAKS_PER_SECOND));
+      const at = from + (x / pixels) * span;
+      const a = Math.floor((round ? at % round : at) * PEAKS_PER_SECOND);
+      const b = Math.max(a + 1, a + Math.floor((span / pixels) * PEAKS_PER_SECOND));
       let peak = 0;
       for (let i = a; i < b && i < peaks.length; i++) peak = Math.max(peak, peaks[i]);
       // Quiet speech would be a flat line on a linear scale.
       const size = Math.max(1, Math.min(1, Math.sqrt(peak * gain)) * (height - 2));
       context.fillRect(x, (height - size) / 2, 1, size);
     }
-  }, [peaks, from, span, pixels, height, gain, color]);
+  }, [peaks, from, span, pixels, height, gain, color, round]);
   return <canvas ref={canvas} width={pixels} height={height} className="absolute inset-0 size-full" aria-hidden="true" />;
 });
 
@@ -377,8 +385,8 @@ function Sound({ block, ppf, height, level }: { block: AudioBlock; ppf: number; 
   const width = block.durationInFrames * ppf;
   const fade = (frames: number) => Math.min(width, frames * ppf);
   return (
-    <Block track="audio" id={block.id} start={block.startFrame} frames={block.durationInFrames} ppf={ppf} label={blockLabel(project, { track: "audio", id: block.id })} description={`Sound: ${block.name}, starts at ${formatTimecode(block.startFrame, project.fps)}`} badges={block.duck ? "dips under speech" : undefined}>
-      {peaks ? <Wave peaks={peaks} from={block.sourceStartFrame / project.fps} span={block.durationInFrames / project.fps} width={width} height={height} gain={block.volume * level} color="rgba(255,255,255,0.4)" /> : null}
+    <Block track="audio" id={block.id} start={block.startFrame} frames={block.durationInFrames} ppf={ppf} label={blockLabel(project, { track: "audio", id: block.id })} description={`Sound: ${block.name}, starts at ${formatTimecode(block.startFrame, project.fps)}`} badges={[block.repeat ? "repeats" : null, block.duck ? "dips under speech" : null].filter(Boolean).join(", ") || undefined}>
+      {peaks ? <Wave peaks={peaks} from={block.sourceStartFrame / project.fps} span={block.durationInFrames / project.fps} width={width} height={height} gain={block.volume * level} color="rgba(255,255,255,0.4)" round={block.repeat ? block.sourceDurationInFrames / project.fps : undefined} /> : null}
       {block.fadeInFrames > 0 ? <span className="absolute inset-y-0 left-0 bg-black/45 [clip-path:polygon(0_0,100%_0,0_100%)]" style={{ width: fade(block.fadeInFrames) }} /> : null}
       {block.fadeOutFrames > 0 ? <span className="absolute inset-y-0 right-0 bg-black/45 [clip-path:polygon(0_0,100%_0,100%_100%)]" style={{ width: fade(block.fadeOutFrames) }} /> : null}
     </Block>
