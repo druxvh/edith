@@ -49,7 +49,7 @@ export async function findVoices(signal: AbortSignal): Promise<void> {
   const known = knownVoices(voices);
   const examples = voices.filter((v) => known.has(v.speaker) && project.speakers?.some((s) => s.id === v.speaker));
   const lines = linesOf(words);
-  const { matches } = await requestVoices({ src: project.aRollSrc, examples, stretches: lines.map(({ first, last }) => ({ from: words[first].start, to: words[last].end })) }, signal);
+  const { matches, subject } = await requestVoices({ src: project.aRollSrc, durationInSeconds: project.sourceDurationInFrames / project.fps, examples, stretches: lines.map(({ first, last }) => ({ from: words[first].start, to: words[last].end })) }, signal);
   const settled = matches.map((match, i) => {
     const [before, after] = [matches[i - 1], matches[i + 1]];
     return match.sure < UNSURE && before && after && before.speaker === after.speaker ? before.speaker : match.speaker;
@@ -59,7 +59,7 @@ export async function findVoices(signal: AbortSignal): Promise<void> {
   for (const { speaker, from, to } of voices) words.forEach((word, i) => { if (word.start >= from - 0.01 && word.end <= to + 0.01) who[i] = speaker; });
 
   updateOrigin({ words: words.map((word, i) => ({ ...word, speaker: voiceNumber(who[i]) })) });
-  editProject((p) => captionsBySpeaker(p, words, who), { label: "Found who says what" });
+  editProject((p) => ({ ...captionsBySpeaker(p, words, who), ...(subject.length > 0 && { subject }) }), { label: "Found who says what" });
   const unsure = matches.filter((m) => m.sure < UNSURE).length;
   toast.success(`Found who says what in ${lines.length} lines`, { description: unsure > 0 ? `${unsure} of them were short or unclear. Read through, and correct a line by selecting it.` : "Read through once, and correct a line by selecting it." });
 }

@@ -104,12 +104,19 @@ export function captionSettings(theme: PresetTheme, override: CaptionOverride | 
   };
 }
 
-const SMALL_WORDS = new Set("about after again because before being could doing every from going have into just like more much only other over really right said some something than that their them then there these they thing things this those through very want were what when where which while with would your".split(" "));
-/** The word in a phrase that carries the most: a number first, then the longest that is not filler. */
+const SMALL_WORDS = new Set("i i'm i’m i've i’ve i'll i’ll i'd i’d the and but that this they there these then what when where which while with would your you we he she it if in on at as so or of to for from first second".split(" "));
+/** Words that turn a sentence, whatever it is about. */
+const TELLING = new Set("never always nobody nothing everything everyone only best worst biggest hardest fastest greatest secret truth trust mistake impossible wrong perfect problem reason huge love hate free crucial powerful simple massive insane guarantee".split(" "));
+/** The word in a phrase that carries the most: a number, then a name, then a telling word. A phrase without one has none. */
 function keyWord(words: CaptionWord[]): number {
-  const score = words.map(({ text }) => {
-    const bare = text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    return /\d/.test(bare) ? 100 : SMALL_WORDS.has(bare) || bare.length < 5 ? 0 : bare.length;
+  const score = words.map(({ text }, i) => {
+    const bare = text.toLowerCase().replace(/[^\p{L}\p{N}'’]/gu, "");
+    if (/\d/.test(bare)) return 100;
+    if (SMALL_WORDS.has(bare)) return 0;
+    // A capital at the start of a sentence is only a capital.
+    const starts = i === 0 || /[.?!]$/.test(words[i - 1].text);
+    if (!starts && /^[^\p{L}]*\p{Lu}/u.test(text)) return 60 + Math.min(20, bare.length);
+    return TELLING.has(bare) ? 40 + bare.length : 0;
   });
   const best = Math.max(...score);
   return best > 0 ? score.indexOf(best) : -1;
@@ -123,13 +130,25 @@ const inkFor = (hex: string) => {
   return r * 0.299 + g * 0.587 + b * 0.114 > 145 ? "#0B0C0F" : "#FFFFFF";
 };
 
-export function KineticCaptions({ captions, override, speakers }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[] }) {
+/** The free part of the frame next to a speaker's picture, as shares of its width. */
+export interface BesidePicture {
+  from: number;
+  to: number;
+  /** Colour for words that would not show on the ground there. */
+  ink?: string;
+}
+
+export function KineticCaptions({ captions, override: chosen, speakers, beside }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; beside?: BesidePicture }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const theme = useTheme();
   const { u, portrait, width, height } = useCanvas();
   const { fonts, card } = theme;
-  const style = captionSettings(theme, override);
+  const plain = captionSettings(theme, chosen);
+  // On a pale ground, white words with a shadow would be a smudge. A style with a surface of its own reads anywhere.
+  const onGround = beside?.ink !== undefined && !plain.ownBackdrop && !plain.backdrop;
+  const override: CaptionOverride | undefined = onGround ? { ...chosen, color: beside.ink, highlight: theme.palette.accent, shadow: 0, outline: 0, glow: 0 } : chosen;
+  const style = onGround ? captionSettings(theme, override) : plain;
   const { mode } = style;
   const face = style.typeface ? typeface(style.typeface, style.fontWeight, style.italic) : null;
   const serif = mode === "serif_mix" ? typeface("instrument-serif", 400, true) : null;
@@ -209,7 +228,7 @@ export function KineticCaptions({ captions, override, speakers }: { captions: Ca
     letterSpacing: `${style.tracking}em`,
     textTransform: style.uppercase ? "uppercase" : "none",
     textAlign: style.align,
-    maxWidth: override?.width !== undefined ? width * override.width : u(portrait ? 920 : 1400),
+    maxWidth: beside ? width * (beside.to - beside.from) * 0.94 : override?.width !== undefined ? width * override.width : u(portrait ? 920 : 1400),
     ...surface,
     // On the line itself, so glass behind the words keeps blurring the picture while it fades.
     ...joinStyles(leaving[style.leave], arrival[style.enter]),
@@ -378,10 +397,10 @@ export function KineticCaptions({ captions, override, speakers }: { captions: Ca
   };
 
   const words = chunk.map(drawWord);
-  const across = override?.width !== undefined ? width * override.width : style.align === "center" ? undefined : u(portrait ? 920 : 1400);
+  const across = beside ? undefined : override?.width !== undefined ? width * override.width : style.align === "center" ? undefined : u(portrait ? 920 : 1400);
   return (
-    <AbsoluteFill style={{ alignItems: "center", ...place, pointerEvents: "none" }}>
-      <div style={{ display: "flex", flexShrink: 0, width: across, justifyContent: { left: "flex-start", center: "center", right: "flex-end" }[style.align], transform: style.offset !== 0 ? `translateX(${style.offset * width}px)` : undefined }}>
+    <AbsoluteFill style={{ alignItems: "center", ...place, ...(beside && { left: `${beside.from * 100}%`, width: `${(beside.to - beside.from) * 100}%` }), pointerEvents: "none" }}>
+      <div style={{ display: "flex", flexShrink: 0, width: across, justifyContent: { left: "flex-start", center: "center", right: "flex-end" }[style.align], transform: style.offset !== 0 && !beside ? `translateX(${style.offset * width}px)` : undefined }}>
         <div data-captions style={style.position === undefined ? undefined : { transform: "translateY(-50%)", flexShrink: 0 }}>
           <div style={style.tilt !== 0 ? { rotate: `${style.tilt}deg` } : undefined}>
             <div style={line}>

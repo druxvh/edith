@@ -4,6 +4,7 @@ import { Card } from "../components/Card";
 import { define, field } from "./define";
 import { alpha, clamp01, hash, inkOn, tone, useGraphic } from "./kit";
 import { landDots, placeFrom } from "./land";
+import { nth } from "../fx/colour";
 import { bright, decimalsOf, fit, hue, mix, written } from "./material";
 
 /** More shapes for numbers: webs, funnels, squares, solid columns, prices and places. */
@@ -121,10 +122,11 @@ export const waffle = define({
     title: field.text("Title", "Out of every hundred listeners", { max: 80 }),
     parts: field.table("Parts, out of 100", [{ label: "finish the episode", value: 63 }, { label: "come back next week", value: 24 }], 4),
     shape: field.choice("Drawn as", "square", [["square", "Squares"], ["dot", "Dots"], ["person", "People"]]),
+    figures: field.toggle("Show the numbers", true),
     spread: field.number("Colour spread", 60, 0, 160, 2, "°"),
     color: field.color("Colour", "accent"),
   },
-  Component: ({ title, parts, shape, spread, color }) => {
+  Component: ({ title, parts, figures, shape, spread, color }) => {
     const { seconds, u, palette, heading, body, numeric } = useGraphic();
     const paint = tone(palette, color);
     const list = parts.filter((p) => p.value > 0);
@@ -140,7 +142,7 @@ export const waffle = define({
               const part = partOf(i);
               const born = clamp01((seconds - (i % 10) * 0.02 - Math.floor(i / 10) * 0.02) * 5);
               const t = part === -1 ? 0 : ease("back", (seconds - 0.5 - i * 0.014) / 0.32);
-              const fill = part === -1 ? palette.track : hue(paint, part * spread);
+              const fill = part === -1 ? palette.track : nth(palette, paint, part, spread);
               const size = 1 + (t > 0 && t < 1 ? 0.25 * Math.sin(clamp01(t) * Math.PI) : 0);
               return (
                 <g key={i} transform={`translate(${x} ${y}) scale(${(born * size).toFixed(3)})`}>
@@ -156,8 +158,9 @@ export const waffle = define({
               const t = ease("ease_out", (seconds - from) / Math.max(0.3, part.value * 0.014));
               return (
                 <div key={i} style={{ opacity: clamp01((seconds - from + 0.15) * 5) }}>
-                  <div style={{ ...numeric, fontSize: u(92), lineHeight: 0.95, color: hue(paint, i * spread) }}>{Math.round(part.value * t)}</div>
-                  <div style={{ ...body, fontSize: u(30), lineHeight: 1.22, marginTop: u(8), textWrap: "balance" }}>{part.label}</div>
+                  {figures ? <div style={{ ...numeric, fontSize: u(92), lineHeight: 0.95, color: nth(palette, paint, i, spread) }}>{Math.round(part.value * t)}</div> : null}
+                  {/* Without the count, the words carry it, in the colour of their dots. */}
+                  <div style={figures ? { ...body, fontSize: u(30), lineHeight: 1.22, marginTop: u(8), textWrap: "balance" } : { ...heading, color: nth(palette, paint, i, spread), fontSize: u(46), lineHeight: 1.08, textWrap: "balance" }}>{part.label}</div>
                 </div>
               );
             })}

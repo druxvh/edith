@@ -214,7 +214,10 @@ export function correctWords(project: TimelineProject, words: TranscriptWord[], 
   return { project: { ...project, captions: captions.filter((c) => c.words.length > 0) }, words: words.toSpliced(first, old.length, ...fresh) };
 }
 
+/** Capitals that say nothing about where a sentence begins. */
 const CAN_START_SMALL = /^(i|i'm|i’m|i've|i’ve|i'll|i’ll|i'd|i’d)$/i;
+/** Nobody ends a sentence on one of these. */
+const LEADS_ON = /^(a|an|and|as|at|because|but|by|for|from|i|if|in|is|my|of|on|or|our|so|than|that|the|their|this|to|was|we|when|where|which|with|you|your)$/i;
 /**
  * Where a cut left a sentence without its beginning or its end: the next word gets its capital, or
  * the last one its full stop. Only at cuts, so what somebody typed anywhere else stays as it is.
@@ -231,7 +234,7 @@ export function looseEnds(project: Pick<TimelineProject, "aRollSegments" | "capt
     if (!jump(before.at, now.at)) return;
     const ended = /[.?!…]["”’)]*$/.test(before.text);
     if (ended && small) fixes.push({ ...now, text: capital(now.text) });
-    else if (!ended && !small && !CAN_START_SMALL.test(now.text) && /^\p{Lu}/u.test(now.text)) fixes.push({ ...before, text: `${before.text.replace(/[,;:–-]+$/, "")}.` });
+    else if (!ended && !small && !CAN_START_SMALL.test(now.text) && !LEADS_ON.test(before.text) && /^\p{Lu}/u.test(now.text)) fixes.push({ ...before, text: `${before.text.replace(/[,;:–-]+$/, "")}.` });
   });
   return fixes.map(({ caption, word, text }) => ({ caption, word, text }));
 }

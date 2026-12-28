@@ -12,6 +12,8 @@ function towardViolet(color: string): 1 | -1 {
 }
 /** A colour with its hue moved towards violet, keeping how light and strong it is, so a set belongs together. */
 export const hue = (color: string, degrees: number) => (degrees === 0 ? color : `oklch(from ${color} l c calc(h + ${(degrees * towardViolet(color)).toFixed(1)}))`);
+/** The colour of the nth thing in a row: someone's own second colour if there is one, and then turns of the first. */
+export const nth = (palette: { accent: string; second?: string }, first: string, i: number, spread: number) => (i === 1 && palette.second && first === palette.accent ? palette.second : hue(first, i * spread));
 /** `share` of the second colour in the first. */
 export const mix = (a: string, b: string, share: number) => `color-mix(in oklab, ${b} ${(Math.min(1, Math.max(0, share)) * 100).toFixed(1)}%, ${a})`;
 /** The same colour, light enough to be read on footage or a dark ground. A colour that already is stays as it is. */

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Field, NumberRow, Row, ScrubNumber, SecondsRow, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { MotionForm } from "@/components/properties/motion-form";
+import { PICTURE_FILES } from "@/components/properties/picture-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -386,7 +387,7 @@ export function FilePicker({ accept, label, hasFile, onPicked, onRemove }: { acc
   );
 }
 
-const IMAGES = "image/png,image/jpeg,image/webp";
+const IMAGES = PICTURE_FILES;
 
 function BrollForm({ props, patch }: FormProps<"broll_card">) {
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, BookmarkPlus, CaseSensitive, Ellipsis, Eraser, ListStart, Loader2, PencilLine, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
+import { AudioLines, BookmarkPlus, BriefcaseBusiness, CaseSensitive, Ellipsis, Eraser, ListStart, Loader2, PencilLine, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/bench/panel";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { usePlayhead } from "@/hooks/use-playhead";
 import { IconButton } from "@/components/bench/icon-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { speakerId } from "@/lib/edl/captions";
 import { addSpeaker, correctWords, cutSource, looseEnds, removeSpeaker, restoreSource, setSpeaker, tidyLooseEnds, updateSpeaker } from "@/lib/edl/edit";
 import { sourceToTimelineExact, timelineToSource } from "@/lib/edl/segments";
@@ -296,6 +298,7 @@ function Speakers() {
             <input type="color" value={speaker.color} aria-label={`Colour for ${speaker.name}`} onChange={(event) => { const { value } = event.target; editProject((p) => updateSpeaker(p, speaker.id, { color: value }), { mergeKey: `${speaker.id}:color` }); }} className="absolute inset-0 size-full cursor-pointer opacity-0" />
           </span>
           <input value={speaker.name} aria-label="Speaker name" maxLength={40} onChange={(event) => { const { value } = event.target; editProject((p) => updateSpeaker(p, speaker.id, { name: value }), { mergeKey: `${speaker.id}:name` }); }} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} className="min-w-12 bg-transparent text-xs text-white outline-none [field-sizing:content]" />
+          <WhatTheyDo speaker={speaker} />
           <IconButton label={`Remove ${speaker.name}`} size="icon-xs" onClick={() => editProject((p) => removeSpeaker(p, speaker.id))}><X /></IconButton>
         </span>
       ))}
@@ -319,6 +322,21 @@ function WordsMenu({ disabled, opened, onCorrect, onOpenWith, onChapter }: { dis
         <DropdownMenuItem disabled={disabled || !onChapter} onSelect={onChapter}><BookmarkPlus aria-hidden="true" />Start a chapter here</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Goes under their name wherever that is shown. */
+function WhatTheyDo({ speaker }: { speaker: Speaker }) {
+  const set = (role: string) => editProject((p) => updateSpeaker(p, speaker.id, { role: role || undefined }), { mergeKey: `${speaker.id}:role` });
+  return (
+    <Popover>
+      <PopoverTrigger asChild><button type="button" aria-label={`What ${speaker.name} does${speaker.role ? `: ${speaker.role}` : ""}`} title={speaker.role ?? "Add what they do, for name straps"} className={cn("flex size-5 items-center justify-center rounded-full outline-none hover:bg-white/14 focus-visible:ring-2 focus-visible:ring-ring", speaker.role ? "text-white" : "text-muted-foreground")}><BriefcaseBusiness className="size-3" aria-hidden="true" /></button></PopoverTrigger>
+      <PopoverContent className="w-64">
+        <label htmlFor={`role-${speaker.id}`} className="mb-1.5 block text-muted-foreground">What {speaker.name} does</label>
+        <Input id={`role-${speaker.id}`} autoFocus value={speaker.role ?? ""} maxLength={80} placeholder="Founder, a company" onChange={(event) => set(event.target.value)} onKeyDown={(event) => event.stopPropagation()} />
+        <p className="mt-2 text-xs text-pretty text-muted-foreground">Name straps of a brand template show it under the name.</p>
+      </PopoverContent>
+    </Popover>
   );
 }
 

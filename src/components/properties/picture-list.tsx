@@ -11,7 +11,7 @@ import { isClip } from "@/remotion/graphics/material";
 import { usePlaybackStore } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
 
-export const PICTURE_FILES = "image/png,image/jpeg,image/webp";
+export const PICTURE_FILES = "image/png,image/jpeg,image/webp,image/svg+xml";
 export const PICTURE_AND_CLIP_FILES = `${PICTURE_FILES},video/mp4,video/quicktime,video/webm`;
 
 /** The moment of the recording under the playhead, stored as a picture like any other. */

@@ -104,7 +104,7 @@ export function LibraryPanel() {
             multiple
             tabIndex={-1}
             aria-label="Add pictures, video or sound"
-            accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm,audio/*"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/quicktime,video/webm,audio/*"
             className="sr-only"
             onChange={(event) => {
               for (const file of event.target.files ?? []) addFile(file);

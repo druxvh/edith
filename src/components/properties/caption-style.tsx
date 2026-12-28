@@ -39,7 +39,7 @@ export function CaptionStyle({ title = "Captions", children }: { title?: string;
         {style.mode === "word" ? null : <NumberRow label="Words at once" value={style.maxWords} min={1} max={10} step={0.1} onChange={(maxWords) => set({ maxWords: Math.round(maxWords) })} />}
         <ColorRow label="Text" value={chosen?.color} inherited={style.color} onChange={(color) => set({ color })} />
         <ColorRow label="Highlight" value={chosen?.highlight} inherited={style.highlight} onChange={(highlight) => set({ highlight })} />
-        <Switch label="Make key words bigger" hint="Picks out numbers and the longest word of each phrase" checked={style.emphasis} onChange={(emphasis) => set({ emphasis })} />
+        <Switch label="Make key words bigger" hint="Picks out numbers, names and telling words" checked={style.emphasis} onChange={(emphasis) => set({ emphasis })} />
         {(project.speakers?.length ?? 0) > 0 ? <Switch label="Colour by speaker" hint="Set who is talking in the Transcript" checked={chosen?.bySpeaker ?? false} onChange={(bySpeaker) => set({ bySpeaker })} /> : null}
         {children}
       </Section>

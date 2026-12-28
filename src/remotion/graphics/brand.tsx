@@ -53,11 +53,15 @@ function useSpots(guess: () => Box[]): [RefObject<HTMLDivElement | null>, Box[]]
  * and one that would be wider than `max` gets lower instead. Until there is a picture, the first letter
  * of the name stands in on a tile.
  */
-function Logo({ src, name, height, max, ink, ground, round = false }: { src: string; name: string; height: number; max: number; ink: string; ground: string; /** The stand-in is a disc. */ round?: boolean }) {
+function Logo({ src, name, height, max, ink, ground, round = false, onShape }: { src: string; name: string; height: number; max: number; ink: string; ground: string; /** The stand-in is a disc. */ round?: boolean; onShape?: (shape: number) => void }) {
   const { heading } = useGraphic();
   const [shape, setShape] = useState(0);
   if (src) {
-    const look = (picture: HTMLImageElement) => setShape(picture.naturalWidth / Math.max(1, picture.naturalHeight));
+    const look = (picture: HTMLImageElement) => {
+      const found = picture.naturalWidth / Math.max(1, picture.naturalHeight);
+      setShape(found);
+      onShape?.(found);
+    };
     return <Img src={src} onImageFrame={look} style={{ display: "block", flexShrink: 0, width: "auto", height: shape > 0 ? Math.min(height, max / shape) : height, maxWidth: max, objectFit: "contain" }} />;
   }
   const letter = /[\p{L}\p{N}]/u.exec(name)?.[0];
@@ -457,6 +461,7 @@ export const logoBug = define({
 /** What an opening and an ending share, so they look like one hand made them: how lines arrive, the small type, and the logo with the name of the show. */
 function useStationery({ image, show, ink, ground }: { image: string; show: string; ink: string; ground: string }) {
   const { u, portrait, heading, body, ramp } = useGraphic();
+  const [shape, setShape] = useState(0);
   const loud = heading.textTransform === "uppercase" ? 0.74 : 0.54;
   /** The rows of a title come up one after another. */
   const rise = (late: number, gap = 0.09) => (row: number) => ramp(late + row * gap, late + row * gap + 0.85, "swift");
@@ -471,12 +476,15 @@ function useStationery({ image, show, ink, ground }: { image: string; show: stri
   const called = (size: number, wide: number, on = ink) => <span style={{ ...strong(size, on), textWrap: "nowrap" }}>{rows(show, Math.ceil((show.length * size * loud) / Math.max(1, wide))).map((row, i) => <span key={i} style={{ display: "block" }}>{row}</span>)}</span>;
   const badge = (size: number, wide: number, on = ink, under = ground) => (
     <div style={{ display: "flex", alignItems: "center", gap: u(size * 0.32) }}>
-      <Logo src={image} name={show} height={u(size)} max={u(Math.min(size * 4, wide * 0.5))} ink={on} ground={under} />
-      {show ? called(size * (show.length > 20 ? 0.4 : 0.5), wide - size * (image ? 2.4 : 1.32), on) : null}
+      <Logo src={image} name={show} height={u(size)} max={u(Math.min(size * 4, wide * 0.5))} ink={on} ground={under} onShape={setShape} />
+      {show && !(image && shape > WRITTEN_OUT) ? called(size * (show.length > 20 ? 0.4 : 0.5), wide - size * (image ? 2.4 : 1.32), on) : null}
     </div>
   );
   return { rise, settle, note, strong, called, badge };
 }
+
+/** This much wider than high, a logo is the name written out, and the name beside it would say it twice. */
+const WRITTEN_OUT = 1.9;
 
 const DESIGNS = [["clean", "Clean"], ["split", "Split"], ["giant", "Giant title"], ["frames", "Frames"], ["stack", "Stacked lines"], ["spotlight", "Spotlight"]] as const;
 
@@ -931,6 +939,7 @@ export const topicBar = define({
     const text = textIn(tone(palette, ink));
     const paint = tone(palette, color);
     const onPaint = textIn(inkOn(palette, color));
+    const [shape, setShape] = useState(0);
     const chapters = useChapters();
     const listed = topics.filter((topic) => topic.trim() !== "");
     // Chapters come with times of their own. A list is shared out over the length of the bar.
@@ -956,9 +965,9 @@ export const topicBar = define({
     const soft = `0 ${u(2)}px ${u(5)}px rgba(0,0,0,0.5), 0 0 ${u(22)}px rgba(0,0,0,0.55)`;
     const shadow = style === "line" ? soft : undefined;
     const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-    const mark = <span data-spot style={{ flexShrink: 0 }}><Logo src={image} name={show} height={u(size * (portrait ? (tabs ? 0.5 : 0.74) : 0.56))} max={u(size * (portrait ? 2 : 2.4))} ink={text} ground={base} /></span>;
+    const mark = <span data-spot style={{ flexShrink: 0 }}><Logo onShape={setShape} src={image} name={show} height={u(size * (portrait ? (tabs ? 0.5 : 0.74) : 0.56))} max={u(size * (portrait ? 2 : 2.4))} ink={text} ground={base} /></span>;
     // A long name stands on two rows, or there would be nothing left for the topic.
-    const names = rows(show, !portrait && show.length > 18 ? 2 : 1);
+    const names = image && shape > WRITTEN_OUT ? [] : rows(show, !portrait && show.length > 18 ? 2 : 1);
     const name = (em: number, look: CSSProperties = {}) => <span data-spot style={{ ...heading, ...CAPITALS, display: "block", flexShrink: 0, textWrap: "nowrap", color: text, fontSize: u(em * (names.length > 1 ? 0.7 : 1)), lineHeight: 1.1, textShadow: shadow, ...look }}>{names.map((row, i) => <span key={i} style={{ display: "block" }}>{row}</span>)}</span>;
     const watch = clock ? <span style={{ ...numeric, ...CAPITALS, display: "block", marginLeft: "auto", flexShrink: 0, color: alpha(text, 0.78), fontSize: u(size * 0.4), lineHeight: 1, textShadow: shadow }}>{time}</span> : null;
     const roll = (em: number, room: number) => {

@@ -14,6 +14,7 @@ export const MEDIA_TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
+  svg: "image/svg+xml",
   mp3: "audio/mpeg",
   wav: "audio/wav",
   m4a: "audio/mp4",
@@ -27,7 +28,7 @@ export const extensionFor = (contentType: string) => {
   return Object.entries(MEDIA_TYPES).find(([, known]) => known === (ALIASES[type] ?? type))?.[0];
 };
 
-const FILE_NAME = /^[0-9a-f-]{36}\.(mp4|mov|webm|jpg|png|webp|mp3|wav|m4a|ogg)$/;
+const FILE_NAME = /^[0-9a-f-]{36}\.(mp4|mov|webm|jpg|png|webp|svg|mp3|wav|m4a|ogg)$/;
 export const MEDIA_ROUTE = "/api/media/";
 
 /** Resolves a stored file name to a path. Anything but our own generated names is refused. */

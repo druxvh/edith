@@ -5,7 +5,7 @@ import { createContext, use, useId, useState } from "react";
 import { Row, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
 import { FilePicker, TextList, ValueList } from "@/components/properties/content-form";
-import { PictureList } from "@/components/properties/picture-list";
+import { PICTURE_FILES, PictureList } from "@/components/properties/picture-list";
 import { setParam } from "@/lib/edl/edit";
 import { cn } from "@/lib/utils";
 import { graphicDef } from "@/remotion/graphics";
@@ -52,7 +52,7 @@ export function Control({ spec, value, onChange }: { spec: Field; value: Param; 
     case "table":
       return <ValueList legend={spec.label} rows={value as { label: string; value: number }[]} min={1} max={spec.max} onChange={(_, rows) => onChange(rows)} />;
     case "image":
-      return <FilePicker accept="image/png,image/jpeg,image/webp" label={spec.label} hasFile={Boolean(value)} onPicked={(src) => onChange(src)} onRemove={() => onChange("")} />;
+      return <FilePicker accept={PICTURE_FILES} label={spec.label} hasFile={Boolean(value)} onPicked={(src) => onChange(src)} onRemove={() => onChange("")} />;
     case "pictures":
       return <PictureList label={spec.label} value={value as string[]} max={spec.max} onChange={onChange} />;
     case "icon":

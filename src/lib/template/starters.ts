@@ -12,9 +12,13 @@ const IN_FRONT = "brand";
 const SOUND = "brand-sound";
 /** Cards cover the logo that stays on, so they stand in front of it. */
 const CARDS = "brand-cards";
+/** On its own, so that it can take its colour from what is behind it without touching anything else. */
+const LOGO = "brand-logo";
+export const LOGO_LAYER: Layer = { id: LOGO, kind: "graphics", name: "Logo", label: "rose" };
 export const TEMPLATE_LAYERS: Layer[] = [
   { id: CARDS, kind: "graphics", name: "Chapter cards", label: "rose" },
   { id: IN_FRONT, kind: "graphics", name: "Brand", label: "rose" },
+  LOGO_LAYER,
   { id: SOUND, kind: "sound", name: "Brand sounds", label: "rose" },
   { id: "brand-music", kind: "sound", name: "Brand music", role: "music", label: "rose" },
 ];
@@ -57,7 +61,10 @@ export function partOf(kind: string, params: Params, seconds: number, extra: { s
   const durationInFrames = Math.round(seconds * FPS);
   return { durationInFrames, still: {}, overlays: [block(kind, kind, { ...BOUND[kind], ...params }, durationInFrames)], audio: extra.sounds ?? [], ...(extra.transition && { transition: extra.transition }) };
 }
-export const cornerLogo = (params: Params = {}): OverlayBlock => ({ ...block("corner", "logo_bug", { ...BOUND.logo_bug, place: "top_right", ...params }, 180), lasts: "talk" });
+export const cornerLogo = (params: Params = {}): OverlayBlock => ({ ...block("corner", "logo_bug", { ...BOUND.logo_bug, place: "top_right", ...params }, 180), layer: LOGO, lasts: "talk" });
+/** A white logo turns dark on a pale ground, because it always takes the opposite of what is behind it. */
+export const adaptLogo = (layers: Layer[], on: boolean): Layer[] => layers.map((layer) => (layer.id === LOGO ? { ...layer, blend: on ? "difference" : undefined } : layer));
+export const adaptsLogo = (layers: Layer[]): boolean => layers.some((layer) => layer.id === LOGO && layer.blend === "difference");
 export const topicBar = (params: Params = {}): OverlayBlock => ({ ...block("topic", "topic_bar", { ...BOUND.topic_bar, ...params }, 240), layer: "brand-bar", lasts: "talk" });
 export const progressBar = (params: Params = {}): OverlayBlock => ({ ...block("progress", "progress_bar", { place: "bottom", thickness: 8, ...params }, 240), layer: "brand-progress", lasts: "video" });
 export const BAR_LAYER: Layer = { id: "brand-bar", kind: "graphics", name: "Topic bar", label: "rose" };

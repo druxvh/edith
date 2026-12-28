@@ -21,7 +21,7 @@ import { CAPTION_TEMPLATES, LOOK_NAMES, MUSIC, SOUNDS } from "@/lib/library/anim
 import { GRAPHICS } from "@/lib/library/graphics";
 import { TRANSITION_NAMES } from "@/lib/library/transitions";
 import { previewOf, shortTalk, type PreviewPart } from "@/lib/template/preview";
-import { BAR_LAYER, chapterCard, cornerLogo, cut, PART_KINDS, partOf, PROGRESS_LAYER, progressBar, sound, STARTERS, TEMPLATE_LAYERS, topicBar, type PartName, type Starter } from "@/lib/template/starters";
+import { adaptLogo, adaptsLogo, BAR_LAYER, chapterCard, cornerLogo, cut, LOGO_LAYER, PART_KINDS, partOf, PROGRESS_LAYER, progressBar, sound, STARTERS, TEMPLATE_LAYERS, topicBar, type PartName, type Starter } from "@/lib/template/starters";
 import { cn } from "@/lib/utils";
 import { MainComposition } from "@/remotion/MainComposition";
 import { graphicDef } from "@/remotion/graphics";
@@ -347,7 +347,7 @@ function ScreenPage({ template, change }: { template: BrandTemplate; change: Cha
   const toggle = (kind: string, make: () => OverlayBlock, layer = TEMPLATE_LAYERS[0]) => (on: boolean) =>
     change({ lasting: on ? [...lasting, make()] : lasting.filter((o) => !(isMotion(o) && o.props.kind === kind)), layers: layers.some((l) => l.id === layer.id) ? layers : [...layers, layer] });
   const parts: [kind: string, label: string, hint: string, make: () => OverlayBlock, layer?: typeof BAR_LAYER][] = [
-    ["logo_bug", "Logo", "Stays in its place for the whole talk", cornerLogo],
+    ["logo_bug", "Logo", "Stays in its place for the whole talk", cornerLogo, LOGO_LAYER],
     ["topic_bar", "Topic bar", "The show and the subject, along an edge", topicBar, BAR_LAYER],
     ["progress_bar", "Progress bar", "How far the video has got", progressBar, PROGRESS_LAYER],
   ];
@@ -356,6 +356,7 @@ function ScreenPage({ template, change }: { template: BrandTemplate; change: Cha
     return (
       <section key={kind} aria-label={label} className="space-y-3 border-b pb-3 last:border-b-0">
         <Switch label={label} hint={hint} checked={block !== undefined} onChange={toggle(kind, make, layer)} />
+        {block && kind === "logo_bug" && block.layer === LOGO_LAYER.id ? <Switch label="Adapt to the picture" hint="For a white logo: it turns dark on pale ground" checked={adaptsLogo(layers)} onChange={(on) => change({ layers: adaptLogo(layers, on), lasting: lasting.map((o) => (o.id === block.id && isMotion(o) ? { ...o, props: { ...o.props, params: { ...o.props.params, ...(on ? { shadow: 0, plate: "none", ink: "white" } : { shadow: 0.45 }) } } } : o)) })} /> : null}
         {block ? <PieceControls piece={block} onChange={replace} /> : null}
       </section>
     );

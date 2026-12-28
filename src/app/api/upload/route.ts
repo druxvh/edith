@@ -17,7 +17,7 @@ class TooLarge extends Error {}
 export async function POST(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
   const extension = extensionFor(contentType);
-  if (!extension) return apiError("Use an MP4, MOV or WebM video, a JPG, PNG or WebP image, or an MP3, WAV, M4A or OGG sound.", 415);
+  if (!extension) return apiError("Use an MP4, MOV or WebM video, a JPG, PNG, WebP or SVG image, or an MP3, WAV, M4A or OGG sound.", 415);
   if (!request.body) return apiError("The upload was empty.", 400);
 
   const limit = LIMITS[contentType.split("/")[0] as keyof typeof LIMITS] ?? LIMITS.image;

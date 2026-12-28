@@ -273,6 +273,7 @@ function OverlayProperties({ overlay, project }: { overlay: OverlayBlock; projec
         <SecondsRow label="Starts at" frames={startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveOverlay(p, id, frame), { mergeKey: `${id}:start` })} />
         <SecondsRow label="Lasts" frames={durationInFrames} fps={fps} min={edit.MIN_BLOCK_FRAMES} onChange={(frames) => editProject((p) => edit.trimOverlay(p, id, "end", startFrame + frames), { mergeKey: `${id}:length` })} />
         <LastsRow track="overlay" id={id} value={overlay.lasts} />
+        <Switch label="Captions wait" hint="For words on screen that say what is being said" checked={overlay.hushes === true} onChange={(on) => editProject((p) => edit.updateOverlay(p, id, (o) => ({ ...o, hushes: on || undefined }) as OverlayBlock), { label: on ? "Let the captions wait for a graphic" : "Brought the captions back" })} />
         <SelectRow label="Layer" value={overlay.layer} options={layersOf(project, "graphics").map((l) => ({ value: l.id, label: l.name }))} onChange={(layer) => editProject((p) => edit.moveOverlay(p, id, startFrame, layer))} />
         {!overlay.lasts && coversFrame(overlay) && segmentAt(project.aRollSegments, startFrame)?.still === undefined ? (
           <div className="rounded-lg bg-white/5 p-2.5 text-xs">

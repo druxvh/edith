@@ -1,7 +1,8 @@
 import type { ARollSegment, AudioBlock, Grade, Layer, OverlayBlock, TimelineProject } from "../../types/timeline";
 import type { BrandTemplate, TemplatePart, TemplateTransition } from "../../types/template";
 import { insertStill, keepLasting, NEUTRAL_GRADE, openCuts, setTransition, withSegments } from "../edl/edit";
-import { endOf, overlaps } from "../edl/blocks";
+import { endOf } from "../edl/blocks";
+import { cameraOf } from "../edl/on-camera";
 import { CARD_NAME, chaptersOf } from "../edl/chapters";
 import { layerById, normalizeLayers, videoLayer } from "../edl/layers";
 import { isStill, segmentAt, segmentEnd, sourceEnd, talkSpan } from "../edl/segments";
@@ -134,26 +135,47 @@ export function jumps(project: TimelineProject): ARollSegment[] {
   });
 }
 
-/** Someone whose name is known, and the moments they speak. */
-function people(project: TimelineProject, template: BrandTemplate): { name: string; role: string; at: number[] }[] {
+/** Someone whose name is known, and the lines they say. */
+function people(project: TimelineProject, template: BrandTemplate): { id?: string; name: string; role: string }[] {
   const named = (project.speakers ?? []).filter((s) => !/^speaker \d+$/i.test(s.name.trim()) && s.name.trim());
-  if ((project.speakers?.length ?? 0) > 1) return named.map((s) => ({ name: s.name, role: template.host?.name === s.name ? template.host.role : template.show, at: project.captions.filter((c) => c.speaker === s.id).map((c) => c.startFrame) }));
-  return template.host?.name ? [{ name: template.host.name, role: template.host.role || template.show, at: project.captions.map((c) => c.startFrame) }] : [];
+  if ((project.speakers?.length ?? 0) > 1) return named.map((s) => ({ id: s.id, name: s.name, role: s.role || (template.host?.name === s.name ? template.host.role : "") }));
+  return template.host?.name ? [{ name: template.host.name, role: template.host.role || template.show }] : [];
 }
 
 const NAMES_LAYER = "tpl-names";
+/** Shorter than this and nobody has read the name. */
+const LEAST_NAME_SECONDS = 2;
+/**
+ * A strap for each person, on the first moment that they are both talking and in the picture. It
+ * leaves when the camera does, because a name under somebody else is worse than none.
+ */
 function addNames(project: TimelineProject, template: BrandTemplate, newId: NewId): TimelineProject {
   const { names } = template;
   if (!names) return project;
+  const { fps } = project;
   const { from, to } = talkSpan(project.aRollSegments);
-  const length = Math.round(names.seconds * project.fps);
+  const wanted = Math.round(names.seconds * fps);
+  const least = Math.min(wanted, Math.round(LEAST_NAME_SECONDS * fps));
+  const camera = cameraOf(project);
   const straps: OverlayBlock[] = [];
-  for (const { name, role, at } of people(project, template)) {
-    // The first moment they speak with nothing else on the picture, a second into the talk at the earliest.
-    const free = (frame: number) => frame >= from + project.fps && frame + length <= to && [...project.overlays, ...straps].every((o) => o.lasts !== undefined || !overlaps(o, frame - 10, frame + length + 10)) && !isStill(segmentAt(project.aRollSegments, frame)!);
-    const start = at.map((frame) => frame + 8).find(free);
+  for (const { id, name, role } of people(project, template)) {
+    const says = project.captions.filter((c) => id === undefined || c.speaker === id);
+    // Without knowing the cameras, somebody who talks for a while is the best guess at who is shown.
+    const talksOn = (frame: number) => { let end = frame; for (const c of says) if (c.startFrame <= end + fps * 0.7 && c.startFrame + c.durationInFrames > end) end = c.startFrame + c.durationInFrames; return end; };
+    const others = [...project.overlays, ...straps].filter((o) => o.lasts === undefined);
+    const roomAt = (frame: number): number => {
+      if (frame < from + fps * 0.5 || isStill(segmentAt(project.aRollSegments, frame) ?? { still: {} })) return 0;
+      if (others.some((o) => o.startFrame - 10 <= frame && endOf(o) + 10 > frame)) return 0;
+      const next = Math.min(to, ...others.filter((o) => o.startFrame > frame).map((o) => o.startFrame - 10));
+      const view = camera?.(frame);
+      if (view) return view.who === id ? Math.min(view.until, next) - frame - 4 : 0;
+      return id === undefined || talksOn(frame) - frame >= fps * 2.5 ? next - frame : 0;
+    };
+    // Every few frames of what they say, because the camera often arrives a moment after the voice.
+    const moments = says.flatMap((c) => Array.from({ length: Math.ceil(c.durationInFrames / 5) }, (_, k) => c.startFrame + 6 + k * 5));
+    const start = moments.find((frame) => roomAt(frame) >= wanted) ?? moments.find((frame) => roomAt(frame) >= least);
     if (start === undefined) continue;
-    straps.push({ id: newId("overlay"), type: "lower_third", props: { heading: name, subheading: role, design: names.design }, placement: names.placement, ...(names.style && { style: names.style }), layer: NAMES_LAYER, startFrame: start, durationInFrames: length, template: template.id });
+    straps.push({ id: newId("overlay"), type: "lower_third", props: { heading: name, subheading: role, design: names.design }, placement: names.placement, ...(names.style && { style: names.style }), layer: NAMES_LAYER, startFrame: start, durationInFrames: Math.min(wanted, roomAt(start)), template: template.id });
   }
   if (straps.length === 0) return project;
   const layers = layerById(project, NAMES_LAYER) ? project.layers : project.layers.toSpliced(project.layers.indexOf(videoLayer(project)), 0, { id: NAMES_LAYER, kind: "graphics", name: "Names", role: "text" });

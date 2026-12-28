@@ -22,13 +22,14 @@ async function keyFramesOf(file: string, signal?: AbortSignal): Promise<string> 
   return copy;
 }
 
-export async function findSubject(file: string, seconds: number, signal?: AbortSignal): Promise<Subject[]> {
+/** `talking` says who speaks when, once that is known. It is worth a closer look then, because it settles who sits where. */
+export async function findSubject(file: string, seconds: number, signal?: AbortSignal, talking?: (seconds: number) => string | undefined): Promise<Subject[]> {
   let copy: string | undefined;
   try {
     // Read from the file, because phones and screen recorders do not space their pictures evenly.
     const packets = (await runMediaTool("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", file], signal)).toString().split("\n");
     const timesOf = (lines: string[]) => lines.map(Number.parseFloat).filter(Number.isFinite).sort((a, b) => a - b);
-    const closely = seconds <= LOOK_CLOSELY_SECONDS;
+    const closely = seconds <= (talking ? LOOK_CLOSELY_SECONDS * 4 : LOOK_CLOSELY_SECONDS);
     const times = timesOf(closely ? packets : packets.filter((line) => /,K/.test(line)));
 
     const kept: Buffer[] = [];
@@ -50,7 +51,7 @@ export async function findSubject(file: string, seconds: number, signal?: AbortS
     }, signal);
     // The two have to agree, or every place would be a moment too early or too late.
     if (Math.abs(count - times.length) > 2) return [];
-    return findSubjects(Buffer.concat(kept), keptAt, cuts).map(({ at, x }) => ({ at: Math.round(at * 1000) / 1000, x }));
+    return findSubjects(Buffer.concat(kept), keptAt, cuts, talking).map((subject) => ({ ...subject, at: Math.round(subject.at * 1000) / 1000 }));
   } catch (error) {
     // Framing is a nicety. A clip that cannot be looked at is still edited.
     if (!signal?.aborted) console.warn("Could not look for the speaker", error instanceof Error ? error.message : error);

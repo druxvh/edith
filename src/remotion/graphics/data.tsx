@@ -5,6 +5,7 @@ import { define, field } from "./define";
 import { iconFor } from "./icons";
 import { alpha, clamp01, hash, inkOn, tone, useGraphic, useSurface } from "./kit";
 import { landDots, onGlobe, placeFrom, type Vector } from "./land";
+import { nth } from "../fx/colour";
 import { decimalsOf, fit, hue, mix, smoothPath, written } from "./material";
 
 /** Numbers worth looking at. Every one is drawn from what is typed in, so it is never a stock picture. */
@@ -111,7 +112,7 @@ export const activityRings = define({
               const r = 148 - wide / 2 - i * (wide + 5);
               const t = ease("spring", (seconds - 0.25 - i * 0.16) / 1.5);
               const share = Math.max(0, (ring.value / 100) * t);
-              const base = hue(paint, i * spread);
+              const base = nth(palette, paint, i, spread);
               const steps = Math.max(2, Math.ceil(share * 60));
               const point = (s: number): [number, number] => [Math.sin(s * Math.PI * 2) * r, -Math.cos(s * Math.PI * 2) * r];
               const [ex, ey] = point(share);
@@ -135,7 +136,7 @@ export const activityRings = define({
               const t = ease("swift", (seconds - 0.35 - i * 0.16) / 1.3);
               return (
                 <div key={i} style={{ opacity: clamp01(t * 2), transform: `translateX(${u((1 - t) * 40)}px)` }}>
-                  <div style={{ ...body, fontSize: u(28), lineHeight: 1.2, display: "flex", alignItems: "center", gap: u(12) }}><span style={{ width: u(16), height: u(16), borderRadius: "50%", background: hue(paint, i * spread) }} />{ring.label}</div>
+                  <div style={{ ...body, fontSize: u(28), lineHeight: 1.2, display: "flex", alignItems: "center", gap: u(12) }}><span style={{ width: u(16), height: u(16), borderRadius: "50%", background: nth(palette, paint, i, spread) }} />{ring.label}</div>
                   <div style={{ ...numeric, fontSize: u(66), lineHeight: 1.1 }}>{written(ring.value * t, decimalsOf(ring.value))}{suffix}</div>
                 </div>
               );

@@ -562,6 +562,8 @@ const overlayBase = {
   layer: z.string().min(1),
   /** What the speaker's picture does while this is on screen. */
   stage: StageSchema.optional(),
+  /** Captions wait while this is on screen, because it says the same. */
+  hushes: z.boolean().optional(),
   transform: TransformSchema.optional(),
   keyframes: z.partialRecord(z.enum(TRANSFORM_KEYS), z.array(KeyframeSchema)).optional(),
   motion: MotionSchema.optional(),
@@ -725,10 +727,21 @@ export const CaptionWordSchema = z.object({
 export type CaptionWord = z.infer<typeof CaptionWordSchema>;
 
 /** From this moment of the clip, in seconds, the person to look at is `x` of the way across, from 0 to 1. */
-export const SubjectSchema = z.object({ at: z.number().nonnegative(), x: z.number().min(0).max(1) });
+export const SubjectSchema = z.object({
+  at: z.number().nonnegative(),
+  x: z.number().min(0).max(1),
+  /** Which camera this is. The same number means the same view of the room. */
+  angle: z.number().int().nonnegative().optional(),
+});
 export type Subject = z.infer<typeof SubjectSchema>;
 
-export const SpeakerSchema = z.object({ id: z.string().min(1), name: itemName, color: zColor() });
+export const SpeakerSchema = z.object({
+  id: z.string().min(1),
+  name: itemName,
+  color: zColor(),
+  /** What they do, for name straps and credits. */
+  role: z.string().max(80).optional(),
+});
 export type Speaker = z.infer<typeof SpeakerSchema>;
 
 export const CaptionBlockSchema = z.object({

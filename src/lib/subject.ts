@@ -32,8 +32,12 @@ interface Angle {
   spots: Spot[];
 }
 
-/** `cuts` are pictures already known to start a new shot. Others are found by how much the picture jumps. */
-export function findSubjects(pictures: Uint8Array, times: number[], cuts: ReadonlySet<number> = new Set()): Subject[] {
+/**
+ * `cuts` are pictures already known to start a new shot. Others are found by how much the picture
+ * jumps. `talking` says who speaks at a moment, once that is known: then a shot of two people
+ * looks at the one of them who is talking.
+ */
+export function findSubjects(pictures: Uint8Array, times: number[], cuts: ReadonlySet<number> = new Set(), talking?: (seconds: number) => string | undefined): Subject[] {
   const count = Math.min(times.length, Math.floor(pictures.length / SAMPLE_BYTES));
   const at = (frame: number, plane: 0 | 1 | 2, i: number) => pictures[frame * SAMPLE_BYTES + plane * PIXELS + i];
 
@@ -122,7 +126,41 @@ export function findSubjects(pictures: Uint8Array, times: number[], cuts: Readon
   };
   for (const angle of angles) angle.spots = look(angle.frames).filter((spot) => spot.weight > ENOUGH);
 
+  /**
+   * Where each person sits in a shot of two. Whoever talks moves more than they do while they
+   * listen, so each of them gets the place that comes alive with their voice. Who the two are
+   * shows as well: this camera is used more than usual while either of them talks.
+   */
+  const seats = new Map<Angle, Map<string, number>>();
+  if (talking) {
+    const heard = angles.map((angle) => Map.groupBy(angle.frames, (f) => talking(times[f])));
+    const people = [...new Set(heard.flatMap((said) => [...said.keys()]))].filter((who) => who !== undefined);
+    const talks = (said: (typeof heard)[number] | undefined) => people.reduce((sum, who) => sum + (said?.get(who)?.length ?? 0), 0);
+    const all = heard.reduce((sum, said) => sum + talks(said), 0);
+    angles.forEach((angle, k) => {
+      const places = angle.spots.slice(0, 2);
+      if (places.length < 2) return;
+      const here = people
+        .map((who) => ({ who, frames: heard[k].get(who) ?? [], more: (heard[k].get(who)?.length ?? 0) / Math.max(1, talks(heard[k])) / (heard.reduce((sum, said) => sum + (said.get(who)?.length ?? 0), 0) / Math.max(1, all)) }))
+        .filter(({ frames, more }) => frames.length >= 3 && more > 1.2)
+        .sort((x, y) => y.more - x.more)
+        .slice(0, 2);
+      if (here.length < 2) return;
+      /** How much of the liveliness is at the first place while somebody talks. */
+      const [one, two] = here.map(({ frames }) => {
+        const lively = look(frames);
+        const [p, q] = places.map((place) => Math.max(1, ...lively.filter((s) => Math.abs(s.x - place.x) < 0.14).map((s) => s.weight)));
+        return p / (p + q);
+      });
+      if (Math.abs(one - two) > 0.03) seats.set(angle, new Map([[here[0].who, places[one > two ? 0 : 1].x], [here[1].who, places[one > two ? 1 : 0].x]]));
+    });
+  }
+
   const track: Subject[] = [];
+  const push = (frame: number, x: number, angle: number) => {
+    const rounded = Math.round(x * 100) / 100;
+    if (track.at(-1)?.x !== rounded || track.at(-1)?.angle !== angle) track.push({ at: times[frame], x: rounded, angle });
+  };
   for (const shot of shots) {
     const [first, second] = shot.angle!.spots;
     let x = first?.x ?? 0.5;
@@ -132,11 +170,18 @@ export function findSubjects(pictures: Uint8Array, times: number[], cuts: Readon
       const lively = (spot: Spot) => Math.max(0, ...here.filter((s) => Math.abs(s.x - spot.x) < 0.14).map((s) => s.weight));
       if (lively(second) > lively(first) * 1.5) x = second.x;
     }
-    const rounded = Math.round(x * 100) / 100;
-    if (track.at(-1)?.x !== rounded) track.push({ at: times[shot.frames[0]], x: rounded });
+    const angle = angles.indexOf(shot.angle!);
+    const own = seats.get(shot.angle!);
+    // Whoever has no seat here is off camera, and the picture stays with the one it was on.
+    let now = x;
+    shot.frames.forEach((f, i) => {
+      const seat = own?.get(talking?.(times[f]) ?? "");
+      if (seat !== undefined) now = seat;
+      if (i === 0 || own) push(f, now, angle);
+    });
   }
   // Always looking at the middle is what happens without any of this.
-  return track.every((subject) => subject.x === 0.5) ? [] : track;
+  return angles.length < 2 && track.every((subject) => subject.x === 0.5) ? [] : track;
 }
 
 /** How much one picture jumps from the one before, on the same scale for every clip. */
