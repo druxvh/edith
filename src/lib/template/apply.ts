@@ -51,11 +51,22 @@ const layerIn = (id: string) => (id.startsWith("tpl-") ? id : `tpl-${id}`);
 /** Takes away whatever a template added, and the layers it made if nothing else is on them. */
 export function removeTemplate(project: TimelineProject): TimelineProject {
   const kept = project.aRollSegments.filter((s) => !s.template);
+  /**
+   * Something made by hand that begins on the last frames of a card, and goes on over the talk,
+   * would go with the card. It waits for the talk instead.
+   */
+  const saved = <T extends { startFrame: number; durationInFrames: number; lasts?: unknown }>(block: T): T => {
+    const on = block.lasts ? undefined : segmentAt(project.aRollSegments, block.startFrame);
+    if (!on?.template) return block;
+    const next = project.aRollSegments.slice(project.aRollSegments.indexOf(on)).find((s) => !s.template);
+    const left = next ? block.startFrame + block.durationInFrames - next.startFrame : 0;
+    return left > block.durationInFrames * 0.4 ? { ...block, startFrame: next!.startFrame, durationInFrames: left } : block;
+  };
   const cleared: TimelineProject = {
     ...project,
-    overlays: project.overlays.filter((o) => !o.template),
+    overlays: project.overlays.filter((o) => !o.template).map(saved),
     transitions: project.transitions.filter((t) => !t.template),
-    ...(project.audio && { audio: project.audio.filter((a) => !a.template) }),
+    ...(project.audio && { audio: project.audio.filter((a) => !a.template).map(saved) }),
   };
   return withoutSpare(kept.length > 0 && kept.length < project.aRollSegments.length ? withSegments(cleared, kept) : cleared);
 }
@@ -173,7 +184,8 @@ function addNames(project: TimelineProject, template: BrandTemplate, newId: NewI
     };
     // Every few frames of what they say, because the camera often arrives a moment after the voice.
     const moments = says.flatMap((c) => Array.from({ length: Math.ceil(c.durationInFrames / 5) }, (_, k) => c.startFrame + 6 + k * 5));
-    const start = moments.find((frame) => roomAt(frame) >= wanted) ?? moments.find((frame) => roomAt(frame) >= least);
+    // Early matters more than long: people want to know who it is when they first hear them.
+    const start = moments.find((frame) => roomAt(frame) >= wanted * 0.65) ?? moments.find((frame) => roomAt(frame) >= least);
     if (start === undefined) continue;
     straps.push({ id: newId("overlay"), type: "lower_third", props: { heading: name, subheading: role, design: names.design }, placement: names.placement, ...(names.style && { style: names.style }), layer: NAMES_LAYER, startFrame: start, durationInFrames: Math.min(wanted, roomAt(start)), template: template.id });
   }

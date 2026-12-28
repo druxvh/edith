@@ -47,13 +47,19 @@ export function cameraOf(project: Source): ((frame: number) => View) | null {
     if (usual[0] && usual[0].more > 1.1) owners.set(angle, usual[0].who);
   }
 
-  return (frame) => {
+  const angleOn = (frame: number) => subject[angleAt(subject, secondsAt(frame))]?.angle;
+  const view = (frame: number): View => {
     const clip = segmentAt(clips, frame);
     if (!clip || isStill(clip)) return { who: undefined, until: clip ? segmentEnd(clip) : frame + 1 };
     const i = angleAt(subject, secondsAt(frame));
     const angle = subject[i]?.angle;
     const next = subject.slice(i + 1).find((s) => s.angle !== angle);
     const cut = next && next.at * fps < clip.sourceStartFrame + clip.durationInFrames * speedOf(clip) ? sourceToTimelineExact([clip], Math.round(next.at * fps)) : null;
-    return { who: angle === undefined ? undefined : owners.get(angle), until: cut ?? segmentEnd(clip) };
+    const who = angle === undefined ? undefined : owners.get(angle);
+    if (cut !== null) return { who, until: cut };
+    // Where words were cut out of a shot, the picture jumps but stays on the same person.
+    const after = clips[clips.indexOf(clip) + 1];
+    return { who, until: after && !isStill(after) && angle !== undefined && angleOn(after.startFrame) === angle ? view(after.startFrame).until : segmentEnd(clip) };
   };
+  return view;
 }

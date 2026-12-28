@@ -138,13 +138,30 @@ export interface BesidePicture {
   ink?: string;
 }
 
-export function KineticCaptions({ captions, override: chosen, speakers, beside }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; beside?: BesidePicture }) {
+export interface CaptionPlace {
+  beside?: BesidePicture;
+  /** The picture is still on its way before this frame, and words would stand half on it. */
+  clearFrom?: number;
+}
+
+/** `placeAt` says where words belong at a frame, when the picture leaves part of the frame free. */
+export function KineticCaptions({ captions, override: chosen, speakers, placeAt }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; placeAt?: (frame: number) => CaptionPlace }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const theme = useTheme();
   const { u, portrait, width, height } = useCanvas();
   const { fonts, card } = theme;
+  const caption = captions.find((block) => frame >= block.startFrame && frame < block.startFrame + block.durationInFrames);
+  if (!caption) return null;
   const plain = captionSettings(theme, chosen);
+  const local = frame - caption.startFrame;
+  const chunks = splitEvenly(caption.words, plain.maxWords);
+  let chunkIndex = 0;
+  while (chunkIndex + 1 < chunks.length && chunks[chunkIndex + 1][0].from <= local) chunkIndex += 1;
+  const chunk = chunks[chunkIndex];
+  // Settled once for each line, by where the picture is half way through it, so that nothing moves while it is read.
+  const { beside, clearFrom } = placeAt?.(caption.startFrame + Math.floor((chunk[0].from + (chunks[chunkIndex + 1]?.[0].from ?? caption.durationInFrames)) / 2)) ?? {};
+  const clear = clearFrom === undefined ? 1 : clamp01((frame - clearFrom + 4) / 5);
   // On a pale ground, white words with a shadow would be a smudge. A style with a surface of its own reads anywhere.
   const onGround = beside?.ink !== undefined && !plain.ownBackdrop && !plain.backdrop;
   const override: CaptionOverride | undefined = onGround ? { ...chosen, color: beside.ink, highlight: theme.palette.accent, shadow: 0, outline: 0, glow: 0 } : chosen;
@@ -153,17 +170,10 @@ export function KineticCaptions({ captions, override: chosen, speakers, beside }
   const face = style.typeface ? typeface(style.typeface, style.fontWeight, style.italic) : null;
   const serif = mode === "serif_mix" ? typeface("instrument-serif", 400, true) : null;
 
-  const caption = captions.find((block) => frame >= block.startFrame && frame < block.startFrame + block.durationInFrames);
-  if (!caption) return null;
   const voice = override?.bySpeaker ? speakers?.find((s) => s.id === caption.speaker)?.color : undefined;
   const highlight = voice ?? style.highlight;
   const activeColor = voice ? (mode === "pill" ? inkFor(voice) : voice) : style.activeColor;
 
-  const local = frame - caption.startFrame;
-  const chunks = splitEvenly(caption.words, style.maxWords);
-  let chunkIndex = 0;
-  while (chunkIndex + 1 < chunks.length && chunks[chunkIndex + 1][0].from <= local) chunkIndex += 1;
-  const chunk = chunks[chunkIndex];
   // The active word is the last one to have started, so the highlight never drops out between words.
   let active = 0;
   while (active + 1 < chunk.length && chunk[active + 1].from <= local) active += 1;
@@ -399,7 +409,7 @@ export function KineticCaptions({ captions, override: chosen, speakers, beside }
   const words = chunk.map(drawWord);
   const across = beside ? undefined : override?.width !== undefined ? width * override.width : style.align === "center" ? undefined : u(portrait ? 920 : 1400);
   return (
-    <AbsoluteFill style={{ alignItems: "center", ...place, ...(beside && { left: `${beside.from * 100}%`, width: `${(beside.to - beside.from) * 100}%` }), pointerEvents: "none" }}>
+    <AbsoluteFill style={{ alignItems: "center", ...place, ...(beside && { left: `${beside.from * 100}%`, width: `${(beside.to - beside.from) * 100}%` }), ...(clear < 1 && { opacity: clear }), pointerEvents: "none" }}>
       <div style={{ display: "flex", flexShrink: 0, width: across, justifyContent: { left: "flex-start", center: "center", right: "flex-end" }[style.align], transform: style.offset !== 0 && !beside ? `translateX(${style.offset * width}px)` : undefined }}>
         <div data-captions style={style.position === undefined ? undefined : { transform: "translateY(-50%)", flexShrink: 0 }}>
           <div style={style.tilt !== 0 ? { rotate: `${style.tilt}deg` } : undefined}>

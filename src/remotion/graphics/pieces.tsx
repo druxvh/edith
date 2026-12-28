@@ -4,6 +4,7 @@ import { ease } from "../../lib/edl/animate";
 import { typeface } from "../typefaces";
 import { define, field, type GraphicDef, type Offers } from "./define";
 import { alpha, clamp01, hash, inkOn, tone, useGraphic } from "./kit";
+import { iconFor } from "./icons";
 import { decimalsOf, hue, mix, written } from "./material";
 
 /** Titles and figures that come in pieces: tiles that flip, digits that count in, letters in a crowd, a price that draws itself. And three small interfaces that do one thing. */
@@ -882,13 +883,67 @@ export const promptPill = define({
   },
 });
 
+/** Which icon belongs to which word, in their order. */
+const ICON_KEYS = ["first", "second", "third", "fourth", "fifth", "sixth"] as const;
+
+/** A few things that are named one after another, each landing with its word. */
+export const iconRow = define({
+  name: "Icons with words",
+  category: "Data",
+  seconds: 5,
+  layout: "free",
+  fields: {
+    words: field.list("Words", ["Record", "Edit", "Share"], 6, "Word"),
+    first: field.icon("First icon", "mic"),
+    second: field.icon("Second icon", "wand"),
+    third: field.icon("Third icon", "megaphone"),
+    fourth: field.icon("Fourth icon", "heart"),
+    fifth: field.icon("Fifth icon", "star"),
+    sixth: field.icon("Sixth icon", "check"),
+    gap: field.number("Time between", 0.4, 0, 3, 0.05, "s"),
+    across: field.number("In a row", 3, 1, 6, 1),
+    size: field.number("Size", 300, 140, 520, 5),
+    look: field.choice("Tiles", "card", [["card", "Cards"], ["solid", "In colour"], ["glass", "Glass"]]),
+    color: field.color("Colour", "accent"),
+  },
+  Component: ({ words, gap, across, size, look, color, ...icons }) => {
+    const { seconds, exit, u, palette, card, heading, textIn, portrait } = useGraphic();
+    const paint = tone(palette, color);
+    const said = words.map((word, i) => ({ word: word.trim(), icon: icons[ICON_KEYS[i]] })).filter(({ word }) => word !== "").slice(0, 6);
+    const columns = Math.min(across, said.length, portrait ? 3 : 6);
+    const side = Math.min(size, ((portrait ? 960 : 1760) - (columns - 1) * size * 0.09) / Math.max(1, columns));
+    const ink = look === "solid" ? inkOn(palette, color) : look === "glass" ? "#FFFFFF" : palette.text;
+    const ground: CSSProperties = look === "solid" ? { background: paint } : look === "glass" ? { background: "rgba(255,255,255,0.16)", backdropFilter: `blur(${u(22)}px) saturate(1.5)`, WebkitBackdropFilter: `blur(${u(22)}px) saturate(1.5)`, boxShadow: `inset 0 0 0 ${u(2)}px rgba(255,255,255,0.28)` } : { background: palette.surface, boxShadow: card.shadow === "none" ? undefined : card.shadow };
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, columns)}, ${u(side)}px)`, gap: u(side * 0.09), opacity: 1 - exit }}>
+        {said.map(({ word, icon }, i) => {
+          const since = seconds - i * gap;
+          const t = ease("spring", since / 0.7);
+          const Icon = iconFor(icon);
+          // Long words get smaller, so that every tile keeps its size.
+          const em = Math.min(side * 0.15, (side * 0.84) / Math.max(1, word.length * 0.56));
+          return (
+            <div key={i} style={{ position: "relative", width: u(side), height: u(side), borderRadius: u(card.radius === 0 ? 0 : side * 0.14), display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: u(side * 0.1), opacity: clamp01(since * 6), transform: `translateY(${u((1 - t) * side * 0.24).toFixed(2)}px) scale(${(0.8 + t * 0.2).toFixed(4)})`, ...ground }}>
+              <Icon size={u(side * 0.38)} strokeWidth={1.9} color={look === "card" ? paint : ink} aria-hidden="true" style={{ transform: `rotate(${((1 - t) * -14).toFixed(2)}deg)` }} />
+              <span style={{ ...heading, position: "relative", color: textIn(ink), fontSize: u(em), lineHeight: 1.05, textWrap: "nowrap", textTransform: "none" }}>{word}</span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  },
+});
+
 export const GRAPHICS: Record<string, GraphicDef> = {
+  icon_row: iconRow,
   giant_title: giantTitle, tile_swap: tileSwap, letter_field: letterField,
   figure_row: figureRow, share_price: sharePrice,
   year_roll: yearRoll, task_pill: taskPill, prompt_pill: promptPill,
 };
 
 export const OFFERS: Offers = [
+  ["icon_row", { stage: "dim" }],
+  ["icon_row", { name: "Icons in colour", params: { words: ["Morning", "Noon", "Night"], first: "sun", second: "cloud", third: "moon", look: "solid" }, stage: "blur" }],
   ["giant_title"],
   ["giant_title", { name: "Giant word, then small", params: { count: "", title: "Listen closer", face: "heavy", line: "A show about paying attention", ground: "#E8E8E0", ink: "#101010", way: "right" } }],
   ["giant_title", { name: "Giant serif, then small", params: { title: "Three things we kept", face: "serif", ground: "#F6DCCB", ink: "#E4643C" } }],

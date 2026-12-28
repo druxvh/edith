@@ -128,6 +128,18 @@ describe("chapter cards", () => {
     expect(again.chapter!.durationInFrames).toBe(template.chapter!.durationInFrames);
   });
 
+  it("leave a graphic alone that begins on the end of a card", () => {
+    const dressed = put(carded[0], story);
+    const card = dressed.aRollSegments.findLast((s) => s.name === "Chapter")!;
+    const mine = addOverlay(dressed, { type: "text", placement: "center", props: { text: "By hand", size: 40, align: "center", font: "body", background: "none", shadow: false } }, card.startFrame + card.durationInFrames - 3, "mine", { durationInFrames: 60, newLayer: "own" })!;
+    const again = put(carded[0], mine);
+    sound(again);
+    const kept = again.overlays.find((o) => o.id === "mine");
+    expect(kept).toMatchObject({ durationInFrames: 57 });
+    const after = again.aRollSegments.findLast((s) => s.name === "Chapter")!;
+    expect(kept!.startFrame).toBe(after.startFrame + after.durationInFrames);
+  });
+
   it("go on a video without a template as ordinary clips", () => {
     const dressed = putChapterCards(story, chapterCard("giant_title", {}, 2.4), ids());
     sound(dressed);

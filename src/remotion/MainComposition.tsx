@@ -11,7 +11,7 @@ import { CanvasReset, canvasStyle } from "./canvas";
 import { ARollStage } from "./components/ARollStage";
 import { ARollTrack } from "./components/ARollTrack";
 import { Backdrop } from "./components/Backdrop";
-import { KineticCaptions, type BesidePicture } from "./components/KineticCaptions";
+import { KineticCaptions, type CaptionPlace } from "./components/KineticCaptions";
 import { OverlayLayer } from "./components/OverlayLayer";
 import { SoundTrack } from "./components/SoundTrack";
 import { Adjustment, LayerEffects } from "./effects/stack";
@@ -27,11 +27,14 @@ const NO_AUDIO: AudioBlock[] = [];
 
 /** A look with a light ground needs dark words where they stand on it instead of on the picture. */
 const LIGHT_GROUNDS = new Set(["look", "grid", "dots", "waves"]);
-function besideAt(cues: StageCue[], caption: CaptionBlock | undefined, ink: string | undefined): BesidePicture | undefined {
-  if (!caption) return undefined;
-  // Asked once for each caption, a little into it, so that a line never moves while it is read.
-  const stage = cues.findLast((cue) => cue.startFrame <= caption.startFrame + Math.min(12, caption.durationInFrames / 2))?.stage;
-  return stage === "left" ? { from: 0.51, to: 0.98, ink } : stage === "right" ? { from: 0.02, to: 0.49, ink } : undefined;
+/** Frames the picture needs to get out of the way of the words, or back under them. */
+const MOVES_FOR = 11;
+const sideOf = (stage: StageCue["stage"] | undefined) => (stage === "left" || stage === "right" ? stage : null);
+function placeAt(cues: StageCue[], frame: number, ink: string | undefined): CaptionPlace {
+  const now = cues.findLastIndex((cue) => cue.startFrame <= frame);
+  const side = sideOf(cues[now]?.stage);
+  const clearFrom = now > 0 && sideOf(cues[now - 1].stage) !== side ? cues[now].startFrame + MOVES_FOR : undefined;
+  return { ...(side && { beside: side === "left" ? { from: 0.51, to: 0.98, ink } : { from: 0.02, to: 0.49, ink } }), clearFrom };
 }
 
 function CaptionLayer({ captions, covering, style, speakers, cues, light }: { captions: CaptionBlock[]; covering: OverlayBlock[]; style?: CaptionOverride; speakers?: Speaker[]; cues: StageCue[]; light: boolean }) {
@@ -41,9 +44,8 @@ function CaptionLayer({ captions, covering, style, speakers, cues, light }: { ca
   // A full-frame statement already shows the spoken words, so captions step aside for it.
   const covered = covering.some((o) => frame >= o.startFrame && frame < o.startFrame + o.durationInFrames);
   if (covered) return null;
-  const caption = captions.find((block) => frame >= block.startFrame && frame < block.startFrame + block.durationInFrames);
   // In a tall frame the picture takes the whole width, so there is no side to go to.
-  return <KineticCaptions captions={captions} override={style} speakers={speakers} beside={width > height ? besideAt(cues, caption, light ? palette.text : undefined) : undefined} />;
+  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={width > height ? (at) => placeAt(cues, at, light ? palette.text : undefined) : undefined} />;
 }
 
 /** The same footage, soft and enlarged, filling what the picture leaves empty. */
