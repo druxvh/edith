@@ -3,7 +3,7 @@ import { sampleProject } from "../../data/sample-project";
 import { BrandTemplateSchema, type BrandTemplate } from "../../types/template";
 import { TimelineProjectSchema, type TimelineProject } from "../../types/timeline";
 import { setChapters } from "../edl/chapters";
-import { addOverlay, deleteSegment, withSegments } from "../edl/edit";
+import { addOverlay, deleteSegment, NEUTRAL_GRADE, withSegments } from "../edl/edit";
 import { isStill, packSegments, talkSpan, totalDuration } from "../edl/segments";
 import { applyTemplate, factsFor, filled, putChapterCards, removeTemplate } from "./apply";
 import { collectTemplate, templateParts } from "./collect";
@@ -104,6 +104,21 @@ it("saves a video made by hand as a template", () => {
   project = addOverlay(project, { type: "text", placement: "center", props: { text: `Now: ${project.title}`, size: 40, align: "center", font: "body", background: "none", shadow: false } }, 10, "mine", { durationInFrames: 60 })!;
   const saved = collectTemplate(project, { id: "x", name: "Mine", now: 3, known: made[0] });
   expect(JSON.stringify(saved.intro)).toContain("Now: {title}");
+});
+
+it("gives a video its own look back, but not what was changed since", () => {
+  const graded = made.find((t) => t.grade)!;
+  const first = plain.aRollSegments[0].id;
+  const start = { ...plain, theme: { accent: "#123456" }, captionStyle: { mode: "pop" as const }, aRollSegments: plain.aRollSegments.map((s) => (s.id === first ? { ...s, grade: { ...NEUTRAL_GRADE, exposure: 0.2 } } : s)) };
+  const dressed = put(graded, start);
+  expect(dressed.activePresetId).toBe(graded.look);
+  expect(dressed.aRollSegments.find((s) => s.id === first)!.grade).toMatchObject({ exposure: 0.2, look: "none" });
+  expect(removeTemplate(dressed)).toEqual(removeTemplate(put(made[0], dressed)));
+  const off = removeTemplate(TimelineProjectSchema.parse(JSON.parse(JSON.stringify(dressed))));
+  expect(off).toMatchObject({ activePresetId: plain.activePresetId, theme: { accent: "#123456" }, captionStyle: { mode: "pop" } });
+  expect(off.aRollSegments.map((s) => s.grade?.exposure ?? null)).toEqual(start.aRollSegments.map((s) => s.grade?.exposure ?? null));
+  expect(off).not.toHaveProperty("dressed");
+  expect(removeTemplate({ ...dressed, captionStyle: { mode: "box" } })).toMatchObject({ activePresetId: plain.activePresetId, captionStyle: { mode: "box" } });
 });
 
 describe("chapter cards", () => {

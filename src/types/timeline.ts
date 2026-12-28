@@ -857,6 +857,9 @@ export const BACKDROPS = ["look", "blur", "aurora", "grid", "dots", "dither", "w
 export const BackdropSchema = z.enum(BACKDROPS);
 export type Backdrop = z.infer<typeof BackdropSchema>;
 
+/** What a brand template sets for the whole video. */
+const DressSchema = z.object({ activePresetId: PresetIdSchema, theme: ThemeOverrideSchema.optional(), captionStyle: CaptionOverrideSchema.optional() });
+
 export const TimelineProjectSchema = z.object({
   id: z.string().min(1),
   title: z.string(),
@@ -890,6 +893,8 @@ export const TimelineProjectSchema = z.object({
   follow: z.boolean().optional(),
   /** Loudness of the original recording, one base64 byte per 1/30 s. Drives sound-reactive graphics. */
   loudness: z.string().optional(),
+  /** How the video looked before a brand template, and what the template made of it, so that it can be taken off again. */
+  dressed: z.object({ before: DressSchema, after: DressSchema, grade: GradeSchema.optional() }).optional(),
 });
 export type TimelineProject = z.infer<typeof TimelineProjectSchema>;
 

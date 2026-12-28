@@ -33,7 +33,7 @@ export const HOW_INDIA_PAYS: Demo = {
   about: "Ten minutes at a dinner table, cut to five. The intro, chapters, logo and music all come from one brand template.",
   seconds: 291,
   thumb: "/demo/how-india-pays.jpg",
-  still: 1350,
+  still: 1404,
   credit: { short: "Footage: WTF, Nikhil Kamath.", url: "https://youtu.be/hBvInWQWpZ0" },
   footage: "/demo/how-india-pays.mp4",
   removed: 323,

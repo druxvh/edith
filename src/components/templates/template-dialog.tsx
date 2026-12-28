@@ -85,7 +85,7 @@ function Editor({ start, asking, onStay, onChanged, onClose }: { start: BrandTem
       <div className="flex min-h-0 flex-1 max-md:flex-col">
         <Preview template={template} page={page} onPage={setPage} />
         <div className="flex min-h-0 flex-1 flex-col md:w-[22rem] md:flex-none md:border-l">
-          <nav aria-label="Parts of the template" className="flex shrink-0 gap-0.5 overflow-x-auto border-b p-1.5 [scrollbar-width:none]">
+          <nav aria-label="Parts of the template" className="flex shrink-0 flex-wrap gap-0.5 border-b p-1.5">
             {PAGES.map((name) => <button key={name} type="button" aria-current={name === page} onClick={() => setPage(name)} className={cn("h-7 shrink-0 rounded-md px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring", name === page ? "bg-white/14 text-white" : "text-muted-foreground hover:bg-white/6 hover:text-foreground")}>{name}</button>)}
           </nav>
           <div key={page} className="thin-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -205,7 +205,8 @@ function ShowPage({ template, change }: { template: BrandTemplate; change: Chang
   const from = (starter: Starter) => {
     const { about: _about, name: _name, ...look } = starter;
     // Everything about how it looks, and nothing about whose it is.
-    change({ captions: undefined, grade: undefined, intro: undefined, chapter: undefined, outro: undefined, names: undefined, cuts: undefined, ...look });
+    const ownMusic = template.music && !MUSIC.some((m) => m.src === template.music!.src) ? template.music : undefined;
+    change({ captions: undefined, grade: undefined, intro: undefined, chapter: undefined, outro: undefined, names: undefined, cuts: undefined, ...look, music: ownMusic ?? look.music });
   };
   return (
     <>

@@ -48,8 +48,24 @@ export function filled<T>(value: T, facts: Facts): T {
 /** Id a template's layer has inside a video. */
 const layerIn = (id: string) => (id.startsWith(BRAND_PREFIX) ? id : `${BRAND_PREFIX}${id}`);
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Gives the video back its own look, colours and captions, except for what has been changed since the template went on. */
+function undressed(project: TimelineProject): TimelineProject {
+  const { dressed, ...rest } = project;
+  if (!dressed) return project;
+  const { before, after, grade } = dressed;
+  return {
+    ...rest,
+    ...(rest.activePresetId === after.activePresetId && { activePresetId: before.activePresetId }),
+    ...(same(rest.theme, after.theme) && { theme: before.theme }),
+    ...(same(rest.captionStyle, after.captionStyle) && { captionStyle: before.captionStyle }),
+    ...(grade && { aRollSegments: rest.aRollSegments.map((s) => (same(s.grade, grade) ? { ...s, grade: undefined } : s)) }),
+  };
+}
+
 /** Takes away whatever a template added, and the layers it made if nothing else is on them. */
-export function removeTemplate(project: TimelineProject): TimelineProject {
+export function removeTemplate(worn: TimelineProject): TimelineProject {
+  const project = undressed(worn);
   const kept = project.aRollSegments.filter((s) => !s.template);
   /**
    * Something made by hand that begins on the last frames of a card, and goes on over the talk,
@@ -197,8 +213,12 @@ function addNames(project: TimelineProject, template: BrandTemplate, newId: NewI
 export function applyTemplate(start: TimelineProject, template: BrandTemplate, facts: Facts, newId: NewId): TimelineProject {
   const own = { template, facts, newId };
   const grade: Grade | undefined = template.grade && { ...NEUTRAL_GRADE, look: template.grade, lookAmount: 0.8 };
-  let project: TimelineProject = { ...removeTemplate(start), activePresetId: template.look, theme: template.theme, captionStyle: template.captions };
-  if (grade) project = { ...project, aRollSegments: project.aRollSegments.map((s) => (isStill(s) ? s : { ...s, grade })) };
+  const bare = removeTemplate(start);
+  const { activePresetId, theme, captionStyle } = bare;
+  const after = { activePresetId: template.look, theme: template.theme, captionStyle: template.captions };
+  let project: TimelineProject = { ...bare, ...after, dressed: { before: { activePresetId, theme, captionStyle }, after, ...(grade && { grade }) } };
+  // A clip that was graded by hand keeps its colours.
+  if (grade) project = { ...project, aRollSegments: project.aRollSegments.map((s) => (isStill(s) || s.grade ? s : { ...s, grade })) };
   project = withLayersOf(project, template);
   if (template.chapter) project = addChapterCards(project, template.chapter, own);
   if (template.cuts) {

@@ -399,7 +399,7 @@ function Sound({ block, ppf, height, level }: { block: AudioBlock; ppf: number; 
   const width = block.durationInFrames * ppf;
   const fade = (frames: number) => Math.min(width, frames * ppf);
   return (
-    <Block track="audio" id={block.id} start={block.startFrame} frames={block.durationInFrames} ppf={ppf} label={blockLabel(project, { track: "audio", id: block.id })} description={`Sound: ${block.name}, starts at ${formatTimecode(block.startFrame, project.fps)}`} badges={[block.repeat ? "repeats" : null, block.turns ? "changes with the chapters" : null, block.duck ? "dips under speech" : null].filter(Boolean).join(", ") || undefined}>
+    <Block track="audio" id={block.id} start={block.startFrame} frames={block.durationInFrames} ppf={ppf} label={blockLabel(project, { track: "audio", id: block.id })} description={`Sound: ${block.name}, starts at ${formatTimecode(block.startFrame, project.fps)}`} badges={block.turns ? undefined : [block.repeat ? "repeats" : null, block.duck ? "dips under speech" : null].filter(Boolean).join(", ") || undefined}>
       {turns.map((turn, i) => <TurnWave key={i} turn={turn} fps={project.fps} ppf={ppf} height={height} gain={block.volume * level * turn.level} repeat={block.repeat ?? false} named={i > 0} />)}
       {block.fadeInFrames > 0 ? <span className="absolute inset-y-0 left-0 bg-black/45 [clip-path:polygon(0_0,100%_0,0_100%)]" style={{ width: fade(block.fadeInFrames) }} /> : null}
       {block.fadeOutFrames > 0 ? <span className="absolute inset-y-0 right-0 bg-black/45 [clip-path:polygon(0_0,100%_0,100%_100%)]" style={{ width: fade(block.fadeOutFrames) }} /> : null}
