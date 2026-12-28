@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, Eraser, Loader2, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
+import { AudioLines, BookmarkPlus, CaseSensitive, Ellipsis, Eraser, ListStart, Loader2, PencilLine, Plus, Scissors, Search, Undo2, UserRound, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { toast } from "sonner";
 import { Empty } from "@/components/bench/panel";
@@ -9,13 +9,15 @@ import { usePlayhead } from "@/hooks/use-playhead";
 import { IconButton } from "@/components/bench/icon-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { speakerId } from "@/lib/edl/captions";
-import { addSpeaker, cutSource, removeSpeaker, restoreSource, setSpeaker, updateSpeaker } from "@/lib/edl/edit";
+import { addSpeaker, correctWords, cutSource, looseEnds, removeSpeaker, restoreSource, setSpeaker, tidyLooseEnds, updateSpeaker } from "@/lib/edl/edit";
 import { sourceToTimelineExact, timelineToSource } from "@/lib/edl/segments";
 import { formatClock, secondsToFrames } from "@/lib/edl/time";
+import { openWith } from "@/lib/highlights/cut";
+import { startChapter } from "@/components/studio/actions";
 import { findVoices, giveExample, knownVoices } from "@/components/transcript/find-voices";
 import { cn } from "@/lib/utils";
 import { seekTo } from "@/store/playback-store";
-import { editProject, useProjectStore } from "@/store/project-store";
+import { editProject, updateOrigin, useProjectStore } from "@/store/project-store";
 import { setUi } from "@/store/ui-store";
 import type { Speaker, TranscriptWord } from "@/types/timeline";
 
@@ -45,7 +47,10 @@ export function TranscriptPanel() {
   const mock = useProjectStore((state) => state.origin?.transcript === "mock");
   const segments = useProjectStore((state) => state.project!.aRollSegments);
   const fps = useProjectStore((state) => state.project!.fps);
+  const opened = segments.some((s) => s.teaser);
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
+  /** The right words for the ones that are selected, while they are being typed. */
+  const [fix, setFix] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const body = useRef<HTMLDivElement>(null);
   const spans = useRef<(HTMLSpanElement | null)[]>([]);
@@ -108,6 +113,16 @@ export function TranscriptPanel() {
     editProject((p) => cutSource(p, ...spanOf(low, high)));
     setRange(null);
   };
+  const correct = () => {
+    const done = fix === null ? null : correctWords(useProjectStore.getState().project!, words, low, high, fix);
+    if (done) {
+      editProject(() => done.project, { label: `Corrected “${chosen.map((w) => w.word).join(" ").slice(0, 40)}”` });
+      updateOrigin({ words: done.words });
+    }
+    setFix(null);
+    setRange(null);
+    body.current?.focus({ preventScroll: true });
+  };
   const restore = () => {
     if (!anyCut) return;
     editProject((p) => restoreSource(p, words, ...spanOf(low, high)));
@@ -163,6 +178,7 @@ export function TranscriptPanel() {
     const next = words.findIndex((w, k) => k > i && !w.isFiller);
     return bare(word).length > 0 && !word.isFiller && next !== -1 && bare(word) === bare(words[next]) && words[next].start - word.end < 0.8 && at[i] !== null ? [i] : [];
   }), [words, at]);
+  const loose = useMemo(() => looseEnds({ aRollSegments: placed, captions, fps }).length, [placed, captions, fps]);
   const cutRepeats = () => editProject((p) => repeats.reduce((q, i) => cutSource(q, secondsToFrames(words[i].start, fps), secondsToFrames(words[i + 1]?.start ?? words[i].end, fps)), p), { label: `Cut ${repeats.length} repeated ${repeats.length === 1 ? "word" : "words"}` });
 
   const assign = (speaker: string | undefined) => {
@@ -182,6 +198,7 @@ export function TranscriptPanel() {
         </div>
         <Button variant="ghost" size="sm" title="Keep only the best parts" onClick={() => setUi({ dialog: "shorten" })}><Scissors aria-hidden="true" />Shorten</Button>
         <Button variant="ghost" size="sm" disabled={fillers.length === 0} onClick={cutFillers}><Eraser aria-hidden="true" />{fillers.length > 0 ? `Cut ${fillers.length} ${fillers.length === 1 ? "filler" : "fillers"}` : "No fillers left"}</Button>
+        {loose > 0 ? <Button variant="ghost" size="sm" title="Capitals and full stops where a cut took them away" onClick={() => editProject(tidyLooseEnds, { label: "Tidied up sentences at the cuts" })}><CaseSensitive aria-hidden="true" />Tidy {loose} {loose === 1 ? "sentence" : "sentences"}</Button> : null}
         {repeats.length > 0 ? <Button variant="ghost" size="sm" title="Words said twice in a row" onClick={cutRepeats}><Eraser aria-hidden="true" />Cut {repeats.length} {repeats.length === 1 ? "repeat" : "repeats"}</Button> : null}
       </div>
       <Speakers />
@@ -192,8 +209,10 @@ export function TranscriptPanel() {
         aria-label="Transcript"
         tabIndex={0}
         onPointerDown={press}
+        onDoubleClick={() => chosen.length > 0 && setFix(chosen.map((w) => w.word).join(" "))}
         onKeyDown={(event) => {
           if (event.key === "Backspace" || event.key === "Delete") cut();
+          else if (event.key === "Enter" && chosen.length > 0) setFix(chosen.map((w) => w.word).join(" "));
           else if (event.key === "Escape") setRange(null);
           else return;
           event.preventDefault();
@@ -229,8 +248,16 @@ export function TranscriptPanel() {
           </div>
         ))}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 border-t p-2">
-        <p className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">{chosen.length > 0 ? `${chosen.length} ${chosen.length === 1 ? "word" : "words"}, ${(chosen.at(-1)!.end - chosen[0].start).toFixed(1)} s` : "Drag across words to select them"}</p>
+      {fix !== null ? (
+        <form className="flex shrink-0 items-center gap-1.5 border-t p-2" onSubmit={(event) => { event.preventDefault(); correct(); }}>
+          <input autoFocus value={fix} aria-label="What was really said" onChange={(event) => setFix(event.target.value)} onFocus={(event) => event.target.select()} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Escape") setFix(null); }} className="h-7 min-w-0 flex-1 rounded-md border border-input bg-field px-2 outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring" />
+          <Button type="button" variant="ghost" size="sm" onClick={() => setFix(null)}>Cancel</Button>
+          <Button type="submit" size="sm" disabled={fix.trim() === ""}>Correct</Button>
+        </form>
+      ) : null}
+      <div className={cn("flex shrink-0 flex-wrap items-center gap-1.5 border-t p-2", fix !== null && "hidden")}>
+        <p className="min-w-24 flex-1 truncate px-1 text-xs text-muted-foreground">{chosen.length > 0 ? `${chosen.length} ${chosen.length === 1 ? "word" : "words"}, ${(chosen.at(-1)!.end - chosen[0].start).toFixed(1)} s` : "Drag across words to select them"}</p>
+        <WordsMenu disabled={chosen.length === 0} opened={opened} onCorrect={() => setFix(chosen.map((w) => w.word).join(" "))} onOpenWith={(on) => editProject((p) => openWith(p, words, on ? { start: chosen[0].start, end: chosen.at(-1)!.end } : null), { label: on ? "Chose the opening line" : "Took the opening line away" })} onChapter={at[low] === null || at[low] === undefined ? undefined : () => startChapter(at[low]!, chosen.slice(0, 7).map((w) => w.word).join(" ").replace(/[.,;:!?]+$/, ""))} />
         <WhoSpeaks disabled={chosen.length === 0} onPick={assign} />
         <Button variant="secondary" size="sm" disabled={!anyCut} onClick={restore}><Undo2 aria-hidden="true" />Bring back</Button>
         <Button variant="secondary" size="sm" disabled={!anyKept} onClick={cut}><Scissors aria-hidden="true" />Cut</Button>
@@ -277,6 +304,21 @@ function Speakers() {
       ) : null}
       {voices && voices.length > 0 && missing.length > 0 ? <p className="w-full px-1 text-xs text-pretty text-muted-foreground">Give {missing.map((s) => s.name).join(" and ")} a sentence or two as well: select the words, then press Speaker.</p> : null}
     </div>
+  );
+}
+
+/** What else can be made of the words that are selected. */
+function WordsMenu({ disabled, opened, onCorrect, onOpenWith, onChapter }: { disabled: boolean; opened: boolean; onCorrect: () => void; onOpenWith: (on: boolean) => void; onChapter?: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="secondary" size="icon-sm" disabled={disabled && !opened} aria-label="More for these words" title="More for these words"><Ellipsis aria-hidden="true" /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={disabled} onSelect={() => setTimeout(onCorrect)}><PencilLine aria-hidden="true" />Correct what was heard</DropdownMenuItem>
+        <DropdownMenuItem disabled={disabled} onSelect={() => onOpenWith(true)}><ListStart aria-hidden="true" />Hear this first, then begin</DropdownMenuItem>
+        {opened ? <DropdownMenuItem onSelect={() => onOpenWith(false)}><X aria-hidden="true" />Take the opening line away</DropdownMenuItem> : null}
+        <DropdownMenuItem disabled={disabled || !onChapter} onSelect={onChapter}><BookmarkPlus aria-hidden="true" />Start a chapter here</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

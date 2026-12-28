@@ -1,7 +1,8 @@
 import type { CaptionBlock, CaptionOverride, Speaker, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { byStart, nearestStart, trimBounds, type Edge } from "./blocks";
 import { buildCaptions, newSpeaker } from "./captions";
-import { timelineToSource } from "./segments";
+import { isFillerWord } from "../fillers";
+import { sourceEnd, timelineToSource } from "./segments";
 import { clamp } from "./time";
 
 /** Manual edits to captions. */
@@ -137,4 +138,107 @@ export function captionsBySpeaker(project: TimelineProject, words: TranscriptWor
     });
   });
   return { ...project, captions };
+}
+
+/** Shares the time some words took out among the words that replace them, by how long each is to say. */
+function retimed(old: TranscriptWord[], said: string[]): TranscriptWord[] {
+  if (said.length === old.length) return old.map((word, i) => ({ ...word, word: said[i], isFiller: isFillerWord(said[i]) }));
+  const [start, end] = [old[0].start, old.at(-1)!.end];
+  const letters = said.map((word) => word.length + 2);
+  const all = letters.reduce((a, b) => a + b, 0);
+  let before = 0;
+  return said.map((word, i) => {
+    const from = start + ((end - start) * before) / all;
+    before += letters[i];
+    return { ...old[Math.min(i, old.length - 1)], word, start: from, end: start + ((end - start) * before) / all, isFiller: isFillerWord(word) };
+  });
+}
+
+/**
+ * Puts right what was misheard: in the transcript, and in the captions wherever those words are
+ * heard. Returns nothing when the new text is empty, because taking words out is what cutting is for.
+ */
+export function correctWords(project: TimelineProject, words: TranscriptWord[], first: number, last: number, text: string): { project: TimelineProject; words: TranscriptWord[] } | null {
+  const said = text.trim().split(/\s+/).filter(Boolean);
+  const old = words.slice(first, last + 1);
+  if (said.length === 0 || old.length === 0) return null;
+  const fresh = retimed(old, said);
+  const { fps, aRollSegments } = project;
+  /** Whether a word on screen is one of those in question: the one of the recording that starts nearest to it says so. */
+  const isOne = (caption: CaptionBlock, word: CaptionBlock["words"][number]) => {
+    const seconds = timelineToSource(aRollSegments, caption.startFrame + word.from) / fps;
+    const after = words.findIndex((w) => w.start > seconds);
+    const next = after === -1 ? words.length - 1 : after;
+    const nearest = next > 0 && seconds - words[next - 1].start <= Math.abs(words[next].start - seconds) ? next - 1 : next;
+    return nearest >= first && nearest <= last;
+  };
+
+  // Words next to each other that are replaced together. The same ones can be heard in two places.
+  const runs: { caption: number; words: number[] }[][] = [];
+  let going = false;
+  project.captions.forEach((caption, c) => {
+    caption.words.forEach((word, w) => {
+      const hit = isOne(caption, word);
+      if (hit && !going) runs.push([]);
+      going = hit;
+      if (!hit) return;
+      const run = runs.at(-1)!;
+      if (run.at(-1)?.caption === c) run.at(-1)!.words.push(w);
+      else run.push({ caption: c, words: [w] });
+    });
+  });
+
+  const captions = [...project.captions];
+  for (const run of runs) {
+    // Shared out over the captions they were in: as many to each as it had, and what is left to the last.
+    let given = 0;
+    const count = run.reduce((sum, part) => sum + part.words.length, 0);
+    run.forEach((part, k) => {
+      const caption = captions[part.caption];
+      const until = k === run.length - 1 ? said.length : Math.round((said.length * run.slice(0, k + 1).reduce((sum, p) => sum + p.words.length, 0)) / count);
+      const mine = said.slice(given, until);
+      given = until;
+      const [start, end] = [caption.words[part.words[0]].from, caption.words[part.words.at(-1)!].to];
+      const model = caption.words[part.words[0]];
+      const letters = mine.map((word) => word.length + 2);
+      const all = letters.reduce((a, b) => a + b, 0) || 1;
+      const same = mine.length === part.words.length;
+      const placed = mine.map((word, i) => {
+        if (same) return { ...caption.words[part.words[i]], text: word };
+        const at = Math.round(start + ((end - start) * letters.slice(0, i).reduce((a, b) => a + b, 0)) / all);
+        return { ...model, text: word, from: at, to: Math.max(at + 1, Math.round(start + ((end - start) * letters.slice(0, i + 1).reduce((a, b) => a + b, 0)) / all)) };
+      });
+      captions[part.caption] = { ...caption, words: caption.words.toSpliced(part.words[0], part.words.length, ...placed) };
+    });
+  }
+  return { project: { ...project, captions: captions.filter((c) => c.words.length > 0) }, words: words.toSpliced(first, old.length, ...fresh) };
+}
+
+const CAN_START_SMALL = /^(i|i'm|i’m|i've|i’ve|i'll|i’ll|i'd|i’d)$/i;
+/**
+ * Where a cut left a sentence without its beginning or its end: the next word gets its capital, or
+ * the last one its full stop. Only at cuts, so what somebody typed anywhere else stays as it is.
+ */
+export function looseEnds(project: Pick<TimelineProject, "aRollSegments" | "captions" | "fps">): { caption: string; word: number; text: string }[] {
+  const { aRollSegments: clips, captions, fps } = project;
+  const jump = (from: number, to: number) => clips.some((clip, i) => i > 0 && clip.startFrame > from && clip.startFrame <= to && clip.sourceStartFrame - sourceEnd(clips[i - 1]) !== 0 && Math.abs(clip.sourceStartFrame - sourceEnd(clips[i - 1])) > fps * 0.12);
+  const all = captions.flatMap((c) => c.words.map((word, i) => ({ caption: c.id, word: i, text: word.text, at: c.startFrame + word.from })));
+  const fixes: { caption: string; word: number; text: string }[] = [];
+  all.forEach((now, i) => {
+    const before = all[i - 1];
+    const small = /^[^\p{L}\p{N}]*\p{Ll}/u.test(now.text);
+    if (!before) return void (small && fixes.push({ ...now, text: capital(now.text) }));
+    if (!jump(before.at, now.at)) return;
+    const ended = /[.?!…]["”’)]*$/.test(before.text);
+    if (ended && small) fixes.push({ ...now, text: capital(now.text) });
+    else if (!ended && !small && !CAN_START_SMALL.test(now.text) && /^\p{Lu}/u.test(now.text)) fixes.push({ ...before, text: `${before.text.replace(/[,;:–-]+$/, "")}.` });
+  });
+  return fixes.map(({ caption, word, text }) => ({ caption, word, text }));
+}
+const capital = (text: string) => text.replace(/\p{L}/u, (letter) => letter.toUpperCase());
+
+export function tidyLooseEnds(project: TimelineProject): TimelineProject {
+  const fixes = looseEnds(project);
+  if (fixes.length === 0) return project;
+  return { ...project, captions: project.captions.map((c) => { const mine = fixes.filter((f) => f.caption === c.id); return mine.length === 0 ? c : { ...c, words: c.words.map((word, i) => { const fix = mine.find((f) => f.word === i); return fix ? { ...word, text: fix.text } : word; }) }; }) };
 }

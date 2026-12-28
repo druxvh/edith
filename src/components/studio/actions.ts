@@ -663,16 +663,16 @@ export function addFile(file: File, placing: Placing = {}): void {
 
 export const addMarker = () => editProject((p) => edit.toggleMarker(p, currentFrame(), newId("marker")));
 
-/** Starts a chapter at the playhead, and opens it to be given a title. A marker that is there already becomes one. */
-export function addChapter(): void {
+/** Starts a chapter at a frame, and opens it to be given a title. A marker that is there already becomes one. */
+export function startChapter(frame: number, title = ""): void {
   const p = project();
   if (!p) return;
-  const frame = currentFrame();
   const here = p.markers?.find((m) => Math.abs(m.frame - frame) < 3);
   const id = here?.id ?? newId("marker");
-  editProject((q) => edit.updateMarker(here ? q : edit.toggleMarker(q, frame, id), id, { chapter: true }), { label: "Started a chapter" });
+  editProject((q) => edit.updateMarker(here ? q : edit.toggleMarker(q, frame, id), id, { chapter: true, ...(!here?.label && title && { label: title }) }), { label: "Started a chapter" });
   setUi({ marker: id });
 }
+export const addChapter = () => startChapter(currentFrame());
 
 export function jumpToEdit(direction: 1 | -1): void {
   const p = project();

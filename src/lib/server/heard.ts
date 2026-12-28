@@ -10,7 +10,7 @@ import { DATA_DIR, ensureDir } from "./media";
  */
 const HEARD_DIR = path.join(DATA_DIR, "heard");
 /** Goes up when words, loudness or places are worked out differently, so old answers are not used. */
-const VERSION = 1;
+const VERSION = 2;
 const placeOf = (file: string, engine: string) => path.join(/* turbopackIgnore: true */ HEARD_DIR, `${path.basename(file)}.${engine}.v${VERSION}.json`);
 
 export async function recall(file: string, engine: string): Promise<TranscribeResponse | null> {

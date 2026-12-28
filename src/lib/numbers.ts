@@ -51,6 +51,14 @@ function valueOf(words: string[]): number | null {
   return total + group;
 }
 
+/** Nobody reads "15,000,000" at a glance. Round millions keep their name: "15 million", "1.2 billion". */
+function named(value: number): [digits: string, scale: string] | null {
+  const scale = (["trillion", "billion", "million"] as const).find((name) => value >= SCALES[name]);
+  if (!scale) return null;
+  const share = value / SCALES[scale];
+  return Number.isInteger(Math.round(share * 1e6) / 1e5) ? [String(share), scale] : null;
+}
+
 export function spokenNumbers(words: TranscriptWord[]): TranscriptWord[] {
   const result: TranscriptWord[] = [];
   for (let i = 0; i < words.length; ) {
@@ -85,6 +93,14 @@ export function spokenNumbers(words: TranscriptWord[]): TranscriptWord[] {
     const last = words[i + taken - 1];
     const unit = bare(words[i + taken]?.word ?? "");
     const year = value >= 1300 && value <= 2099 && taken >= 2 && !words.slice(i, i + taken).some((w) => /thousand|hundred/i.test(w.word));
+    const round = named(value);
+    if (round && unit !== "percent") {
+      // Two words again, each on screen while its part is said.
+      const middle = words.slice(i + 1, i + taken).find((w) => bare(w.word) in SCALES)?.start ?? (words[i].start + last.end) / 2;
+      result.push({ ...words[i], word: round[0], end: middle }, { ...last, word: round[1] + tail(last.word), start: middle });
+      i += taken;
+      continue;
+    }
     const digits = year ? String(value) : value.toLocaleString("en-US");
     if (unit === "percent") {
       const after = words[i + taken];

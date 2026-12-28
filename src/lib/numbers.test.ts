@@ -10,7 +10,10 @@ describe("spokenNumbers", () => {
     ["in nineteen ninety three, and later", "in 1993, and later"],
     ["since twenty twenty six", "since 2026"],
     ["two hundred and fifty people", "250 people"],
-    ["one million two hundred thousand views", "1,200,000 views"],
+    ["one million two hundred thousand views", "1.2 million views"],
+    ["done by fifteen million users.", "done by 15 million users."],
+    ["one million two hundred and thirty four thousand people", "1,234,000 people"],
+    ["thirty trillion", "30 trillion"],
     ["it took twelve minutes", "it took 12 minutes"],
     ["five percent better", "5% better"],
   ])("writes %j as %j", (from, to) => expect(written(from)).toBe(to));
