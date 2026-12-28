@@ -39,8 +39,13 @@ function withSplits(cues: StageCue[], overlays: OverlayBlock[], fps: number): Cu
 /** Width over height of the window the picture is seen through, which a layout can change from frame to frame. */
 export const WindowAspect = createContext<number | null>(null);
 
-/** Moves and shapes the speaker's picture. Everything inside keeps its own framing. */
-export function ARollStage({ project, overlays, children }: { project: Pick<TimelineProject, "overlays" | "aRollSegments" | "layers">; overlays: OverlayBlock[]; children: ReactNode }) {
+/**
+ * Moves and shapes the speaker's picture. Everything inside keeps its own framing.
+ *
+ * `arrivals` are the spans in which a card of its own comes in, a title or a chapter. A layout was meant for the
+ * speaker, so whatever is left of one is gone by the time the card is there.
+ */
+export function ARollStage({ project, overlays, arrivals = [], children }: { project: Pick<TimelineProject, "overlays" | "aRollSegments" | "layers">; overlays: OverlayBlock[]; arrivals?: [number, number][]; children: ReactNode }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { width, height, unit, portrait } = useCanvas();
@@ -54,7 +59,9 @@ export function ARollStage({ project, overlays, children }: { project: Pick<Time
   const poseAt = (index: number): StagePose => {
     const target = stagePose(cues[index].stage, width, height);
     if (index === 0) return target;
-    const t = spring({ frame: frame - cues[index].startFrame, fps, config: { ...config, overshootClamping: true }, durationInFrames: Math.round(fps * 0.6) });
+    const moved = spring({ frame: frame - cues[index].startFrame, fps, config: { ...config, overshootClamping: true }, durationInFrames: Math.round(fps * 0.6) });
+    const card = arrivals.find(([from, to]) => cues[index].startFrame <= to && frame >= from && cues[index].startFrame > from - fps);
+    const t = card ? moved + (1 - moved) * (card[1] > card[0] ? Math.min(1, (frame - card[0]) / (card[1] - card[0])) : 1) : moved;
     return t >= 1 ? target : mixPose(poseAt(index - 1), target, t, width, height);
   };
   const current = cues.findLastIndex((cue) => cue.startFrame <= frame);

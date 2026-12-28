@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 import { SAMPLE_CLIP, SAMPLE_LOUDNESS, SAMPLE_SUBJECT, SAMPLE_TRANSCRIPT } from "@/data/sample";
 import { DeepgramError, transcribeFile } from "@/lib/server/deepgram";
 import { recall, remember } from "@/lib/server/heard";
-import { apiError, fileSize, MEDIA_TYPES, uploadPathFromSrc } from "@/lib/server/media";
+import { apiError, fileSize, MEDIA_TYPES, videoFile } from "@/lib/server/media";
 import { extractSound, listen, soundLevels } from "@/lib/server/speech/listen";
 import { isInstalled, speechStatus } from "@/lib/server/speech/models";
 import { findSubject } from "@/lib/server/subject";
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   const { src, durationInSeconds, engine: asked, deepgramKey } = body.data;
   const sample = src === SAMPLE_CLIP.src;
   // Only files this app stored are read, so the route cannot be pointed at other URLs or paths.
-  const file = sample ? null : uploadPathFromSrc(src);
+  const file = sample ? null : videoFile(src);
   if (!sample && (!file || (await fileSize(file)) === null)) return apiError("That upload no longer exists.", 404);
   const apiKey = deepgramKey || process.env.DEEPGRAM_API_KEY;
 

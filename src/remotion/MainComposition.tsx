@@ -5,6 +5,7 @@ import { isLayerOn, isVoiceOn, layerById, videoLayer } from "../lib/edl/layers";
 import { timelineLevels } from "../lib/edl/loudness";
 import { asideFor, ridersOf } from "../lib/edl/riders";
 import { FRAMED_STAGES, stageCues, type StageCue } from "../lib/edl/stage";
+import { isStill } from "../lib/edl/segments";
 import { resolveTransitions } from "../lib/edl/transitions";
 import { coversFrame } from "../lib/edl/visibility";
 import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
@@ -13,7 +14,8 @@ import { CanvasReset, canvasStyle } from "./canvas";
 import { ARollStage } from "./components/ARollStage";
 import { ARollTrack, sameTrack } from "./components/ARollTrack";
 import { Backdrop } from "./components/Backdrop";
-import { KineticCaptions, type CaptionPlace } from "./components/KineticCaptions";
+import { isScrap, placeAt } from "./caption-place";
+import { KineticCaptions } from "./components/KineticCaptions";
 import { OverlayLayer } from "./components/OverlayLayer";
 import { SoundTrack } from "./components/SoundTrack";
 import { Adjustment, LayerEffects } from "./effects/stack";
@@ -30,28 +32,14 @@ const NO_AUDIO: AudioBlock[] = [];
 
 /** A look with a light ground needs dark words where they stand on it instead of on the picture. */
 const LIGHT_GROUNDS = new Set(["look", "grid", "dots", "waves"]);
-/** Frames the picture needs to get out of the way of the words, or back under them. */
-const MOVES_FOR = 11;
-const sideOf = (stage: StageCue["stage"] | undefined) => (stage === "left" || stage === "right" ? stage : null);
-/** Where a line belongs that begins at `from`, by what the picture does at `middle`, half way through it. */
-function placeAt(cues: StageCue[], from: number, middle: number, ink: string | undefined, opens: [number, number][], wide: boolean): CaptionPlace {
-  const now = cues.findLastIndex((cue) => cue.startFrame <= middle);
-  // In a tall frame the picture takes the whole width, so there is no side to go to.
-  const side = wide ? sideOf(cues[now]?.stage) : null;
-  const moves = wide && now > 0 && sideOf(cues[now - 1].stage) !== side ? cues[now].startFrame + MOVES_FOR : undefined;
-  // Words that begin while the picture is on its way through a transition would stand on the ground behind it.
-  const lands = opens.find(([start, end]) => from >= start && from < end)?.[1];
-  return { ...(side && { beside: side === "left" ? { from: 0.51, to: 0.98, ink } : { from: 0.02, to: 0.49, ink } }), clearFrom: moves ?? lands };
-}
-
 function CaptionLayer({ captions, covering, style, speakers, cues, opens, light }: { captions: CaptionBlock[]; covering: OverlayBlock[]; style?: CaptionOverride; speakers?: Speaker[]; cues: StageCue[]; opens: [number, number][]; light: boolean }) {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  const { width, height, fps } = useVideoConfig();
   const { palette } = useTheme();
   // A full-frame statement already shows the spoken words, so captions step aside for it.
   const covered = covering.some((o) => frame >= o.startFrame && frame < o.startFrame + o.durationInFrames);
   if (covered) return null;
-  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, middle) => placeAt(cues, from, middle, light ? palette.text : undefined, opens, width > height)} />;
+  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, to) => (isScrap(covering, from, to, frame, fps) ? null : placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height))} />;
 }
 
 /** The same footage, soft and enlarged, filling what the picture leaves empty. */
@@ -111,10 +99,13 @@ export function MainComposition({ project }: MainCompositionProps) {
   const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
   const { markers, durationInFrames } = project;
   const chapters = useMemo(() => chaptersOf({ markers, durationInFrames, aRollSegments }), [markers, durationInFrames, aRollSegments]);
+  const starts = useMemo(() => chapters.map((c) => c.from), [chapters]);
   const stage = useMemo(() => ({ overlays, aRollSegments, layers }), [overlays, aRollSegments, layers]);
   const cues = useMemo(() => stageCues(stage), [stage]);
+  const changes = useMemo(() => resolveTransitions(aRollSegments, transitions, sourceDurationInFrames), [aRollSegments, transitions, sourceDurationInFrames]);
   /** When the ground shows round the picture on its way from one shot to the next, from the start until it has all but landed. */
-  const opens = useMemo(() => resolveTransitions(aRollSegments, transitions, sourceDurationInFrames).filter((t) => t.kind in CARD_NAMES).map((t): [number, number] => [t.cutFrame - t.effectiveFrames / 2, t.cutFrame + Math.round(t.effectiveFrames * 0.36)]), [aRollSegments, transitions, sourceDurationInFrames]);
+  const opens = useMemo(() => changes.filter((t) => t.kind in CARD_NAMES).map((t): [number, number] => [t.cutFrame - t.effectiveFrames / 2, t.cutFrame + Math.round(t.effectiveFrames * 0.36)]), [changes]);
+  const arrivals = useMemo(() => aRollSegments.flatMap((s, i): [number, number][] => (isStill(s) ? [[s.startFrame - (changes.find((t) => t.segmentIndex === i)?.effectiveFrames ?? 0) / 2, s.startFrame]] : [])), [aRollSegments, changes]);
   // A second copy of the footage costs a second decoder, so it is only there when it can be seen.
   const open = useMemo(() => project.fit === "fit" || cues.some((cue) => FRAMED_STAGES.has(cue.stage)), [project.fit, cues]);
   const footage = videoLayer(project);
@@ -129,7 +120,7 @@ export function MainComposition({ project }: MainCompositionProps) {
           {open || !on.has(footage.id) ? <AbsoluteFill style={{ zIndex: 0 }}>{backdrop === "blur" && aRollSrc && on.has(footage.id) ? <BlurredFootage src={aRollSrc} segments={aRollSegments} sourceDurationInFrames={sourceDurationInFrames} /> : <Backdrop kind={backdrop} />}</AbsoluteFill> : null}
           <AbsoluteFill style={{ ...layerStyle(footage, layers.indexOf(footage)), ...(!on.has(footage.id) && { visibility: "hidden" }) }}>
             <LayerEffects effects={footage.effects}>
-              <ARollStage project={stage} overlays={visible}>
+              <ARollStage project={stage} overlays={visible} arrivals={arrivals}>
                 <MemoARollTrack project={aRoll} muted={voiceMuted} volume={footage.volume ?? 1} riders={riders} />
               </ARollStage>
             </LayerEffects>
@@ -154,7 +145,7 @@ export function MainComposition({ project }: MainCompositionProps) {
               <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><LayerEffects effects={layer.effects}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} cues={cues} opens={opens} light={LIGHT_GROUNDS.has(backdrop) && lightness(theme.palette.background) > 0.55} /></LayerEffects></AbsoluteFill>
             ) : null,
           )}
-          <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} />
+          <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} chapters={starts} />
         </AbsoluteFill>
       </ChaptersProvider></LevelsProvider>
     </ThemeProvider>

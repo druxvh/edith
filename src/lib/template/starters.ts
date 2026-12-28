@@ -1,6 +1,6 @@
 import type { BrandTemplate, TemplatePart, TemplateTransition } from "../../types/template";
 import type { AudioBlock, Layer, OverlayBlock, Param, TransitionKind } from "../../types/timeline";
-import { SOUNDS } from "../library/animations";
+import { MUSIC, SOUNDS } from "../library/animations";
 
 /**
  * The pieces a template is put together from, and finished ones to begin with. Colours are named
@@ -67,6 +67,12 @@ export const adaptLogo = (layers: Layer[], on: boolean): Layer[] => layers.map((
 export const adaptsLogo = (layers: Layer[]): boolean => layers.some((layer) => layer.id === LOGO && layer.blend === "difference");
 export const topicBar = (params: Params = {}): OverlayBlock => ({ ...block("topic", "topic_bar", { ...BOUND.topic_bar, ...params }, 240), layer: "brand-bar", lasts: "talk" });
 export const progressBar = (params: Params = {}): OverlayBlock => ({ ...block("progress", "progress_bar", { place: "bottom", thickness: 8, ...params }, 240), layer: "brand-progress", lasts: "video" });
+/** Music of Edith's own under the whole video. With more than one track, the next one takes over at every chapter. */
+export function musicBed([first, ...rest]: string[], volume = 0.45): AudioBlock {
+  const track = (id: string) => { const { name, src, frames, volume: usual } = MUSIC.find((m) => m.id === id)!; return { name, src, sourceDurationInFrames: frames, level: Math.round((usual / volume) * 100) / 100 }; };
+  const { name, src, sourceDurationInFrames } = track(first);
+  return { id: "music", name, src, layer: "brand-music", startFrame: 0, durationInFrames: sourceDurationInFrames, sourceStartFrame: 0, sourceDurationInFrames, volume, fadeInFrames: 20, fadeOutFrames: 75, duck: true, repeat: true, ...(rest.length > 0 && { turns: rest.map(track) }) };
+}
 export const BAR_LAYER: Layer = { id: "brand-bar", kind: "graphics", name: "Topic bar", label: "rose" };
 export const PROGRESS_LAYER: Layer = { id: "brand-progress", kind: "graphics", name: "Progress", label: "rose" };
 
@@ -87,6 +93,19 @@ export const STARTERS: Starter[] = [
     lasting: [cornerLogo({ size: 64, margin: 56, opacity: 0.92 })],
     names: { design: "line", seconds: 4, placement: "left" },
     cuts: { transition: cut("blur_fade", 14), every: 4 },
+  },
+  {
+    name: "Round table", about: "Giant chapters on warm paper, and music that changes with every one.",
+    look: "gallery", color: "#F26A2E",
+    theme: { accent: "#F26A2E", second: "#1F7A5A", background: "#F1ECE1", surface: "#FFFFFF", text: "#15130F", heading: "inter-tight", body: "inter-tight", corners: 26 },
+    captions: { mode: "plain", typeface: "inter-tight", weight: 700, color: "#FFFFFF", highlight: "#FFB38F", maxWords: 6, shadow: 0.6, emphasis: true, scale: 1.12 },
+    layers: [...TEMPLATE_LAYERS, PROGRESS_LAYER],
+    intro: partOf("intro_card", { design: "giant" }, 4.4, { sounds: [sound("impact", 0, 0.6), sound("whip", 1.45, 0.7)], transition: cut("slit", 20) }),
+    outro: partOf("outro_card", { design: "credits", slots: "0", button: "" }, 6.5, { sounds: [sound("swoosh-soft", 0, 0.7)] }),
+    chapter: chapterCard("giant_title", { face: "heavy", giant: 112, size: 184, hold: 0.7 }, 2, { sounds: [sound("whip", 0.02, 0.6)], transition: cut("card_slide", 26) }),
+    lasting: [cornerLogo({ size: 60, margin: 48 }), progressBar({ thickness: 6 })],
+    names: { design: "chip", seconds: 4, placement: "left" },
+    music: musicBed(["forward", "easy-walk", "bright-side", "late-hour", "soft-light"]),
   },
   {
     name: "Front page", about: "Type so large it runs off the page, then calms down.",

@@ -808,6 +808,17 @@ export const CaptionOverrideSchema = z.object({
 }).partial();
 export type CaptionOverride = z.infer<typeof CaptionOverrideSchema>;
 
+/** A piece of music that takes over from another one. */
+export const TrackSchema = z.object({
+  name: z.string(),
+  src: z.string().min(1),
+  sourceDurationInFrames: duration,
+  /** Times as loud as the block it is part of. */
+  level: z.number().min(0).max(4).optional(),
+});
+export type Track = z.infer<typeof TrackSchema>;
+export const MAX_TURNS = 7;
+
 export const AudioBlockSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
@@ -825,6 +836,8 @@ export const AudioBlockSchema = z.object({
   duck: z.boolean().optional(),
   /** Starts over when it ends, for as long as the block is. */
   repeat: z.boolean().optional(),
+  /** Tracks that take over from this one, the next one at every chapter, and then from the first again. */
+  turns: z.array(TrackSchema).min(1).max(MAX_TURNS).optional(),
   lasts: LastsSchema.optional(),
   template: z.string().max(60).optional(),
 });

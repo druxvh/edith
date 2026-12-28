@@ -14,9 +14,10 @@ import { openProject, saveProject } from "@/store/project-store";
 import type { TimelineProject } from "@/types/timeline";
 
 /** Finished videos to watch, and to open and take apart. The first one is there when the page opens, paused. */
-export function DemoShelf() {
+export function DemoShelf({ here }: { /** Ids of the ones whose files are there. */ here: string[] }) {
   const router = useRouter();
-  const [chosen, setChosen] = useState<Demo>(DEMOS[0]);
+  const demos = DEMOS.filter((demo) => here.includes(demo.id));
+  const [chosen, setChosen] = useState<Demo>(demos[0]);
   const [loaded, setLoaded] = useState<Record<string, TimelineProject>>({});
   const project = loaded[chosen.id];
   useEffect(() => {
@@ -31,7 +32,7 @@ export function DemoShelf() {
   const open = async () => {
     const { project: demo, words } = await chosen.load(DEFAULT_PRESET_ID);
     const copy = { ...demo, id: crypto.randomUUID() };
-    openProject(copy, { transcript: "sample", director: "sample", stats: { fillersRemoved: 0, silencesRemoved: 0, secondsRemoved: Math.max(0, (copy.sourceDurationInFrames - copy.durationInFrames) / copy.fps) }, notes: [], words });
+    openProject(copy, { transcript: "sample", director: "sample", stats: { fillersRemoved: 0, silencesRemoved: 0, secondsRemoved: chosen.removed }, notes: [], words });
     saveProject(chosen.thumb);
     router.push(`/editor#${copy.id}`);
   };
@@ -46,9 +47,9 @@ export function DemoShelf() {
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {DEMOS.length > 1 ? (
+        {demos.length > 1 ? (
           <div role="radiogroup" aria-label="Which video" className="flex min-w-0 flex-1 gap-2">
-            {DEMOS.map((demo) => {
+            {demos.map((demo) => {
               const on = demo.id === chosen.id;
               return (
                 <button key={demo.id} type="button" role="radio" aria-checked={on} onClick={() => setChosen(demo)} className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-white/12" : "bg-white/4 hover:bg-white/8")}>

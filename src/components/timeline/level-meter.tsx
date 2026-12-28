@@ -3,7 +3,9 @@
 import { useRef } from "react";
 import { peaksFor, PEAKS_PER_SECOND } from "@/components/timeline/use-waveform";
 import { usePlayhead } from "@/hooks/use-playhead";
+import { chaptersOf } from "@/lib/edl/chapters";
 import { isLayerOn, isVoiceOn, layerById, videoLayer } from "@/lib/edl/layers";
+import { roundsOf } from "@/lib/edl/rounds";
 import { segmentAt, speedOf } from "@/lib/edl/segments";
 import { usePlaybackStore } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
@@ -21,10 +23,12 @@ function levelAt(frame: number): number {
   let level = 0;
   const segment = segmentAt(project.aRollSegments, frame);
   if (segment && isVoiceOn(project)) level += read(project.aRollSrc, segment.sourceStartFrame + (frame - segment.startFrame) * speedOf(segment)) * (segment.volume ?? 1) * (videoLayer(project).volume ?? 1);
+  const chapters = chaptersOf(project).map((c) => c.from);
   for (const block of project.audio ?? []) {
+    const at = frame - block.startFrame;
     const layer = layerById(project, block.layer);
     if (!layer || !isLayerOn(project, layer)) continue;
-    if (frame >= block.startFrame && frame < block.startFrame + block.durationInFrames) level += read(block.src, block.sourceStartFrame + frame - block.startFrame) * block.volume * (layer.volume ?? 1);
+    if (frame >= block.startFrame && frame < block.startFrame + block.durationInFrames) for (const round of roundsOf(block, chapters)) if (at >= round.from && at < round.from + round.length) level += read(round.src, round.trim + at - round.from) * round.gain(at) * block.volume * (layer.volume ?? 1);
   }
   return level;
 }

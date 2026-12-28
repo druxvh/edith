@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Field, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { FilePicker } from "@/components/properties/content-form";
+import { MusicTurns, trackName, withLength } from "@/components/properties/music-turns";
 import { Control, PaletteContext } from "@/components/properties/motion-form";
 import { PICTURE_AND_CLIP_FILES, PICTURE_FILES } from "@/components/properties/picture-list";
 import { themeWith, ThemeRows } from "@/components/properties/sequence-panel";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { sampleProject } from "@/data/sample-project";
 import { useElementSize } from "@/hooks/use-element-size";
-import { readAudioSeconds, readVideoInfo } from "@/lib/client/api";
+import { readVideoInfo } from "@/lib/client/api";
 import { formatClock } from "@/lib/edl/time";
 import { CAPTION_TEMPLATES, LOOK_NAMES, MUSIC, SOUNDS } from "@/lib/library/animations";
 import { GRAPHICS } from "@/lib/library/graphics";
@@ -390,12 +391,10 @@ function MusicRows({ music, change }: { music: BrandTemplate["music"]; change: C
   const known = MUSIC.find((m) => m.src === music?.src);
   return (
     <>
-      <SelectRow label="Under it" value={known?.id ?? (music ? "own" : NONE)} options={[{ value: NONE, label: "No music" }, ...MUSIC.map((m) => ({ value: m.id, label: m.name })), ...(music && !known ? [{ value: "own", label: music.name }] : [])]} onChange={(id) => { const next = MUSIC.find((m) => m.id === id); if (next) change({ music: bed(next.src, next.name, next.frames, next.volume) }); else if (id === NONE) change({ music: undefined }); }} />
-      <FilePicker accept="audio/*,.mp3,.wav,.m4a,.ogg" label="track" hasFile={Boolean(music && !known)} onRemove={() => change({ music: undefined })} onPicked={(src, file) => {
-        const url = URL.createObjectURL(file);
-        void readAudioSeconds(url).then((seconds) => change({ music: bed(src, file.name.replace(/\.[^.]+$/, "").slice(0, 60), Math.max(30, Math.floor(seconds * 30)), 0.35) })).catch(() => toast.error("That track could not be read.")).finally(() => URL.revokeObjectURL(url));
-      }} />
+      <SelectRow label="Under it" value={known?.id ?? (music ? "own" : NONE)} options={[{ value: NONE, label: "No music" }, ...MUSIC.map((m) => ({ value: m.id, label: m.name })), ...(music && !known ? [{ value: "own", label: music.name }] : [])]} onChange={(id) => { const next = MUSIC.find((m) => m.id === id); if (next) change({ music: { ...bed(next.src, next.name, next.frames, next.volume), turns: music?.turns } }); else if (id === NONE) change({ music: undefined }); }} />
+      <FilePicker accept="audio/*,.mp3,.wav,.m4a,.ogg" label="track" hasFile={Boolean(music && !known)} onRemove={() => change({ music: undefined })} onPicked={(src, file) => withLength(file, (frames) => change({ music: { ...bed(src, trackName(file), frames, 0.35), turns: music?.turns } }))} />
       {music ? <SliderRow label="Volume" value={music.volume} min={0} max={1} neutral={0.35} suffix="%" onChange={(volume) => change({ music: { ...music, volume } })} /> : null}
+      {music ? <MusicTurns block={music} onChange={(turns) => change({ music: { ...music, turns } })} /> : null}
       {music ? <Note>It starts over when it ends, and goes quiet while someone is speaking.</Note> : null}
     </>
   );

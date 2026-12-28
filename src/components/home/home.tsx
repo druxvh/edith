@@ -45,7 +45,7 @@ async function modelArriving(): Promise<number | null | undefined> {
   return busy && (busy.step === "unpack" ? null : busy.progress);
 }
 
-export function Home() {
+export function Home({ demos }: { demos: string[] }) {
   const router = useRouter();
   const [entries, setEntries] = useState<ProjectEntry[]>(listProjects);
   const [now, setNow] = useState(Date.now);
@@ -224,7 +224,7 @@ export function Home() {
           <NewEditPanel clip={clip} settings={settings} job={job} picker={<StylePicker value={style} onChange={chooseStyle} />} onSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))} onBack={() => setClip(null)} onCreate={() => void create()} onCancel={() => { abort.current?.abort(); setJob(null); }} />
         </Setup>
       ) : (
-        <Start entries={entries} now={now} reading={reading} onChoose={() => input.current?.click()} onSample={() => take(sampleClip)} onChange={refresh} />
+        <Start entries={entries} now={now} reading={reading} onChoose={() => input.current?.click()} onSample={() => take(sampleClip)} onChange={refresh} demos={demos} />
       )}
       {over ? <div className="pointer-events-none fixed inset-2 z-50 flex items-center justify-center rounded-2xl border-2 border-white bg-black/75 text-xl font-semibold text-white">Drop to start an edit</div> : null}
       <SettingsDialog />
@@ -234,7 +234,7 @@ export function Home() {
 }
 
 /** The first screen: bring a clip, see what comes out, or carry on with an earlier edit. */
-function Start({ entries, now, reading, onChoose, onSample, onChange }: { entries: ProjectEntry[]; now: number; reading: boolean; onChoose: () => void; onSample: () => void; onChange: () => void }) {
+function Start({ entries, now, reading, onChoose, onSample, onChange, demos }: { demos: string[]; entries: ProjectEntry[]; now: number; reading: boolean; onChoose: () => void; onSample: () => void; onChange: () => void }) {
   const templates = useTemplates((state) => state.templates.length);
   return (
     <main className="thin-scroll min-h-0 flex-1 overflow-y-auto">
@@ -255,7 +255,7 @@ function Start({ entries, now, reading, onChoose, onSample, onChange }: { entrie
             </div>
             <p className="mt-3 text-xs text-pretty text-muted-foreground">Or drop a file anywhere. MP4, MOV or WebM, up to five hours. Edith can cut a long one down to its best parts.</p>
           </section>
-          <DemoShelf />
+          <DemoShelf here={demos} />
         </div>
         <section aria-labelledby="brand-templates">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

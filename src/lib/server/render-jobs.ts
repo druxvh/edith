@@ -69,7 +69,7 @@ function withAbsoluteMedia(project: TimelineProject, origin: string): TimelinePr
       return overlay;
     }),
     transitions: project.transitions.map((transition) => (transition.image ? { ...transition, image: absolute(transition.image) } : transition)),
-    audio: project.audio?.map((sound) => ({ ...sound, src: absolute(sound.src) })),
+    audio: project.audio?.map((sound) => ({ ...sound, src: absolute(sound.src), ...(sound.turns && { turns: sound.turns.map((track) => ({ ...track, src: absolute(track.src) })) }) })),
   };
 }
 

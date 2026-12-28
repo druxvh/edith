@@ -1,7 +1,5 @@
 import { open, rm } from "node:fs/promises";
-import path from "node:path";
-import { SAMPLE_CLIP } from "@/data/sample";
-import { apiError, fileSize, uploadPathFromSrc } from "@/lib/server/media";
+import { apiError, fileSize, videoFile } from "@/lib/server/media";
 import { extractSound } from "@/lib/server/speech/listen";
 import { findSubject } from "@/lib/server/subject";
 import { tellApart, VOICE_RATE, type ReadSound } from "@/lib/voices";
@@ -13,8 +11,7 @@ export async function POST(request: Request) {
   if (!body.success) return apiError("Send { src, durationInSeconds, examples, stretches }.", 400);
   const { src, durationInSeconds, examples, stretches } = body.data;
   if (new Set(examples.map((e) => e.speaker)).size < 2) return apiError("Say who is talking for at least two people first.", 400);
-  // The bundled clip, or a file this app has stored. Nothing else is read.
-  const file = src === SAMPLE_CLIP.src ? path.join(process.cwd(), "public", SAMPLE_CLIP.src) : uploadPathFromSrc(src);
+  const file = videoFile(src);
   if (!file || (await fileSize(file)) === null) return apiError("That recording is no longer there.", 404);
 
   const wav = await extractSound(file, request.signal).catch(() => null);

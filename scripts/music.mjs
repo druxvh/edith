@@ -1,7 +1,7 @@
 // Composes the built-in music into public/music. Original pieces, so there is no licence to track.
 //   node scripts/music.mjs
-// Each one is written for a grid of bars and played twice in a row. Only the second time is kept:
-// it begins inside the echo of the first, so the end runs into the start without a seam.
+// Each one is written for a grid of bars and played three times in a row. Only the second time is kept:
+// it begins inside the echo of the first and ends with the pick-up of the third, so it goes round without a seam.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -131,7 +131,7 @@ function tidy(channel, lowest, highest) {
 
 function save(name, length, compose, { wet = {}, lowest = 45, highest = 6500, loudness = 0.11 } = {}) {
   const tape = new Tape(length * 2 + 0.01);
-  for (const from of [0, length]) { seed = 11; compose(tape, from); }
+  for (const from of [0, length, length * 2]) { seed = 11; compose(tape, from); }
   room(tape, wet);
   for (const channel of [tape.left, tape.right]) tidy(channel, lowest, highest);
   const from = Math.round(length * RATE);

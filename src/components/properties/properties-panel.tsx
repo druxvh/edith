@@ -9,6 +9,7 @@ import { ColorRow, Field, NumberRow, PointRow, Row, ScrubNumber, SecondsRow, Sec
 import { IconButton } from "@/components/bench/icon-button";
 import { KeyframeRow, type KeyedProperty } from "@/components/bench/keyframe-row";
 import { ContentForm, FilePicker } from "@/components/properties/content-form";
+import { MusicTurns } from "@/components/properties/music-turns";
 import { PICTURE_FILES } from "@/components/properties/picture-list";
 import { SequencePanel } from "@/components/properties/sequence-panel";
 import { applyFix, applyLoop, applyMotion, applyMove, applyStage, applyTransitionEverywhere, bringForward, deleteSelection, duplicateSelection, foldLayer, giveOwnClip, keepOn, openLibrary, previewEdge, removeLayer, replay } from "@/components/studio/actions";
@@ -615,6 +616,7 @@ function AudioProperties({ block, project }: { block: AudioBlock; project: Timel
         <SecondsRow label="Fade out" frames={block.fadeOutFrames} fps={fps} onChange={(frames) => set({ fadeOutFrames: clamp(frames, 0, block.durationInFrames) }, "fadeOut")} />
         <Switch label="Lower under speech" hint="Dips while someone is talking and comes back in the gaps." checked={block.duck ?? false} onChange={(duck) => set({ duck }, "duck")} />
         <Switch label="Start over when it ends" hint="Repeats for as long as you make it." checked={block.repeat ?? false} onChange={(on) => editProject((p) => edit.setRepeat(p, id, on), { label: on ? "Let a sound repeat" : "Stopped a sound repeating" })} />
+        {block.repeat ? <MusicTurns block={block} onChange={(turns) => set({ turns }, "turns")} /> : null}
       </Section>
       <Section title="Timing">
         <SecondsRow label="Starts at" frames={block.startFrame} fps={fps} onChange={(frame) => editProject((p) => edit.moveAudio(p, id, frame), { mergeKey: `${id}:start` })} />

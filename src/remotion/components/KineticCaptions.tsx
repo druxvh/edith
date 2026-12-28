@@ -5,6 +5,7 @@ import { splitEvenly } from "../../lib/edl/captions";
 import type { CaptionBlock, CaptionMode, CaptionOverride, CaptionWord, PresetTheme, Speaker } from "../../types/timeline";
 import { hash } from "../fx/noise";
 import { clamp01, joinStyles } from "../motion";
+import type { CaptionPlace } from "../caption-place";
 import { LitEdge } from "../graphics/material";
 import { useCanvas, useTheme } from "../theme";
 import { typeface } from "../typefaces";
@@ -130,22 +131,8 @@ const inkFor = (hex: string) => {
   return r * 0.299 + g * 0.587 + b * 0.114 > 145 ? "#0B0C0F" : "#FFFFFF";
 };
 
-/** The free part of the frame next to a speaker's picture, as shares of its width. */
-export interface BesidePicture {
-  from: number;
-  to: number;
-  /** Colour for words that would not show on the ground there. */
-  ink?: string;
-}
-
-export interface CaptionPlace {
-  beside?: BesidePicture;
-  /** The picture is still on its way before this frame, and words would stand half on it. */
-  clearFrom?: number;
-}
-
-/** `placeAt` says where a line belongs, by the frame it begins at and the one in the middle of it. */
-export function KineticCaptions({ captions, override: chosen, speakers, placeAt }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; placeAt?: (from: number, middle: number) => CaptionPlace }) {
+/** `placeAt` says where a line belongs, by the frame it begins at and the one after its last. Null leaves it out. */
+export function KineticCaptions({ captions, override: chosen, speakers, placeAt }: { captions: CaptionBlock[]; override?: CaptionOverride; speakers?: Speaker[]; placeAt?: (from: number, to: number) => CaptionPlace | null }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const theme = useTheme();
@@ -160,8 +147,10 @@ export function KineticCaptions({ captions, override: chosen, speakers, placeAt 
   while (chunkIndex + 1 < chunks.length && chunks[chunkIndex + 1][0].from <= local) chunkIndex += 1;
   const chunk = chunks[chunkIndex];
   // Settled once for each line, by where the picture is half way through it, so that nothing moves while it is read.
-  const { beside, clearFrom } = placeAt?.(caption.startFrame + chunk[0].from, caption.startFrame + Math.floor((chunk[0].from + (chunks[chunkIndex + 1]?.[0].from ?? caption.durationInFrames)) / 2)) ?? {};
-  const clear = clearFrom === undefined ? 1 : clamp01((frame - clearFrom + 4) / 5);
+  const place = placeAt ? placeAt(caption.startFrame + (chunkIndex === 0 ? 0 : chunk[0].from), caption.startFrame + (chunks[chunkIndex + 1]?.[0].from ?? caption.durationInFrames)) : {};
+  if (!place) return null;
+  const { beside, clearFrom, clearUntil } = place;
+  const clear = Math.min(clearFrom === undefined ? 1 : clamp01((frame - clearFrom + 4) / 5), clearUntil === undefined ? 1 : clamp01((clearUntil + 5 - frame) / 5));
   // On a pale ground, white words with a shadow would be a smudge. A style with a surface of its own reads anywhere.
   const onGround = beside?.ink !== undefined && !plain.ownBackdrop && !plain.backdrop;
   const override: CaptionOverride | undefined = onGround ? { ...chosen, color: beside.ink, highlight: theme.palette.accent, shadow: 0, outline: 0, glow: 0 } : chosen;
@@ -248,7 +237,7 @@ export function KineticCaptions({ captions, override: chosen, speakers, placeAt 
   /** The edge round loud letters: as thick as was chosen, or just the soft shadow at none. */
   const edge = style.outline > 0 ? outline(u(style.outline), style.outlineColor, shade) : soft;
 
-  const place: CSSProperties =
+  const standing: CSSProperties =
     style.position !== undefined
       ? { justifyContent: "flex-start", top: style.position * height, height: 0, overflow: "visible" }
       : portrait
@@ -409,7 +398,7 @@ export function KineticCaptions({ captions, override: chosen, speakers, placeAt 
   const words = chunk.map(drawWord);
   const across = beside ? undefined : override?.width !== undefined ? width * override.width : style.align === "center" ? undefined : u(portrait ? 920 : 1400);
   return (
-    <AbsoluteFill style={{ alignItems: "center", ...place, ...(beside && { left: `${beside.from * 100}%`, width: `${(beside.to - beside.from) * 100}%` }), ...(clear < 1 && { opacity: clear }), pointerEvents: "none" }}>
+    <AbsoluteFill style={{ alignItems: "center", ...standing, ...(beside && { left: `${beside.from * 100}%`, width: `${(beside.to - beside.from) * 100}%` }), ...(clear < 1 && { opacity: clear }), pointerEvents: "none" }}>
       <div style={{ display: "flex", flexShrink: 0, width: across, justifyContent: { left: "flex-start", center: "center", right: "flex-end" }[style.align], transform: style.offset !== 0 && !beside ? `translateX(${style.offset * width}px)` : undefined }}>
         <div data-captions style={style.position === undefined ? undefined : { transform: "translateY(-50%)", flexShrink: 0 }}>
           <div style={style.tilt !== 0 ? { rotate: `${style.tilt}deg` } : undefined}>

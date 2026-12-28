@@ -1,6 +1,8 @@
 import type { AudioBlock, Layer, TimelineProject } from "../../types/timeline";
 import { byStart, MIN_BLOCK_FRAMES, nearestRoom, nearestStart, overlaps, trimBounds, type Edge } from "./blocks";
 import { addLayer, EFFECTS_LAYER, isLayerOn, isLocked, layerById, layersOf, MUSIC_LAYER } from "./layers";
+import { chaptersOf } from "./chapters";
+import { turnsOf } from "./rounds";
 import { clamp } from "./time";
 
 /** Manual edits to music and sound effects. */
@@ -8,7 +10,7 @@ import { clamp } from "./time";
 const onLayer = (project: TimelineProject, layer: string) => (project.audio ?? []).filter((a) => a.layer === layer);
 
 export type NewSound = Pick<AudioBlock, "name" | "src" | "sourceDurationInFrames"> &
-  Partial<Pick<AudioBlock, "volume" | "fadeInFrames" | "fadeOutFrames" | "duck" | "sourceStartFrame" | "repeat" | "template">> & { durationInFrames?: number };
+  Partial<Pick<AudioBlock, "volume" | "fadeInFrames" | "fadeOutFrames" | "duck" | "sourceStartFrame" | "repeat" | "turns" | "template">> & { durationInFrames?: number };
 
 /** Music and effects have a layer of their own to start with; when it is busy or gone, any free one does. */
 function layerFor(project: TimelineProject, kind: "music" | "effect", from: number, to: number): Layer | undefined {
@@ -59,7 +61,7 @@ export function addVoice(project: TimelineProject, sound: NewSound, atFrame: num
   return grown === project ? null : addAudio(grown, sound, atFrame, ids.block, { layer: ids.layer });
 }
 
-export const updateAudio = (project: TimelineProject, id: string, patch: Partial<Pick<AudioBlock, "volume" | "fadeInFrames" | "fadeOutFrames" | "duck" | "name">>): TimelineProject => ({
+export const updateAudio = (project: TimelineProject, id: string, patch: Partial<Pick<AudioBlock, "volume" | "fadeInFrames" | "fadeOutFrames" | "duck" | "name" | "turns">>): TimelineProject => ({
   ...project,
   audio: project.audio?.map((a) => (a.id === id ? { ...a, ...patch } : a)),
 });
@@ -95,7 +97,19 @@ export function splitAudio(project: TimelineProject, id: string, frame: number, 
   const into = block.sourceStartFrame + offset;
   const first = { ...block, lasts: undefined, durationInFrames: offset, fadeOutFrames: 0 };
   const second = { ...block, lasts: undefined, id: newId, startFrame: block.startFrame + offset, durationInFrames: block.durationInFrames - offset, sourceStartFrame: block.repeat ? into % block.sourceDurationInFrames : into, fadeInFrames: 0 };
-  return { ...project, audio: project.audio!.flatMap((a) => (a.id === id ? [first, second] : [a])) };
+  return { ...project, audio: project.audio!.flatMap((a) => (a.id === id ? [first, block.turns ? takenOver(project, block, second, offset) : second] : [a])) };
+}
+
+/** The second half of music that changes with the chapters goes on with the track that was playing there. */
+function takenOver(project: TimelineProject, block: AudioBlock, second: AudioBlock, offset: number): AudioBlock {
+  const turns = turnsOf(block, chaptersOf(project).map((c) => c.from));
+  const i = turns.findLastIndex((turn) => turn.from <= offset);
+  const own = { name: block.name, src: block.src, sourceDurationInFrames: block.sourceDurationInFrames, level: 1 };
+  const all = [own, ...block.turns!];
+  const [now, ...next] = all.map((_, k) => all[(i + k) % all.length]);
+  const level = now.level ?? 1;
+  const into = turns[i].trim + offset - turns[i].from;
+  return { ...second, name: now.name, src: now.src, sourceDurationInFrames: now.sourceDurationInFrames, sourceStartFrame: block.repeat ? into % now.sourceDurationInFrames : into, volume: clamp(block.volume * level, 0, 2), turns: next.map((t) => ({ ...t, level: clamp((t.level ?? 1) / (level || 1), 0, 4) })) };
 }
 
 /** Copies a sound with its settings, on its own layer when there is room at that time. */
@@ -110,6 +124,6 @@ export function duplicateAudio(project: TimelineProject, source: AudioBlock, atF
 export function setRepeat(project: TimelineProject, id: string, repeat: boolean): TimelineProject {
   return {
     ...project,
-    audio: project.audio?.map((a) => (a.id !== id ? a : repeat ? { ...a, repeat: true } : { ...a, repeat: undefined, lasts: undefined, durationInFrames: Math.min(a.durationInFrames, a.sourceDurationInFrames - a.sourceStartFrame) })),
+    audio: project.audio?.map((a) => (a.id !== id ? a : repeat ? { ...a, repeat: true } : { ...a, repeat: undefined, turns: undefined, lasts: undefined, durationInFrames: Math.min(a.durationInFrames, a.sourceDurationInFrames - a.sourceStartFrame) })),
   };
 }

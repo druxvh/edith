@@ -7,8 +7,10 @@ import { overlayIcon } from "@/components/studio/overlay-meta";
 import { beginDrag, dragKeyframe, type DragMode, type DragSurface } from "@/components/timeline/drag";
 import { keptOf, pictureAt, THUMB, useFilmstrip, type Filmstrip } from "@/components/timeline/use-filmstrip";
 import { PEAKS_PER_SECOND, peaksFromLoudness, useWaveform } from "@/components/timeline/use-waveform";
+import { chaptersOf } from "@/lib/edl/chapters";
 import { canTransitionInto, isBlockLocked, keyframeFrames, type BlockRef } from "@/lib/edl/edit";
 import { isLocked, videoLayer } from "@/lib/edl/layers";
+import { turnsOf, type Turn } from "@/lib/edl/rounds";
 import { speedOf } from "@/lib/edl/segments";
 import { formatTimecode } from "@/lib/edl/time";
 import { resolveTransitions } from "@/lib/edl/transitions";
@@ -379,14 +381,26 @@ export function SoundRow({ layer, ppf, height }: { layer: Layer; ppf: number; he
   return audio?.filter((a) => a.layer === layer.id).map((block) => <Sound key={block.id} block={block} ppf={ppf} height={height - 4} level={layer.volume ?? 1} />);
 }
 
+/** The part of a sound in which one track plays, with its name where it takes over. */
+function TurnWave({ turn, fps, ppf, height, gain, repeat, named }: { turn: Turn; fps: number; ppf: number; height: number; gain: number; repeat: boolean; named: boolean }) {
+  const peaks = useWaveform(turn.src);
+  const width = (turn.to - turn.from) * ppf;
+  return (
+    <span className={cn("absolute inset-y-0 overflow-hidden", named && "border-l border-white/55")} style={{ left: turn.from * ppf, width }}>
+      {peaks ? <Wave peaks={peaks} from={turn.trim / fps} span={(turn.to - turn.from) / fps} width={width} height={height} gain={gain} color="rgba(255,255,255,0.4)" round={repeat ? turn.frames / fps : undefined} /> : null}
+      {named && width > 52 ? <span className="absolute top-0 left-1 truncate text-[0.625rem] leading-4 text-white/85" style={{ maxWidth: width - 8 }}>{turn.name}</span> : null}
+    </span>
+  );
+}
+
 function Sound({ block, ppf, height, level }: { block: AudioBlock; ppf: number; height: number; level: number }) {
   const project = useProjectStore((state) => state.project!);
-  const peaks = useWaveform(block.src);
+  const turns = turnsOf(block, block.turns ? chaptersOf(project).map((c) => c.from) : []);
   const width = block.durationInFrames * ppf;
   const fade = (frames: number) => Math.min(width, frames * ppf);
   return (
-    <Block track="audio" id={block.id} start={block.startFrame} frames={block.durationInFrames} ppf={ppf} label={blockLabel(project, { track: "audio", id: block.id })} description={`Sound: ${block.name}, starts at ${formatTimecode(block.startFrame, project.fps)}`} badges={[block.repeat ? "repeats" : null, block.duck ? "dips under speech" : null].filter(Boolean).join(", ") || undefined}>
-      {peaks ? <Wave peaks={peaks} from={block.sourceStartFrame / project.fps} span={block.durationInFrames / project.fps} width={width} height={height} gain={block.volume * level} color="rgba(255,255,255,0.4)" round={block.repeat ? block.sourceDurationInFrames / project.fps : undefined} /> : null}
+    <Block track="audio" id={block.id} start={block.startFrame} frames={block.durationInFrames} ppf={ppf} label={blockLabel(project, { track: "audio", id: block.id })} description={`Sound: ${block.name}, starts at ${formatTimecode(block.startFrame, project.fps)}`} badges={[block.repeat ? "repeats" : null, block.turns ? "changes with the chapters" : null, block.duck ? "dips under speech" : null].filter(Boolean).join(", ") || undefined}>
+      {turns.map((turn, i) => <TurnWave key={i} turn={turn} fps={project.fps} ppf={ppf} height={height} gain={block.volume * level * turn.level} repeat={block.repeat ?? false} named={i > 0} />)}
       {block.fadeInFrames > 0 ? <span className="absolute inset-y-0 left-0 bg-black/45 [clip-path:polygon(0_0,100%_0,0_100%)]" style={{ width: fade(block.fadeInFrames) }} /> : null}
       {block.fadeOutFrames > 0 ? <span className="absolute inset-y-0 right-0 bg-black/45 [clip-path:polygon(0_0,100%_0,100%_100%)]" style={{ width: fade(block.fadeOutFrames) }} /> : null}
     </Block>

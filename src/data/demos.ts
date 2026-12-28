@@ -17,11 +17,32 @@ export interface Demo {
   /** A frame that shows what the edit looks like while nobody has pressed play. */
   still: number;
   credit: { short: string; url: string };
+  /** Its recording, when that is not part of the repository. Without the file the demo is not offered. */
+  footage?: string;
+  /** Seconds of the whole recording that are not in the edit. */
+  removed: number;
   load: (look: PresetId) => Promise<{ project: TimelineProject; words: TranscriptWord[] }>;
 }
 
-const FileSchema = z.object({ project: z.preprocess(upgradeProject, TimelineProjectSchema), words: z.array(TranscriptWordSchema), still: z.number() });
+const FileSchema = z.object({ project: z.preprocess(upgradeProject, TimelineProjectSchema), words: z.array(TranscriptWordSchema) });
 export const readDemo = (raw: unknown) => FileSchema.parse(raw);
+
+export const HOW_INDIA_PAYS: Demo = {
+  id: "how-india-pays",
+  name: "How India really pays",
+  about: "Ten minutes at a dinner table, cut to five. The intro, chapters, logo and music all come from one brand template.",
+  seconds: 291,
+  thumb: "/demo/how-india-pays.jpg",
+  still: 1350,
+  credit: { short: "Footage: WTF, Nikhil Kamath.", url: "https://youtu.be/hBvInWQWpZ0" },
+  footage: "/demo/how-india-pays.mp4",
+  removed: 323,
+  load: async () => {
+    const response = await fetch("/demo/how-india-pays.json");
+    if (!response.ok) throw new Error("That demo is not here.");
+    return readDemo(await response.json());
+  },
+};
 
 export const FIRST_CUT: Demo = {
   id: "first-cut",
@@ -31,6 +52,8 @@ export const FIRST_CUT: Demo = {
   thumb: "/sample/podcast-wide.jpg",
   still: SAMPLE_STILL_FRAME,
   credit: { short: SAMPLE_CREDIT.short, url: SAMPLE_CREDIT.url },
+  removed: 0,
   load: async (look) => ({ project: sampleProject(look), words: SAMPLE_TRANSCRIPT }),
 };
-export const DEMOS: Demo[] = [FIRST_CUT];
+/** The first one is there when Home opens. */
+export const DEMOS: Demo[] = [HOW_INDIA_PAYS, FIRST_CUT];
