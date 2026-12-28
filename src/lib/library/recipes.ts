@@ -1,5 +1,5 @@
 import { GRAPHICS_LAYER, layerById } from "../edl/layers";
-import { addAudio, addOverlay, openCuts, setTransition, transformAt } from "../edl/edit";
+import { addAudio, addOverlay, alternateFraming, openCuts, setTransition, transformAt } from "../edl/edit";
 import { sourceEnd } from "../edl/segments";
 import type { AspectRatio } from "../edl/edit";
 import { setAspect } from "../edl/edit";
@@ -171,6 +171,19 @@ export const RECIPES: Recipe[] = [
       colour: "clean",
       moves: { kinds: ["push_in", "none"], amount: 0.2 },
       transitions: { kinds: ["circles", "liquid", "slices"], frames: 24, every: 2 },
+    }),
+  },
+  {
+    id: "fast-explainer",
+    name: "Fast explainer",
+    description: "Cuts that keep going closer, pictures on a pale wall, pages that slide like cards.",
+    does: ["Gallery look", "Closer on every other cut", "Bold plain captions", "Card and slit transitions", "Swooshes"],
+    apply: cook({
+      look: "gallery",
+      captions: { mode: "plain", typeface: "inter-tight", weight: 800, color: "#FFFFFF", maxWords: 4, shadow: 0.6, enter: "pop" },
+      colour: "clean",
+      transitions: { kinds: ["card_slide", "slit", "open_up", "bar_wipe"], frames: 26, every: 3 },
+      extras: all((project) => alternateFraming(project, 1.14), whooshes("swoosh-soft")),
     }),
   },
   {

@@ -45,6 +45,7 @@ export const PresetIdSchema = z.enum([
   "keynote",
   "liquid-glass",
   "paper",
+  "gallery",
 ]);
 export type PresetId = z.infer<typeof PresetIdSchema>;
 

@@ -72,7 +72,21 @@ function Shorten({ onClose }: { onClose: () => void }) {
   const abort = useRef<AbortController | null>(null);
   const ids = { notes: useId() };
   useEffect(() => () => abort.current?.abort(), []);
-  const player = usePart(src);
+  // Plays one part of the recording at a time.
+  const video = useRef<HTMLVideoElement>(null);
+  const [heard, setHeard] = useState<{ id: string; end: number } | null>(null);
+  const hush = () => {
+    video.current?.pause();
+    setHeard(null);
+  };
+  const listen = (m: Moment) => {
+    const element = video.current;
+    if (!element) return;
+    if (heard?.id === m.id) return hush();
+    element.currentTime = Math.max(0, m.start - 0.1);
+    setHeard({ id: m.id, end: m.end + 0.25 });
+    void element.play().catch(() => setHeard(null));
+  };
 
   const moments = found?.moments ?? [];
   const kept = totalOf(moments, picked);
@@ -82,7 +96,7 @@ function Shorten({ onClose }: { onClose: () => void }) {
     const controller = new AbortController();
     abort.current?.abort();
     abort.current = controller;
-    player.stop();
+    hush();
     setBusy(true);
     setError(null);
     try {
@@ -131,8 +145,8 @@ function Shorten({ onClose }: { onClose: () => void }) {
         <div className="thin-scroll shrink-0 space-y-3.5 overflow-y-auto border-b p-4 max-md:max-h-[46%] md:w-[18rem] md:border-r md:border-b-0">
           {src && found ? (
             <div className="relative overflow-hidden rounded-lg bg-black">
-              <video ref={player.video} src={src} preload="metadata" playsInline aria-label="The recording" className="aspect-video w-full object-contain" {...player.events} />
-              <p aria-live="polite" className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-2.5 py-1 text-xs text-white">{player.playing ? titleOf(moments.find((m) => m.id === player.playing)!) : "Press play on a part to hear it"}</p>
+              <video ref={video} src={src} preload="metadata" playsInline aria-label="The recording" className="aspect-video w-full object-contain" onTimeUpdate={(event) => heard && event.currentTarget.currentTime >= heard.end && hush()} onEnded={hush} onError={hush} />
+              <p aria-live="polite" className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-2.5 py-1 text-xs text-white">{heard ? titles[heard.id] ?? moments.find((m) => m.id === heard.id)?.title : "Press play on a part to hear it"}</p>
             </div>
           ) : null}
           <SelectRow label="Length" value={String(length)} options={[...new Set([...lengths, length])].sort((a, b) => a - b).map((s) => ({ value: String(s), label: say(s) }))} onChange={(value) => fit(Number(value))} />
@@ -163,7 +177,7 @@ function Shorten({ onClose }: { onClose: () => void }) {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <Strip moments={moments} picked={picked} total={total} onPick={(m) => document.getElementById(`part-${m.id}`)?.scrollIntoView({ block: "center" })} />
             <ul aria-label="Parts of the talk" className="thin-scroll min-h-0 flex-1 overflow-y-auto p-2">
-              {moments.map((m) => <Part key={m.id} moment={m} title={titleOf(m)} on={picked.has(m.id)} playing={player.playing === m.id} canPlay={src !== undefined} onToggle={() => toggle(m.id)} onPlay={() => player.toggle(m)} onTitle={(title) => setTitles((now) => ({ ...now, [m.id]: title }))} />)}
+              {moments.map((m) => <Part key={m.id} moment={m} title={titleOf(m)} on={picked.has(m.id)} playing={heard?.id === m.id} canPlay={src !== undefined} onToggle={() => toggle(m.id)} onPlay={() => listen(m)} onTitle={(title) => setTitles((now) => ({ ...now, [m.id]: title }))} />)}
             </ul>
           </div>
         ) : (
@@ -177,27 +191,6 @@ function Shorten({ onClose }: { onClose: () => void }) {
       </div>
     </>
   );
-}
-
-/** Plays one part of the recording at a time. */
-function usePart(src: string | undefined) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
-  const end = useRef(0);
-  const stop = () => {
-    video.current?.pause();
-    setPlaying(null);
-  };
-  const toggle = (m: Moment) => {
-    const element = video.current;
-    if (!element || !src) return;
-    if (playing === m.id) return stop();
-    element.currentTime = Math.max(0, m.start - 0.1);
-    end.current = m.end + 0.25;
-    setPlaying(m.id);
-    void element.play().catch(() => setPlaying(null));
-  };
-  return { video, playing, toggle, stop, events: { onTimeUpdate: () => { if (video.current && playing && video.current.currentTime >= end.current) stop(); }, onEnded: stop, onError: stop } };
 }
 
 /** The whole recording as a strip, so it is clear at a glance where the kept parts come from. */

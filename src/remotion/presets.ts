@@ -397,6 +397,49 @@ const paper: PresetTheme = {
   defaultTransition: "paper_tear",
 };
 
+const gallery: PresetTheme = {
+  id: "gallery",
+  name: "Gallery",
+  description: "Pictures on a pale wall, heavy tight type, violet with a touch of rose. Made for explaining quickly.",
+  palette: {
+    background: "#E7E8E0",
+    surface: "#FFFFFF",
+    surfaceBorder: "rgba(17, 17, 17, 0.07)",
+    text: "#111111",
+    mutedText: "#65665F",
+    accent: "#7478E3",
+    chartMuted: "#C6C8EE",
+    onAccent: "#FFFFFF",
+    track: "#D9DACF",
+    second: "#D9739E",
+  },
+  fonts: {
+    heading: "Inter Tight",
+    body: "Inter Tight",
+    numeric: "Inter Tight",
+    headingWeight: 800,
+    bodyWeight: 500,
+    numericWeight: 800,
+    headingTracking: "-0.055em",
+    numericTracking: "-0.065em",
+    uppercaseHeadings: false,
+  },
+  card: { style: "shadow", radius: 26, blur: 0, shadow: "0 1px 3px rgba(17, 17, 17, 0.08), 0 22px 50px rgba(17, 17, 17, 0.16)" },
+  spring: { damping: 24, stiffness: 185, mass: 1 },
+  captionStyle: {
+    mode: "plain",
+    uppercase: false,
+    maxWords: 5,
+    fontSize: 54,
+    fontWeight: 800,
+    color: "#FFFFFF",
+    activeColor: "#FFFFFF",
+    highlight: "#7478E3",
+    stroke: false,
+  },
+  defaultTransition: "card_slide",
+};
+
 export const PRESETS: readonly PresetTheme[] = [
   editorialDark,
   cleanSaasLight,
@@ -407,6 +450,7 @@ export const PRESETS: readonly PresetTheme[] = [
   keynote,
   liquidGlass,
   paper,
+  gallery,
 ].map((preset) => PresetThemeSchema.parse(preset));
 
 export const DEFAULT_PRESET_ID: PresetId = "editorial-dark";
