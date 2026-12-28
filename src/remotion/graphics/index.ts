@@ -3,10 +3,13 @@ import * as accents from "./accents";
 import * as atmosphere from "./atmosphere";
 import * as audience from "./audience";
 import * as backdrops from "./backdrops";
+import * as brand from "./brand";
 import * as camera from "./camera";
 import * as charts from "./charts";
 import * as data from "./data";
 import { resolveParams, type GraphicDef } from "./define";
+import * as extras from "./extras";
+import * as gatherings from "./gatherings";
 import * as glass from "./glass";
 import * as grounds from "./grounds";
 import * as interfaces from "./interface";
@@ -15,6 +18,9 @@ import * as lettering from "./lettering";
 import * as light from "./light";
 import * as mockups from "./mockups";
 import * as objects from "./objects";
+import * as pictures from "./pictures";
+import * as pieces from "./pieces";
+import * as reading from "./reading";
 import * as scenes from "./scenes";
 import * as sketch from "./sketch";
 import * as social from "./social";
@@ -24,6 +30,7 @@ import * as text from "./text";
 
 /** Every motion graphic by the name stored in a project. Names are written to be read: "word_reveal" shows as "Word reveal". */
 export const MOTION_GRAPHICS: Record<string, GraphicDef> = {
+  ...reading.GRAPHICS, ...pictures.GRAPHICS, ...gatherings.GRAPHICS, ...brand.GRAPHICS, ...pieces.GRAPHICS, ...extras.GRAPHICS,
   keynote_headline: kinetic.headline, editorial_headline: kinetic.editorialHeadline, video_in_type: kinetic.videoText, slab_title: kinetic.slabs, flap_board: kinetic.flapBoard, deep_type: kinetic.deepType, turning_badge: kinetic.roundBadge, designer_cursor: kinetic.selection, fading_lines: kinetic.lineByLine,
   glass_panel: glass.glassPanel, live_pill: glass.liveIsland, glass_name: glass.glassName, voice_note: glass.voiceNote, now_playing: glass.nowPlaying, ai_prompt: glass.aiPrompt,
   glowing_chart: data.areaChart, activity_rings: data.activityRings, bento_stats: data.bento, bar_race: data.barRace, dot_matrix: data.dotMatrix, to_scale: data.bubbles, activity_grid: data.activityGrid, globe: data.globe, connected: data.connected,

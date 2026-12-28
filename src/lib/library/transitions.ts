@@ -1,3 +1,4 @@
+import { CARD_NAMES, CARD_ROWS } from "../../remotion/fx/card-transitions";
 import type { Direction, Ease, TransitionKind } from "../../types/timeline";
 
 export interface TransitionTemplate {
@@ -14,9 +15,10 @@ export interface TransitionTemplate {
   blur?: number;
   x?: number;
   y?: number;
+  image?: string;
   frames: number;
 }
-export const TRANSITION_CATEGORIES = ["Modern", "In pieces", "Playful", "Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
+export const TRANSITION_CATEGORIES = ["Shows and explainers", "Modern", "In pieces", "Playful", "Camera", "Digital", "Organic", "Shapes", "Film and light", "3D", "Zoom", "Stylised", "Slide", "Wipe", "Dissolve"] as const;
 export type TransitionCategory = (typeof TRANSITION_CATEGORIES)[number];
 
 type Row = [name: string, kind: TransitionKind, frames: number, extra?: Partial<TransitionTemplate>];
@@ -24,6 +26,7 @@ const group = (category: TransitionCategory, rows: Row[]): TransitionTemplate[] 
   rows.map(([name, kind, frames, extra]) => ({ id: `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, name, category, kind, frames, ...extra }));
 
 export const TRANSITIONS: TransitionTemplate[] = [
+  ...group("Shows and explainers", CARD_ROWS.map(([name, kind, frames, extra]) => [name, kind, frames, extra])),
   ...group("Modern", [
     ["Fluted glass", "fluted", 26, { intensity: 0.5 }],
     ["Depth push", "depth_push", 24, { direction: "left" }],
@@ -181,6 +184,7 @@ export const TRANSITIONS: TransitionTemplate[] = [
 ];
 
 export const TRANSITION_NAMES: Record<TransitionKind, string> = {
+  ...CARD_NAMES,
   fade: "Cross dissolve", dip: "Dip to colour", blur_fade: "Blur dissolve", glow: "Glow", luma: "Luma bloom",
   slide: "Slide", push: "Push", cover: "Cover", split: "Split", strips: "Strips",
   wipe: "Wipe", soft_wipe: "Soft wipe", clock: "Clock", iris: "Iris", diamond: "Diamond", blinds: "Blinds", checker: "Checkerboard", zigzag: "Zigzag",

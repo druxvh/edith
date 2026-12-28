@@ -3,6 +3,7 @@ import { ease } from "../../lib/edl/animate";
 import type { Direction, Ease, PresetTheme, TransitionBlock, TransitionKind } from "../../types/timeline";
 import { coverScale } from "./camera";
 import { hash, jitter } from "./noise";
+import { CARD_COLOR, CARD_COLOR2, CARD_DIRECTION, CARD_USES, cardLook, type CardKind } from "./card-transitions";
 import { drawnLook, type DrawnKind } from "./drawn-transitions";
 import { modernLook, type ModernKind } from "./modern-transitions";
 import { pieceLook, type PieceKind } from "./piece-transitions";
@@ -26,6 +27,8 @@ export interface TransitionParams {
   /** Where it opens from, in fractions of the frame. */
   x: number;
   y: number;
+  /** A logo, for the ones that carry one. Empty when there is none. */
+  image: string;
   accents: [string, string, string];
   width: number;
   height: number;
@@ -38,6 +41,8 @@ export interface TransitionLook {
   overlays: CSSProperties[];
   /** Pixels between the red and blue channel, when the look needs a channel split. */
   split?: number;
+  /** A picture above everything else, such as a logo. The style places it in the frame. */
+  picture?: { src: string; style: CSSProperties };
   /** Paths that cut a scene out, in fractions of the frame. */
   clip?: { incoming?: string; outgoing?: string };
   /** Lines and fills drawn above both scenes, in a frame 1000 units tall. */
@@ -106,6 +111,8 @@ const MODERN: ReadonlySet<TransitionKind> = new Set<ModernKind>([
 ]);
 const PIECES: ReadonlySet<TransitionKind> = new Set<PieceKind>(["reels", "ribbons", "tiles_fall", "melt", "dust", "video_wall", "echo_slide", "colour_echo", "shatter", "puzzle", "spiral"]);
 const PLAYFUL: ReadonlySet<TransitionKind> = new Set<PlayfulKind>(["shuffle", "jelly_push", "drop_in", "newspaper", "room", "zipper", "digital_rain", "tunnel", "heart", "bubbles", "chevrons", "speed_lines", "equalizer", "soundwave"]);
+const CARDS: ReadonlySet<TransitionKind> = new Set<CardKind>(["card_slide", "slit", "open_up", "bar_wipe", "mosaic", "stinger"]);
+const isCard = (kind: TransitionKind): kind is CardKind => CARDS.has(kind);
 const isPiece = (kind: TransitionKind): kind is PieceKind => PIECES.has(kind);
 const isPlayful = (kind: TransitionKind): kind is PlayfulKind => PLAYFUL.has(kind);
 const isModern = (kind: TransitionKind): kind is ModernKind => MODERN.has(kind);
@@ -114,6 +121,7 @@ const isDrawn = (kind: TransitionKind): kind is DrawnKind => DRAWN.has(kind);
 export function transitionLook(kind: TransitionKind, progress: number, params: TransitionParams): TransitionLook {
   if (params.ease !== "smooth" && !MOVES_AS_ONE.has(kind)) return transitionLook(kind, ease(params.ease, clamp01(progress)), { ...params, ease: "smooth" });
   const p = clamp01(progress);
+  if (isCard(kind)) return cardLook(kind, p, params);
   if (isPiece(kind)) return pieceLook(kind, p, params);
   if (isPlayful(kind)) return playfulLook(kind, p, params);
   const look = isDrawn(kind) ? drawnLook(kind, p, params) : isModern(kind) ? modernLook(kind, p, params) : plainLook(kind, p, params);
@@ -135,7 +143,7 @@ function smeared(look: TransitionLook, p: number, { ease: curve, direction, blur
   return { ...look, svgFilter: { incoming: markup, outgoing: markup } };
 }
 
-function plainLook(kind: Exclude<TransitionKind, DrawnKind | ModernKind | PieceKind | PlayfulKind>, p: number, params: TransitionParams): TransitionLook {
+function plainLook(kind: Exclude<TransitionKind, CardKind | DrawnKind | ModernKind | PieceKind | PlayfulKind>, p: number, params: TransitionParams): TransitionLook {
   const e = ease(params.ease, p);
   const { direction, intensity, width, height, color, color2, pieces, x, y, accents } = params;
   // The corner furthest from the chosen centre, across and down.
@@ -408,10 +416,13 @@ export interface TransitionUses {
   center?: boolean;
   /** What it is made of, the fewest and the most, and how many it has to begin with. */
   pieces?: readonly [name: string, least: number, most: number, usual: number];
+  /** Can carry a logo. */
+  image?: string;
 }
 
 /** Which controls mean something for a transition, so the inspector only shows those. Every one of them can be eased. */
 export const TRANSITION_USES: Record<TransitionKind, TransitionUses> = {
+  ...CARD_USES,
   fade: {},
   dip: { color: true },
   blur_fade: { intensity: "Blur" },
@@ -520,6 +531,7 @@ export const TRANSITION_USES: Record<TransitionKind, TransitionUses> = {
 };
 
 const DEFAULT_DIRECTION: Partial<Record<TransitionKind, Direction>> = {
+  ...CARD_DIRECTION,
   burn: "right", wipe: "right", soft_wipe: "right", shutter: "up", swing: "down", zigzag: "right", spin: "right", dither: "right", tiles: "right", slices: "right", circles: "right", blocks: "right", smoke: "right", brush: "right", feed_swipe: "up", light_edge: "right", curve: "up", stairs: "up", gradient_wash: "right", paper_tear: "right",
   reels: "up", tiles_fall: "down", melt: "down", dust: "right", puzzle: "right", spiral: "left", drop_in: "down", newspaper: "right", zipper: "down", chevrons: "right", equalizer: "up", soundwave: "right",
 };
@@ -527,6 +539,7 @@ export const defaultDirection = (kind: TransitionKind): Direction => DEFAULT_DIR
 
 /** A colour, or the name of one of the look's own, which then follows a change of look. */
 const DEFAULT_COLOR: Partial<Record<TransitionKind, string>> = {
+  ...CARD_COLOR,
   flash: "#FFFFFF", fold: "#F4F1EA", dither: "#FFFFFF", scanlines: "#BFF3FF", tiles: "#FFFFFF", slices: "#FFFFFF", ink: "#0B0D12", ripple: "#FFFFFF",
   smoke: "#E9EDF5", circles: "#FFFFFF", hexagons: "#7CC4FF", brush: "#FFFFFF", lens: "#FFFFFF", tv_off: "#E8F6FF",
   light_edge: "#9CC9FF", stairs: "#0B0D12", shockwave: "#BFD9FF", aperture: "#0D0E11", snapshot: "#FFFFFF", paper_tear: "#F6F1E6",
@@ -534,6 +547,7 @@ const DEFAULT_COLOR: Partial<Record<TransitionKind, string>> = {
   ribbons: "#FFFFFF", video_wall: "#050506", shatter: "#BFDDF2", puzzle: "#FFFFFF", spiral: "accent", shuffle: "#08090B", jelly_push: "#08090B", zipper: "#C9CED6", digital_rain: "#3DFF7C", tunnel: "accent", heart: "#FF3B6B", bubbles: "accent", chevrons: "accent", speed_lines: "#FFFFFF", equalizer: "accent", soundwave: "accent",
 };
 const DEFAULT_COLOR2: Partial<Record<TransitionKind, string>> = {
+  ...CARD_COLOR2,
   glitch: "#FF004C", color_panels: "text", liquid: "text", star: "text", blocks: "text", lens: "accent", spiral: "#FFFFFF", zipper: "#17191E", tunnel: "text", heart: "#FFD9E3", bubbles: "text", chevrons: "text", equalizer: "text",
 };
 type Palette = PresetTheme["palette"];
@@ -542,7 +556,7 @@ export const defaultColor = (kind: TransitionKind, palette: Palette): string => 
 export const defaultColor2 = (kind: TransitionKind, palette: Palette): string => named(DEFAULT_COLOR2[kind] ?? "#FFFFFF", palette);
 export const DEFAULT_INTENSITY = 0.5;
 
-export type TransitionSettings = Partial<Pick<TransitionBlock, "direction" | "ease" | "intensity" | "color" | "color2" | "pieces" | "blur" | "x" | "y">>;
+export type TransitionSettings = Partial<Pick<TransitionBlock, "direction" | "ease" | "intensity" | "color" | "color2" | "pieces" | "blur" | "x" | "y" | "image">>;
 /** Fills in whatever was left to the look or to the transition itself. The video, the library and the form all ask here. */
 export function transitionParams(kind: TransitionKind, settings: TransitionSettings, palette: Palette, size: { width: number; height: number }): TransitionParams {
   const [, least = 2, most = 80, usual = 8] = TRANSITION_USES[kind].pieces ?? [];
@@ -556,6 +570,7 @@ export function transitionParams(kind: TransitionKind, settings: TransitionSetti
     blur: settings.blur ?? 0,
     x: settings.x ?? 0.5,
     y: settings.y ?? 0.5,
+    image: settings.image ?? "",
     accents: [palette.accent, palette.text, palette.background],
     ...size,
   };

@@ -9,7 +9,7 @@ function pictures(overlay: OverlayBlock): unknown[] {
   if (overlay.type === "media") return [overlay.props.src];
   if (overlay.type !== "motion") return [];
   const { kind, params } = overlay.props;
-  return (PICTURE_PARAMS[kind] ?? []).map((key) => params[key]);
+  return (PICTURE_PARAMS[kind] ?? []).flatMap((key) => params[key] as unknown);
 }
 
 /**
@@ -20,7 +20,7 @@ export function readProject(value: unknown): { project: TimelineProject } | { pr
   const parsed = TimelineProjectSchema.safeParse(upgradeProject(value));
   if (!parsed.success) return { problem: "That project is not valid." };
   const project = parsed.data;
-  const sources = [project.aRollSrc, ...project.overlays.flatMap(pictures), ...(project.audio ?? []).map((sound) => sound.src)];
+  const sources = [project.aRollSrc, ...project.overlays.flatMap(pictures), ...project.transitions.map((transition) => transition.image), ...(project.audio ?? []).map((sound) => sound.src)];
   if (sources.some((src) => src && !(typeof src === "string" && /^\/(sample|sfx|api\/media)\/[\w.-]+$/.test(src)))) {
     return { problem: "That project uses media this app did not store." };
   }

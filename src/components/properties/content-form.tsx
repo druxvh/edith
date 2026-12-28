@@ -8,6 +8,7 @@ import { IconButton } from "@/components/bench/icon-button";
 import { MotionForm } from "@/components/properties/motion-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { uploadFile } from "@/lib/client/api";
 import { updateOverlay } from "@/lib/edl/edit";
 import { cn } from "@/lib/utils";
@@ -136,7 +137,7 @@ export function ValueList({ legend, rows, max, min, onChange }: { legend: string
   );
 }
 
-export function TextList({ legend, rows, max, active, onActive, onChange }: { legend: string; rows: string[]; max: number; active?: number; onActive?: (index: number) => void; onChange: (field: string, rows: string[], removed?: number) => void }) {
+export function TextList({ legend, rows, max, long, active, onActive, onChange }: { legend: string; rows: string[]; max: number; /** Letters one line may have. Past eighty it gets a box that wraps. */ long?: number; active?: number; onActive?: (index: number) => void; onChange: (field: string, rows: string[], removed?: number) => void }) {
   return (
     <fieldset>
       <legend className="mb-1 text-muted-foreground">{legend}</legend>
@@ -144,7 +145,9 @@ export function TextList({ legend, rows, max, active, onActive, onChange }: { le
         {rows.map((row, i) => (
           <div key={i} className="flex items-center gap-1.5">
             {onActive ? <input type="radio" name="active-step" checked={active === i} onChange={() => onActive(i)} aria-label={`Highlight up to step ${i + 1}`} className="size-3.5 shrink-0 accent-[var(--value)]" /> : null}
-            <Input aria-label={`${legend} ${i + 1}`} value={row} maxLength={60} onChange={(event) => onChange(String(i), rows.map((r, j) => (j === i ? event.target.value : r)))} />
+            {long && long > 80
+              ? <Textarea aria-label={`${legend} ${i + 1}`} rows={2} value={row} maxLength={long} className="min-h-0 text-xs" onChange={(event) => onChange(String(i), rows.map((r, j) => (j === i ? event.target.value : r)))} />
+              : <Input aria-label={`${legend} ${i + 1}`} value={row} maxLength={long ?? 60} onChange={(event) => onChange(String(i), rows.map((r, j) => (j === i ? event.target.value : r)))} />}
             <IconButton label={`Remove line ${i + 1}`} size="icon-xs" disabled={rows.length < 2} onClick={() => onChange("remove", rows.filter((_, j) => j !== i), i)}><X /></IconButton>
           </div>
         ))}

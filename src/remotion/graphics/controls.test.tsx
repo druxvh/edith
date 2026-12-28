@@ -42,6 +42,7 @@ function others(spec: Field): { all: boolean; values: Param[] } {
     case "list": return { all: true, values: [(spec.item === "Number" ? ["12", "55", "90", "31"] : ["Zebra: 3", "Yak: 9", "Fox: 5"]).slice(0, spec.max)] };
     case "table": return { all: true, values: [[{ label: "Zebra", value: 3 }, { label: "Yak", value: 9 }, { label: "Fox", value: 5 }].slice(0, spec.max)] };
     case "image": return { all: true, values: ["/a.jpg"] };
+    case "pictures": return { all: true, values: [["/a.jpg", "/b.jpg", "/c.mp4"].slice(0, spec.max)] };
     case "icon": return { all: true, values: ["star", "heart"].filter((value) => value !== spec.value) };
   }
 }
@@ -53,7 +54,9 @@ const EVERY = Array.from({ length: 60 }, (_, i) => i / 60);
 /** Drawn by a script on a canvas, which leaves no trace in the page. */
 const PAINTED = new Set(["backdrop_dither"]);
 
-const kinds = Object.keys(MOTION_GRAPHICS);
+/** ONLY=read_along,meet looks at a few while they are being made. */
+const only = process.env.ONLY?.split(",");
+const kinds = Object.keys(MOTION_GRAPHICS).filter((kind) => !only || only.includes(kind));
 const parts = [0, 1, 2, 3].map((part) => kinds.filter((_, i) => i % 4 === part));
 
 describe("every motion graphic", () => {
@@ -84,7 +87,7 @@ describe("every motion graphic", () => {
     expect(broken).toEqual([]);
   }, 60_000);
 
-  it("offers colours and a font only where they do something", () => {
+  it.skipIf(only)("offers colours and a font only where they do something", () => {
     const measured: Record<string, string[]> = {};
     for (const kind of kinds) {
       const sets = around(MOTION_GRAPHICS[kind].fields);

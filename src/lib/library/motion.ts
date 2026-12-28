@@ -1,6 +1,11 @@
 import { MOTION_GRAPHICS } from "../../remotion/graphics";
-import { MOTION_CATEGORIES, type MotionCategory } from "../../remotion/graphics/define";
-import type { Param, Placement, Stage } from "../../types/timeline";
+import * as brand from "../../remotion/graphics/brand";
+import { MOTION_CATEGORIES, type MotionCategory, type Offer, type Offers } from "../../remotion/graphics/define";
+import * as extras from "../../remotion/graphics/extras";
+import * as gatherings from "../../remotion/graphics/gatherings";
+import * as pictures from "../../remotion/graphics/pictures";
+import * as pieces from "../../remotion/graphics/pieces";
+import * as reading from "../../remotion/graphics/reading";
 import type { GraphicTemplate } from "./graphics";
 
 export { MOTION_CATEGORIES };
@@ -9,17 +14,7 @@ export { MOTION_CATEGORIES };
  * Ready-made motion graphics. The picture behind matters as much as the graphic: big type
  * dims the speaker, side by side layouts make room, small things stay out of the way.
  */
-interface Extra {
-  name?: string;
-  params?: Record<string, Param>;
-  y?: number;
-  x?: number;
-  scale?: number;
-  stage?: Stage;
-  placement?: Placement;
-  seconds?: number;
-}
-const make = (kind: string, { name, params = {}, x = 0, y = 0, scale = 1, stage, placement, seconds }: Extra = {}): MotionTemplate => {
+const make = (kind: string, { name, params = {}, x = 0, y = 0, scale = 1, stage, placement, seconds }: Offer = {}): MotionTemplate => {
   const def = MOTION_GRAPHICS[kind];
   return {
     id: `motion-${kind}${name ? `-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : ""}`,
@@ -37,7 +32,10 @@ const make = (kind: string, { name, params = {}, x = 0, y = 0, scale = 1, stage,
 };
 export type MotionTemplate = Omit<GraphicTemplate, "category"> & { category: MotionCategory };
 
+const offered = (offers: Offers) => offers.map(([kind, offer]) => make(kind, offer));
+
 export const MOTION_TEMPLATES: MotionTemplate[] = [
+  ...[reading, pictures, gatherings, brand, pieces, extras].flatMap(({ OFFERS }) => offered(OFFERS)),
   // Text effects
   make("keynote_headline", { stage: "dim" }),
   make("keynote_headline", { name: "Colour headline", params: { text: "Made of light", fill: "aurora", size: 210 }, stage: "dim" }),

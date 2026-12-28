@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Param } from "../../types/timeline";
+import type { Param, Placement, Stage } from "../../types/timeline";
 
 /**
  * A motion graphic says what can be changed about it, with defaults and limits. The editor
@@ -16,9 +16,11 @@ export type Field =
   | (Base & { type: "color"; value: string })
   | (Base & { type: "choice"; value: string; options: readonly (readonly [value: string, name: string])[] })
   | (Base & { type: "toggle"; value: boolean })
-  | (Base & { type: "list"; value: string[]; max: number; item: string })
+  | (Base & { type: "list"; value: string[]; max: number; item: string; /** Letters in one entry, when it holds more than a few words. */ long?: number })
   | (Base & { type: "table"; value: { label: string; value: number }[]; max: number })
   | (Base & { type: "image"; value: string })
+  /** Pictures and clips, in the order they appear. */
+  | (Base & { type: "pictures"; value: string[]; max: number })
   | (Base & { type: "icon"; value: string });
 export type Fields = Record<string, Field>;
 export type Params<F extends Fields> = { [K in keyof F]: F[K]["value"] };
@@ -29,13 +31,14 @@ export const field = {
   color: (label: string, value: string) => ({ type: "color" as const, label, value }),
   choice: <const O extends readonly (readonly [string, string])[]>(label: string, value: O[number][0], options: O) => ({ type: "choice" as const, label, value: value as O[number][0], options }),
   toggle: (label: string, value: boolean) => ({ type: "toggle" as const, label, value }),
-  list: (label: string, value: string[], max: number, item = "Item") => ({ type: "list" as const, label, value, max, item }),
+  list: (label: string, value: string[], max: number, item = "Item", long?: number) => ({ type: "list" as const, label, value, max, item, ...(long !== undefined && { long }) }),
   table: (label: string, value: { label: string; value: number }[], max: number) => ({ type: "table" as const, label, value, max }),
   image: (label: string) => ({ type: "image" as const, label, value: "" as string }),
+  pictures: (label: string, max: number) => ({ type: "pictures" as const, label, value: [] as string[], max }),
   icon: (label: string, value: string) => ({ type: "icon" as const, label, value }),
 };
 
-export const MOTION_CATEGORIES = ["Text effects", "Glass", "Data", "Sketch", "Story", "Mockups", "Accents", "Social", "Camera", "Sound", "Backdrops"] as const;
+export const MOTION_CATEGORIES = ["Text effects", "Reading", "Pictures", "Brand", "Glass", "Data", "Sketch", "Story", "Mockups", "Accents", "Social", "Camera", "Sound", "Backdrops"] as const;
 export type MotionCategory = (typeof MOTION_CATEGORIES)[number];
 
 /**
@@ -55,6 +58,19 @@ export interface GraphicDef<F extends Fields = Fields> {
   Component: ComponentType<Params<F>>;
 }
 
+/** How a graphic is offered in the library: other settings, where it lands, and what the speaker's picture does meanwhile. */
+export interface Offer {
+  name?: string;
+  params?: Record<string, Param>;
+  x?: number;
+  y?: number;
+  scale?: number;
+  stage?: Stage;
+  placement?: Placement;
+  seconds?: number;
+}
+export type Offers = readonly (readonly [kind: string, offer?: Offer])[];
+
 /** Ties a component's props to its fields, so a wrong default or a missing control cannot compile. */
 export const define = <const F extends Fields>(def: GraphicDef<F>): GraphicDef => def as unknown as GraphicDef;
 
@@ -68,6 +84,7 @@ export function resolveParam(spec: Field, value: Param | undefined): Param {
     case "choice":
       return typeof value === "string" && spec.options.some(([option]) => option === value) ? value : spec.value;
     case "list":
+    case "pictures":
       return Array.isArray(value) && value.every((item) => typeof item === "string") ? value.slice(0, spec.max) : spec.value;
     case "table":
       return Array.isArray(value) && value.every((item) => typeof item === "object") ? value.slice(0, spec.max) : spec.value;

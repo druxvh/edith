@@ -1,6 +1,6 @@
 import type { TransitionPresentation, TransitionPresentationComponentProps } from "@remotion/transitions";
 import { useId, type CSSProperties, type ReactNode } from "react";
-import { AbsoluteFill } from "remotion";
+import { AbsoluteFill, Img } from "remotion";
 import type { TransitionKind } from "../../types/timeline";
 import { transitionLook, type DrawnShape, type TransitionLook, type TransitionParams } from "./transitions";
 
@@ -75,6 +75,7 @@ export function TransitionScene({ look, entering, aspect, children }: { look: Tr
       <AbsoluteFill style={clip || stage ? { ...(clip && { clipPath: `url(#${id}c)` }), ...(stage && { filter: `url(#${id}t)` }) } : undefined}>{scene}</AbsoluteFill>
       {onTop ? look.overlays.map((overlay, i) => <div key={i} style={overlay} />) : null}
       {onTop && look.shapes ? <Shapes shapes={look.shapes} aspect={aspect} /> : null}
+      {onTop && look.picture?.src ? <Img src={look.picture.src} style={{ position: "absolute", objectFit: "contain", ...look.picture.style }} /> : null}
     </AbsoluteFill>
   );
 }

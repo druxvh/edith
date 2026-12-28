@@ -56,6 +56,7 @@ describe("everything in the library", () => {
       ease: [{ ease: "linear" }, { ease: "ease_in" }],
       blur: [{ blur: 1 }],
       center: [{ x: 0.2, y: 0.7 }],
+      image: [{ image: "/a.png" }],
     };
     const wrong: string[] = [];
     for (const kind of TRANSITION_KINDS) {

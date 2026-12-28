@@ -77,6 +77,8 @@ export const TRANSITION_KINDS = [
   "reels", "ribbons", "tiles_fall", "melt", "dust", "video_wall", "echo_slide", "colour_echo", "shatter", "puzzle", "spiral",
   // Playful
   "shuffle", "jelly_push", "drop_in", "newspaper", "room", "zipper", "digital_rain", "tunnel", "heart", "bubbles", "chevrons", "speed_lines", "equalizer", "soundwave",
+  // Shows and explainers
+  "card_slide", "slit", "open_up", "bar_wipe", "mosaic", "stinger",
 ] as const;
 export const TransitionKindSchema = z.enum(TRANSITION_KINDS);
 export type TransitionKind = z.infer<typeof TransitionKindSchema>;
@@ -665,6 +667,8 @@ export const TransitionBlockSchema = z.object({
   /** Where it opens from, across and down, from 0 to 1. */
   x: z.number().min(0).max(1).optional(),
   y: z.number().min(0).max(1).optional(),
+  /** A logo that passes by, for the ones that carry one. */
+  image: z.string().max(300).optional(),
 });
 export type TransitionBlock = z.infer<typeof TransitionBlockSchema>;
 

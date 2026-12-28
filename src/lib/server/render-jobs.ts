@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { cpus, totalmem } from "node:os";
 import path from "node:path";
-import type { RenderOptions, TimelineProject } from "../../types/timeline";
+import type { Param, RenderOptions, TimelineProject } from "../../types/timeline";
 import { PICTURE_PARAMS } from "../library/pictures";
 import { ensureDir, RENDER_DIR } from "./media";
 
@@ -62,11 +62,13 @@ function withAbsoluteMedia(project: TimelineProject, origin: string): TimelinePr
       if (overlay.type === "media" && overlay.props.src) return { ...overlay, props: { ...overlay.props, src: absolute(overlay.props.src) } };
       if (overlay.type === "motion") {
         const pictures = PICTURE_PARAMS[overlay.props.kind] ?? [];
-        const params = Object.fromEntries(Object.entries(overlay.props.params).map(([key, value]) => [key, pictures.includes(key) && typeof value === "string" ? absolute(value) : value]));
+        const located = (value: Param): Param => (typeof value === "string" ? absolute(value) : Array.isArray(value) && value.every((item) => typeof item === "string") ? value.map(absolute) : value);
+        const params = Object.fromEntries(Object.entries(overlay.props.params).map(([key, value]) => [key, pictures.includes(key) ? located(value) : value]));
         return { ...overlay, props: { ...overlay.props, params } };
       }
       return overlay;
     }),
+    transitions: project.transitions.map((transition) => (transition.image ? { ...transition, image: absolute(transition.image) } : transition)),
     audio: project.audio?.map((sound) => ({ ...sound, src: absolute(sound.src) })),
   };
 }

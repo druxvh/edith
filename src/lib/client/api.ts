@@ -194,3 +194,39 @@ export function captureThumb(url: string, atSeconds: number): Promise<string | n
     video.src = url;
   });
 }
+
+/** One moment of a clip at full size, as a file that can be uploaded like any other picture. */
+export function grabFrame(url: string, atSeconds: number): Promise<File> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "auto";
+    const end = () => {
+      clearTimeout(limit);
+      video.removeAttribute("src");
+      video.load();
+    };
+    const fail = () => {
+      end();
+      reject(new Error("That moment could not be read from the video."));
+    };
+    const limit = setTimeout(fail, 15_000);
+    video.onerror = fail;
+    video.onloadedmetadata = () => {
+      video.currentTime = Math.min(Math.max(0, atSeconds), Math.max(0, video.duration - 0.05));
+    };
+    video.onseeked = () => {
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight, 1));
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        end();
+        if (blob) resolve(new File([blob], "frame.jpg", { type: "image/jpeg" }));
+        else reject(new Error("That moment could not be read from the video."));
+      }, "image/jpeg", 0.9);
+    };
+    video.src = url;
+  });
+}
