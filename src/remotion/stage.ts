@@ -33,7 +33,7 @@ export function stagePose(stage: Stage | "split", width: number, height: number)
     case "push":
       return { ...FULL, zoom: 1.18 };
     case "left":
-      return portrait ? window_(0.045, 0.035, 0.91, 0.44) : window_(0.03, 0.055, 0.46, 0.89);
+      return portrait ? window_(0.045, 0.058, 0.91, 0.42) : window_(0.03, 0.055, 0.46, 0.89);
     case "right":
       return portrait ? window_(0.045, 0.525, 0.91, 0.44) : window_(0.51, 0.055, 0.46, 0.89);
     case "frame":

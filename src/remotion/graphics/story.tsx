@@ -399,26 +399,31 @@ export const flow = define({
     color: field.color("Colour", "accent"),
   },
   Component: ({ title, steps, loop, panel, color }) => {
-    const { pop, ramp, seconds, exit, u, palette, heading, body, portrait } = useGraphic();
+    const { pop, ramp, seconds, exit, u: px, unit, width, height, palette, heading, body } = useGraphic();
     const surface = useSurface();
     const list = steps.filter(Boolean);
     const ink = tone(palette, color);
+    // One under the other only where the frame is really tall. In a square that would not fit.
+    const down = height > width * 1.2;
+    const long = list.reduce((sum, name) => sum + name.length * 20 + 80, 104 + Math.max(0, list.length - 1) * 120);
+    const fit = down ? 1 : Math.min(1, ((width / unit) * 0.92) / long);
+    const u = (value: number) => px(value * fit);
     const enter = pop();
     const done = 0.3 + list.length * 0.4;
     const pulse = loop && seconds > done ? ((seconds - done) * 0.55) % 1 : -1;
     return (
       <div style={{ padding: `${u(44)}px ${u(52)}px`, ...(panel && surface), opacity: clamp01(enter * 1.6) * (1 - exit), transform: `translateY(${u((1 - enter) * 50)}px)` }}>
         {title ? <div style={{ ...heading, color: panel ? palette.text : "#fff", fontSize: u(42), lineHeight: 1.1, marginBottom: u(34), textAlign: "center" }}>{title}</div> : null}
-        <div style={{ display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center" }}>
+        <div style={{ display: "flex", flexDirection: down ? "column" : "row", alignItems: "center" }}>
           {list.map((name, i) => {
             const t = pop(0.2 + i * 0.4, { damping: 13 });
             const link = ramp(0.35 + i * 0.4, 0.65 + i * 0.4, "smooth");
             const near = pulse >= 0 ? Math.exp(-(((pulse * (list.length - 1) - i) * 3) ** 2)) : 0;
             return (
-              <div key={i} style={{ display: "flex", flexDirection: portrait ? "column" : "row", alignItems: "center" }}>
+              <div key={i} style={{ display: "flex", flexDirection: down ? "column" : "row", alignItems: "center" }}>
                 <div style={{ ...body, color: palette.text, fontWeight: 600, fontSize: u(36), lineHeight: 1.15, padding: `${u(26)}px ${u(36)}px`, borderRadius: u(18), border: `${u(4)}px solid ${ink}`, background: `color-mix(in srgb, ${ink} ${(10 + near * 45).toFixed(0)}%, ${panel ? "transparent" : palette.background})`, opacity: clamp01(t * 1.6), transform: `scale(${Math.max(0, t) * (1 + near * 0.05)})`, whiteSpace: "nowrap" }}>{name}</div>
                 {i < list.length - 1 ? (
-                  <svg viewBox="0 0 120 40" style={{ width: u(120), height: u(40), overflow: "visible", margin: portrait ? `${u(42)}px 0` : 0, transform: portrait ? "rotate(90deg)" : undefined }}>
+                  <svg viewBox="0 0 120 40" style={{ width: u(120), height: u(40), overflow: "visible", margin: down ? `${u(42)}px 0` : 0, transform: down ? "rotate(90deg)" : undefined }}>
                     <path d="M12 20H104" stroke={ink} strokeWidth={5} strokeLinecap="round" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - link} />
                     <path d="M90 8L106 20L90 32" fill="none" stroke={ink} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" opacity={link > 0.85 ? 1 : 0} />
                     {pulse >= 0 && pulse * (list.length - 1) >= i && pulse * (list.length - 1) < i + 1 ? <circle cx={12 + (pulse * (list.length - 1) - i) * 92} cy={20} r={9} fill={palette.text} /> : null}

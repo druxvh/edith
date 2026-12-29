@@ -104,8 +104,10 @@ export const fillsFrame = (overlay: OverlayBlock) =>
 function OverlaySlot({ overlay, children }: { overlay: OverlayBlock; children: ReactNode }) {
   const { u, portrait, width, height } = useCanvas();
   const card = isCard(overlay);
-  // Less height than 9:16 means less room for a card under the speaker.
-  const tightness = card ? Math.min(1, height / width / (16 / 9)) : 1;
+  /** In a tall frame the picture gives up half of it for a card, or for whatever asked for a layout of two halves. */
+  const halved = portrait && (card || overlay.stage === "left" || overlay.stage === "right");
+  // Less height than 9:16 means less room under the speaker.
+  const tightness = halved ? Math.min(1, height / width / (16 / 9)) : 1;
   let style: CSSProperties;
   if (overlay.type === "lower_third") {
     style = {
@@ -113,8 +115,11 @@ function OverlaySlot({ overlay, children }: { overlay: OverlayBlock; children: R
       alignItems: HORIZONTAL[overlay.placement],
       padding: portrait ? `0 ${u(60)}px ${height * 0.224}px` : `0 ${u(96)}px ${u(196)}px`,
     };
-  } else if (portrait && card) {
-    style = { top: `${SPLIT_PICTURE_SHARE * 100}%`, alignItems: "center", justifyContent: "center", paddingBottom: height * 0.177 };
+  } else if (halved) {
+    // Above the picture when that is at the bottom, otherwise between it and the captions.
+    style = overlay.stage === "right"
+      ? { bottom: `${SPLIT_PICTURE_SHARE * 100}%`, alignItems: "center", justifyContent: "center", paddingTop: height * 0.04 }
+      : { top: `${SPLIT_PICTURE_SHARE * 100}%`, alignItems: "center", justifyContent: "center", paddingBottom: height * 0.177 };
   } else {
     style = {
       justifyContent: "center",

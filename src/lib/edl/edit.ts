@@ -58,9 +58,35 @@ export function aspectOf({ width, height }: Pick<TimelineProject, "width" | "hei
 /** How far from the middle things may sit in each shape, next to 16:9. Narrow frames leave little room at the sides. */
 const REACH: Record<AspectRatio, { x: number; y: number }> = { "16:9": { x: 1, y: 1 }, "1:1": { x: 0.26, y: 1 }, "4:5": { x: 0.26, y: 1.2 }, "9:16": { x: 0.26, y: 1.45 } };
 
-type Placed = Pick<OverlayBlock, "transform" | "keyframes">;
+type Placed = Pick<OverlayBlock, "transform" | "keyframes"> & Partial<Pick<OverlayBlock, "stage">>;
+
+/** The middle of the half a layout leaves free in a wide frame. In a narrow one that half is below or above the picture, and a graphic is put into it by itself. */
+const FREE_HALF = { left: 470, right: -470 } as const;
+const NEAR = 270;
+const [ACROSS, DOWN, SIZE] = [0.26, 0.5, 0.35];
+
+/** Takes a graphic that stands beside the speaker to the free half of the other sort of frame, or answers null for any other. */
+function besideIn<T extends Placed>(block: T, from: AspectRatio, to: AspectRatio): T | null {
+  const { stage, transform, keyframes } = block;
+  const [wasWide, isWide] = [from === "16:9", to === "16:9"];
+  if ((stage !== "left" && stage !== "right") || !transform || wasWide === isWide) return null;
+  const middle = FREE_HALF[stage];
+  if (Math.abs(wasWide ? transform.x - middle : transform.x) > (wasWide ? NEAR : NEAR * ACROSS)) return null;
+  const x = (value: number) => Math.round(wasWide ? (value - middle) * ACROSS : middle + value / ACROSS);
+  const y = (value: number) => Math.round(wasWide ? value * DOWN : value / DOWN);
+  const scale = (value: number) => Math.max(0.05, Math.round((1 + (wasWide ? (value - 1) * SIZE : (value - 1) / SIZE)) * 1000) / 1000);
+  const keys = (list: Keyframe[] | undefined, change: (value: number) => number) => list?.map((key) => ({ ...key, value: change(key.value) }));
+  return {
+    ...block,
+    transform: { ...transform, x: x(transform.x), y: y(transform.y), scale: scale(transform.scale) },
+    ...(keyframes && { keyframes: { ...keyframes, ...(keyframes.x && { x: keys(keyframes.x, x) }), ...(keyframes.y && { y: keys(keyframes.y, y) }), ...(keyframes.scale && { scale: keys(keyframes.scale, scale) }) } }),
+  };
+}
+
 /** Moves a graphic that was placed in one shape of frame to where it belongs in another, so it stays in the picture. */
 export function refit<T extends Placed>(block: T, from: AspectRatio, to: AspectRatio): T {
+  const beside = besideIn(block, from, to);
+  if (beside) return beside;
   const [x, y] = [REACH[to].x / REACH[from].x, REACH[to].y / REACH[from].y];
   if ((x === 1 && y === 1) || (!block.transform && !block.keyframes)) return block;
   const keys = (list: Keyframe[] | undefined, share: number) => list?.map((key) => ({ ...key, value: Math.round(key.value * share) }));

@@ -13,9 +13,8 @@ export interface Demo {
   name: string;
   about: string;
   seconds: number;
+  /** The still as a picture, exactly as the edit draws it. */
   thumb: string;
-  /** The still at full size, exactly as the edit draws it. */
-  poster?: string;
   /** A frame that shows what the edit looks like while nobody has pressed play. */
   still: number;
   credit: { short: string; url: string };
@@ -35,7 +34,6 @@ export const HOW_INDIA_PAYS: Demo = {
   about: "Ten minutes at a dinner table, cut to five. The intro, chapters, logo and music all come from one brand template.",
   seconds: 291,
   thumb: "/demo/how-india-pays.jpg",
-  poster: "/demo/how-india-pays.jpg",
   still: 1404,
   credit: { short: "Footage: WTF, Nikhil Kamath.", url: "https://youtu.be/hBvInWQWpZ0" },
   footage: "/demo/how-india-pays.mp4",
@@ -52,7 +50,7 @@ export const FIRST_CUT: Demo = {
   name: "One pass",
   about: "Two minutes of a podcast, cut, captioned and dressed.",
   seconds: Math.round(SAMPLE_CLIP.durationInSeconds),
-  thumb: "/sample/podcast-wide.jpg",
+  thumb: "/sample/one-pass.jpg",
   still: SAMPLE_STILL_FRAME,
   credit: { short: SAMPLE_CREDIT.short, url: SAMPLE_CREDIT.url },
   removed: 0,

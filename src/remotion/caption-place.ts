@@ -1,4 +1,4 @@
-import type { StageCue } from "../lib/edl/stage";
+import type { Stage } from "../types/timeline";
 import type { OverlayBlock } from "../types/timeline";
 
 /** The free part of the frame next to a speaker's picture, as shares of its width. */
@@ -19,20 +19,28 @@ export interface CaptionPlace {
 
 /** Frames the picture needs to get out of the way of the words, or back under them. */
 const MOVES_FOR = 11;
-const sideOf = (stage: StageCue["stage"] | undefined) => (stage === "left" || stage === "right" ? stage : null);
-/** Where a line belongs that is on from `from` until `to`, by what the picture does half way through it. */
-export function placeAt(cues: StageCue[], from: number, to: number, ink: string | undefined, opens: [number, number][], wide: boolean): CaptionPlace {
+type Cue = { startFrame: number; stage: Stage | "split" };
+/** Beside the picture, on the ground around it, or on the picture itself. */
+type Spot = "left" | "right" | "ground" | null;
+
+/**
+ * Where a line belongs that is on from `from` until `to`, by what the picture does half way through it.
+ * `below` says for which layouts the usual place of the captions is not on the picture.
+ */
+export function placeAt(cues: Cue[], from: number, to: number, ink: string | undefined, opens: [number, number][], wide: boolean, below: (stage: Cue["stage"]) => boolean = () => false): CaptionPlace {
+  // In a tall frame the picture takes the whole width, so there is no side to go to. On a dark ground white words can stay as they are.
+  const spotOf = ({ stage }: Cue): Spot => (wide && (stage === "left" || stage === "right") ? stage : ink !== undefined && below(stage) ? "ground" : null);
   const middle = Math.floor((from + to) / 2);
   const now = cues.findLastIndex((cue) => cue.startFrame <= middle);
-  // In a tall frame the picture takes the whole width, so there is no side to go to.
-  const side = wide ? sideOf(cues[now]?.stage) : null;
-  const comes = wide && now > 0 && sideOf(cues[now - 1].stage) !== side ? cues[now].startFrame + MOVES_FOR : undefined;
+  const spot = now === -1 ? null : spotOf(cues[now]);
+  const comes = now > 0 && spotOf(cues[now - 1]) !== spot ? cues[now].startFrame + MOVES_FOR : undefined;
   const next = cues[now + 1];
-  const goes = wide && next && next.startFrame < to && sideOf(next.stage) !== side ? next.startFrame : undefined;
+  const goes = next && next.startFrame < to && spotOf(next) !== spot ? next.startFrame : undefined;
   // On its way through a transition the picture is small, and words would stand on the ground behind it.
   const lands = opens.find(([start, end]) => from >= start && from < end)?.[1];
   const leaves = opens.find(([start, end]) => start > from && start < to && to <= end)?.[0];
-  return { ...(side && { beside: side === "left" ? { from: 0.51, to: 0.98, ink } : { from: 0.02, to: 0.49, ink } }), clearFrom: comes ?? lands, clearUntil: leaves ?? goes };
+  const room = { left: { from: 0.51, to: 0.98, ink }, right: { from: 0.02, to: 0.49, ink }, ground: { from: 0, to: 1, ink } };
+  return { ...(spot && { beside: room[spot] }), clearFrom: comes ?? lands, clearUntil: leaves ?? goes };
 }
 
 /**

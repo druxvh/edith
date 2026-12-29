@@ -4,14 +4,14 @@ import { chaptersOf } from "../lib/edl/chapters";
 import { isLayerOn, isVoiceOn, layerById, videoLayer } from "../lib/edl/layers";
 import { timelineLevels } from "../lib/edl/loudness";
 import { asideFor, ridersOf } from "../lib/edl/riders";
-import { FRAMED_STAGES, stageCues, type StageCue } from "../lib/edl/stage";
+import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
 import { isStill } from "../lib/edl/segments";
 import { resolveTransitions } from "../lib/edl/transitions";
 import { coversFrame } from "../lib/edl/visibility";
 import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
 import { buildClips } from "./clips";
 import { CanvasReset, canvasStyle } from "./canvas";
-import { ARollStage } from "./components/ARollStage";
+import { ARollStage, withSplits, type Cue } from "./components/ARollStage";
 import { ARollTrack, sameTrack } from "./components/ARollTrack";
 import { Backdrop } from "./components/Backdrop";
 import { isScrap, placeAt } from "./caption-place";
@@ -23,6 +23,7 @@ import "./fonts";
 import { CARD_NAMES } from "./fx/card-transitions";
 import { ChaptersProvider, LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
+import { stagePose } from "./stage";
 import { fetchFaces, lightness, themed } from "./theme-of";
 import { ThemeProvider, useTheme } from "./theme";
 
@@ -32,14 +33,17 @@ const NO_AUDIO: AudioBlock[] = [];
 
 /** A look with a light ground needs dark words where they stand on it instead of on the picture. */
 const LIGHT_GROUNDS = new Set(["look", "grid", "dots", "waves"]);
-function CaptionLayer({ captions, covering, style, speakers, cues, opens, light }: { captions: CaptionBlock[]; covering: OverlayBlock[]; style?: CaptionOverride; speakers?: Speaker[]; cues: StageCue[]; opens: [number, number][]; light: boolean }) {
+function CaptionLayer({ captions, covering, style, speakers, cues, opens, light }: { captions: CaptionBlock[]; covering: OverlayBlock[]; style?: CaptionOverride; speakers?: Speaker[]; cues: Cue[]; opens: [number, number][]; light: boolean }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const { palette } = useTheme();
   // A full-frame statement already shows the spoken words, so captions step aside for it.
   const covered = covering.some((o) => frame >= o.startFrame && frame < o.startFrame + o.durationInFrames);
   if (covered) return null;
-  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, to) => (isScrap(covering, from, to, frame, fps) ? null : placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height))} />;
+  /** Whether the usual place of the captions is outside the picture in a layout. */
+  const line = style?.position ?? (height > width ? 0.85 : 0.9);
+  const below = (stage: Cue["stage"]) => { const { x, y, w, h } = stagePose(stage, width, height); return line > y + h || line < y || x > 0.5 || x + w < 0.5; };
+  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, to) => (isScrap(covering, from, to, frame, fps) ? null : placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height, below))} />;
 }
 
 /** The same footage, soft and enlarged, filling what the picture leaves empty. */
@@ -106,6 +110,7 @@ export function MainComposition({ project }: MainCompositionProps) {
   /** When the ground shows round the picture on its way from one shot to the next, from the start until it has all but landed. */
   const opens = useMemo(() => changes.filter((t) => t.kind in CARD_NAMES).map((t): [number, number] => [t.cutFrame - t.effectiveFrames / 2, t.cutFrame + Math.round(t.effectiveFrames * 0.36)]), [changes]);
   const arrivals = useMemo(() => aRollSegments.flatMap((s, i): [number, number][] => (isStill(s) ? [[s.startFrame - (changes.find((t) => t.segmentIndex === i)?.effectiveFrames ?? 0) / 2, s.startFrame]] : [])), [aRollSegments, changes]);
+  const halves = useMemo<Cue[]>(() => (project.height >= project.width ? withSplits(cues, visible, fps) : cues), [cues, visible, fps, project.height, project.width]);
   // A second copy of the footage costs a second decoder, so it is only there when it can be seen.
   const open = useMemo(() => project.fit === "fit" || cues.some((cue) => FRAMED_STAGES.has(cue.stage)), [project.fit, cues]);
   const footage = videoLayer(project);
@@ -142,7 +147,7 @@ export function MainComposition({ project }: MainCompositionProps) {
           })}
           {layers.map((layer, depth) =>
             layer.kind === "captions" && on.has(layer.id) ? (
-              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><LayerEffects effects={layer.effects}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} cues={cues} opens={opens} light={LIGHT_GROUNDS.has(backdrop) && lightness(theme.palette.background) > 0.55} /></LayerEffects></AbsoluteFill>
+              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><LayerEffects effects={layer.effects}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} cues={halves} opens={opens} light={LIGHT_GROUNDS.has(backdrop) && lightness(theme.palette.background) > 0.55} /></LayerEffects></AbsoluteFill>
             ) : null,
           )}
           <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} chapters={starts} />

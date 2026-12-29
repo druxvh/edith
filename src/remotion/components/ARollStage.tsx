@@ -11,13 +11,13 @@ const CARDS = new Set<OverlayType>(["stat_counter", "bar_chart", "donut_chart", 
 export const isCard = (overlay: OverlayBlock) =>
   CARDS.has(overlay.type) || (overlay.type === "media" && overlay.props.fit === "card") || (overlay.type === "motion" && isCardGraphic(overlay.props.kind));
 
-type Cue = Omit<StageCue, "stage"> & { stage: Stage | "split" };
+export type Cue = Omit<StageCue, "stage"> & { stage: Stage | "split" };
 
 /**
  * In a tall frame the speaker fills the picture, so a card would sit on their face. Unless
  * someone chose a layout, the picture moves up into the top half while a card is showing.
  */
-function withSplits(cues: StageCue[], overlays: OverlayBlock[], fps: number): Cue[] {
+export function withSplits(cues: StageCue[], overlays: OverlayBlock[], fps: number): Cue[] {
   const spans: { from: number; to: number }[] = [];
   for (const card of overlays.filter((o) => isCard(o) && !o.stage).sort((a, b) => a.startFrame - b.startFrame)) {
     const to = card.startFrame + card.durationInFrames - 8;

@@ -170,6 +170,18 @@ describe("changing the shape of the frame", () => {
     expect(tall.overlays[1]).toBe(placed.overlays[1]);
   });
 
+  it("takes a graphic beside the speaker to the free half under them, and back", () => {
+    const beside = { stage: "left" as const, transform: { x: 470, y: -56, scale: 1.4, rotation: 0, opacity: 1 } };
+    const tall = refit(beside, "16:9", "9:16");
+    expect(tall.transform).toMatchObject({ x: 0, y: -28, scale: 1.14 });
+    const back = refit(tall, "9:16", "16:9").transform;
+    expect(Math.abs(back.x - 470) + Math.abs(back.y + 56)).toBeLessThan(5);
+    expect(back.scale).toBeCloseTo(1.4, 1);
+    expect(refit({ ...beside, stage: "right" as const, transform: { ...beside.transform, x: -500 } }, "16:9", "1:1").transform.x).toBe(-8);
+    // One that stands on the picture itself goes where it always went.
+    expect(refit({ ...beside, transform: { ...beside.transform, x: -300 } }, "16:9", "9:16").transform).toMatchObject({ x: -78, scale: 1.4 });
+  });
+
   it("moves keyed positions along", () => {
     const keyed = { keyframes: { x: [{ frame: 0, value: 500, ease: "smooth" as const }], scale: [{ frame: 0, value: 2, ease: "smooth" as const }] } };
     expect(refit(keyed, "16:9", "9:16").keyframes).toEqual({ x: [{ frame: 0, value: 130, ease: "smooth" }], scale: [{ frame: 0, value: 2, ease: "smooth" }] });
