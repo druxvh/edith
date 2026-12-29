@@ -14,6 +14,8 @@ export interface Demo {
   about: string;
   seconds: number;
   thumb: string;
+  /** The still at full size, exactly as the edit draws it. */
+  poster?: string;
   /** A frame that shows what the edit looks like while nobody has pressed play. */
   still: number;
   credit: { short: string; url: string };
@@ -33,6 +35,7 @@ export const HOW_INDIA_PAYS: Demo = {
   about: "Ten minutes at a dinner table, cut to five. The intro, chapters, logo and music all come from one brand template.",
   seconds: 291,
   thumb: "/demo/how-india-pays.jpg",
+  poster: "/demo/how-india-pays.jpg",
   still: 1404,
   credit: { short: "Footage: WTF, Nikhil Kamath.", url: "https://youtu.be/hBvInWQWpZ0" },
   footage: "/demo/how-india-pays.mp4",

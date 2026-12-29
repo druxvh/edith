@@ -251,7 +251,7 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
             <h3 className="font-semibold text-white">{recipe.name}</h3>
             <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{recipe.description}</p>
           </div>
-          <Button size="xs" onClick={() => applyRecipe(recipe.id)}>Apply</Button>
+          <Button size="xs" aria-label={`Apply ${recipe.name}`} onClick={() => applyRecipe(recipe.id)}>Apply</Button>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-pretty text-foreground/70">{recipe.does.join(", ")}</p>
       </div>

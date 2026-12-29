@@ -18,13 +18,15 @@ import type { PresetId, TimelineProject } from "@/types/timeline";
  * A finished edit, drawn by the real renderer. It waits on a telling frame until someone
  * presses play, so opening the page never starts sound or movement nobody asked for.
  */
-export function EditPreview({ project, still, className, label }: { project: TimelineProject; still: number; className?: string; label: string }) {
+export function EditPreview({ project, still, poster, className, label }: { project: TimelineProject; still: number; /** A picture of that frame, for as long as the recording takes to arrive. */ poster?: string; className?: string; label: string }) {
   const player = useRef<PlayerRef>(null);
+  const picture = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
   const [stage, size] = useElementSize<HTMLDivElement>();
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [arrived, setArrived] = useState(false);
   const inputProps = useMemo(() => ({ project }), [project]);
   const { width, height, durationInFrames, fps } = project;
   const fit = size ? Math.min(size.width / width, size.height / height) : 0;
@@ -50,6 +52,16 @@ export function EditPreview({ project, still, className, label }: { project: Tim
     };
   }, [ready, durationInFrames]);
 
+  useEffect(() => {
+    if (!ready || !poster || arrived) return;
+    const look = () => {
+      const video = picture.current?.querySelector("video");
+      if (video && video.readyState >= 2 && !video.seeking) setArrived(true);
+    };
+    const timer = setInterval(look, 150);
+    return () => clearInterval(timer);
+  }, [ready, poster, arrived]);
+
   const toggle = (event: React.SyntheticEvent) => {
     const current = player.current;
     if (!current) return;
@@ -61,8 +73,10 @@ export function EditPreview({ project, still, className, label }: { project: Tim
   return (
     <div ref={stage} className={cn("relative min-h-0 min-w-0", className)}>
       {ready ? (
-        <div className="group/play absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden rounded-xl bg-black" style={{ width: Math.floor(width * fit), height: Math.floor(height * fit) }}>
+        <div ref={picture} className="group/play absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden rounded-xl bg-black" style={{ width: Math.floor(width * fit), height: Math.floor(height * fit) }}>
           <Player ref={player} component={MainComposition} inputProps={inputProps} durationInFrames={durationInFrames} fps={fps} compositionWidth={width} compositionHeight={height} initialFrame={Math.min(still, durationInFrames - 1)} loop clickToPlay={false} style={{ width: "100%", height: "100%" }} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- a still of this app's own, shown for a moment */}
+          {poster && !arrived && !started ? <img src={poster} alt="" className="absolute inset-0 size-full object-cover" /> : null}
           <button type="button" onClick={toggle} aria-label={playing ? `Pause ${label}` : `Play ${label}`} className="absolute inset-0 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
             <span className={cn("flex size-14 items-center justify-center rounded-full bg-white text-black shadow-2xl transition-[opacity,transform] duration-200", playing ? "scale-90 opacity-0 group-hover/play:opacity-100" : "scale-100 opacity-100")}>
               {playing ? <Pause className="size-6 fill-current" aria-hidden="true" /> : <Play className="size-6 translate-x-px fill-current" aria-hidden="true" />}

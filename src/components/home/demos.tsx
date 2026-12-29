@@ -39,10 +39,10 @@ export function DemoShelf({ here }: { /** Ids of the ones whose files are there.
 
   return (
     <section aria-label="Finished videos" className="flex min-w-0 flex-col">
-      {project ? <EditPreview key={chosen.id} project={project} still={chosen.still} label={`“${chosen.name}”`} className="aspect-video" /> : (
+      {project ? <EditPreview key={chosen.id} project={project} still={chosen.still} poster={chosen.poster} label={`“${chosen.name}”`} className="aspect-video" /> : (
         <div role="status" className="relative aspect-video overflow-hidden rounded-xl bg-black">
           {/* eslint-disable-next-line @next/next/no-img-element -- a small still of this app's own */}
-          <img src={chosen.thumb} alt="" className="size-full object-cover opacity-50" />
+          <img src={chosen.poster ?? chosen.thumb} alt="" className="size-full object-cover opacity-50" />
           <Loader2 className="absolute top-1/2 left-1/2 size-6 -translate-1/2 animate-spin text-white" aria-label="Loading the video" />
         </div>
       )}
