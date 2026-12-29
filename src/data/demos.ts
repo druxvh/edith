@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { upgradeProject } from "../lib/edl/upgrade";
 import { TimelineProjectSchema, TranscriptWordSchema, type PresetId, type TimelineProject, type TranscriptWord } from "../types/timeline";
-import { SAMPLE_CLIP, SAMPLE_CREDIT, SAMPLE_TRANSCRIPT } from "./sample";
+import { SAMPLE_CREDIT, SAMPLE_TRANSCRIPT } from "./sample";
 import { SAMPLE_STILL_FRAME, sampleProject } from "./sample-project";
 
 /**
@@ -12,6 +12,7 @@ export interface Demo {
   id: string;
   name: string;
   about: string;
+  /** Length of the finished video. */
   seconds: number;
   /** The still as a picture, exactly as the edit draws it. */
   thumb: string;
@@ -49,7 +50,7 @@ export const FIRST_CUT: Demo = {
   id: "first-cut",
   name: "One pass",
   about: "Two minutes of a podcast, cut, captioned and dressed.",
-  seconds: Math.round(SAMPLE_CLIP.durationInSeconds),
+  seconds: 121,
   thumb: "/sample/one-pass.jpg",
   still: SAMPLE_STILL_FRAME,
   credit: { short: SAMPLE_CREDIT.short, url: SAMPLE_CREDIT.url },

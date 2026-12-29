@@ -1,3 +1,4 @@
+import { FIRST_CUT } from "./demos";
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isLayerOn, layerById } from "../lib/edl/layers";
@@ -77,4 +78,8 @@ describe("the podcast sample", () => {
     expect(existsSync(`public${SAMPLE_CLIP.src}`)).toBe(true);
     for (const sound of project.audio ?? []) expect(readdirSync("public/sfx")).toContain(sound.src.split("/").pop());
   });
+});
+
+it("is as long as Home says it is", () => {
+  expect(Math.round(sampleProject("editorial-dark").durationInFrames / 30)).toBe(FIRST_CUT.seconds);
 });
