@@ -69,7 +69,7 @@ export const browser = define({
         <div style={{ position: "relative", height: u(width * 0.5), background: c.page }}>
           <div style={{ position: "absolute", left: 0, top: 0, height: u(5), width: `${bar * 100}%`, background: tone(palette, color), opacity: bar < 1 && seconds > loaded - 0.1 ? 1 : 0 }} />
           {image ? (
-            <Img src={image} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0", ...show(0) }} />
+            <Img alt="" src={image} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0", ...show(0) }} />
           ) : (
             <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: u(22), padding: u(50) }}>
               <div style={{ ...heading, color: c.text, fontSize: u(width * 0.062), lineHeight: 1.08, ...show(0.05) }}>{title}</div>
@@ -346,7 +346,7 @@ export const phone = define({
     return (
       <div style={{ width: u(w), height: u(height), padding: u(height * 0.013), boxSizing: "border-box", borderRadius: u(height * 0.075), background: "#0B0C0F", boxShadow: `0 ${u(50)}px ${u(120)}px rgba(0,0,0,0.5), inset 0 0 0 ${u(3)}px #3A3E48`, opacity: clamp01(enter * 1.6) * (1 - exit), transform: `perspective(${u(1800)}px) translateY(${u((1 - enter) * 240 + Math.sin(seconds * 1.4) * 8)}px) rotateY(${tilt + (1 - enter) * 50}deg) rotateX(4deg)` }}>
         <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", borderRadius: u(height * 0.063), background: `linear-gradient(160deg, ${tone(palette, color)}, ${palette.background})` }}>
-          {image ? <Img src={image} style={{ position: "absolute", left: 0, top: 0, width: "100%", minHeight: "100%", objectFit: "cover", transform: `translateY(${-ease("smooth", progress) * scroll * 40}%)` }} /> : <div style={{ ...heading, position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "12%", color: textIn(inkOn(palette, color)), fontSize: u(height * 0.062), lineHeight: 1.1 }}>{title}</div>}
+          {image ? <Img alt="" src={image} style={{ position: "absolute", left: 0, top: 0, width: "100%", minHeight: "100%", objectFit: "cover", transform: `translateY(${-ease("smooth", progress) * scroll * 40}%)` }} /> : <div style={{ ...heading, position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: "12%", color: textIn(inkOn(palette, color)), fontSize: u(height * 0.062), lineHeight: 1.1 }}>{title}</div>}
           <div style={{ position: "absolute", left: "50%", top: "1.8%", width: "31%", height: "3.6%", marginLeft: "-15.500%", borderRadius: u(40), background: "#0B0C0F" }} />
         </div>
       </div>
@@ -379,7 +379,7 @@ export const post = define({
     return (
       <div style={{ width: u(760), maxWidth: "100%", boxSizing: "border-box", padding: u(34), borderRadius: u(30), background: c.page, color: c.text, fontFamily: SANS, boxShadow: `0 ${u(40)}px ${u(110)}px rgba(0,0,0,0.45), 0 0 0 ${u(1.5)}px ${c.line}`, opacity: clamp01(enter * 1.6) * (1 - exit), transform: `translateY(${u((1 - enter) * 70)}px) scale(${0.95 + enter * 0.05})` }}>
         <div style={{ display: "flex", alignItems: "center", gap: u(18) }}>
-          {image ? <Img src={image} style={{ width: u(72), height: u(72), borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: u(72), height: u(72), borderRadius: "50%", background: palette.accent, color: palette.onAccent, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600, fontSize: u(32) }}>{name.charAt(0).toUpperCase()}</div>}
+          {image ? <Img alt="" src={image} style={{ width: u(72), height: u(72), borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: u(72), height: u(72), borderRadius: "50%", background: palette.accent, color: palette.onAccent, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600, fontSize: u(32) }}>{name.charAt(0).toUpperCase()}</div>}
           <div><div style={{ fontWeight: 600, fontSize: u(30), lineHeight: 1.2 }}>{name}</div><div style={{ color: c.muted, fontSize: u(25) }}>{handle}</div></div>
         </div>
         <div style={{ fontSize: u(38), lineHeight: 1.35, margin: `${u(24)}px 0 ${u(26)}px`, textWrap: "pretty" }}>{text}</div>

@@ -65,7 +65,7 @@ export function Media({ src, kind, fit, width, round = 0, volume = 0 }: OverlayP
   const push = kind === "image" && fit !== "free" ? interpolate(frame, [0, durationInFrames], [1, 1.07]) : 1;
   const fill: CSSProperties = { width: "100%", height: fit === "free" ? "auto" : "100%", display: "block", objectFit: "cover", transform: `scale(${push})` };
   const content = src ? (
-    kind === "video" ? <OffthreadVideo src={src} volume={volume} muted={volume === 0} style={fill} /> : <Img src={src} style={fill} />
+    kind === "video" ? <OffthreadVideo src={src} volume={volume} muted={volume === 0} style={fill} /> : <Img alt="" src={src} style={fill} />
   ) : (
     <div style={{ ...text.body, width: "100%", aspectRatio: fit === "full" ? undefined : "16 / 10", height: fit === "full" ? "100%" : undefined, display: "flex", alignItems: "center", justifyContent: "center", background: palette.surface, border: `${u(3)}px dashed ${palette.mutedText}`, boxSizing: "border-box", fontSize: u(30) }}>
       Add {kind === "video" ? "a video" : "an image"}

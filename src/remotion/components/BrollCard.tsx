@@ -19,7 +19,7 @@ export function BrollCard({ title, caption, imageSrc }: OverlayProps<"broll_card
     <Card width={600} padding={18}>
       {imageSrc ? (
         <div style={{ height: u(340), overflow: "hidden", borderRadius: innerRadius }}>
-          <Img src={imageSrc} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${push})` }} />
+          <Img alt="" src={imageSrc} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${push})` }} />
         </div>
       ) : null}
       <div

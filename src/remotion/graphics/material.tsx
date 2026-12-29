@@ -74,7 +74,7 @@ export const isClip = (src: string) => /\.(mp4|mov|webm)$/i.test(src);
 /** A picture or a silent clip, or soft colour in its place until there is one. */
 export function Art({ src, colors, seed = 1, style }: { src: string; colors: [string, string, string]; seed?: number; style?: CSSProperties }) {
   if (isClip(src)) return <OffthreadVideo src={src} muted pauseWhenBuffering style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", ...style }} />;
-  if (src) return <Img src={src} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", ...style }} />;
+  if (src) return <Img alt="" src={src} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", ...style }} />;
   const at = (n: number) => `${(12 + hash(seed * 7.7 + n) * 76).toFixed(0)}% ${(12 + hash(seed * 3.1 + n * 5) * 76).toFixed(0)}%`;
   return (
     <span

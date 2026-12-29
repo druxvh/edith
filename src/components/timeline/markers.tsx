@@ -81,10 +81,10 @@ function Flag({ marker, left, ppf, room }: { marker: Marker; left: number; ppf: 
           aria-label={`${what} at ${formatClock(marker.frame / fps)}`}
           title={`${what}. Click to name it, drag to move it`}
           onPointerDown={drag}
-          className={cn("absolute z-[1] touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring", dragging ? "cursor-grabbing" : "cursor-pointer", marker.chapter ? "top-[3px] flex h-[18px] items-center rounded-r-[5px] border-l-2 border-white bg-[#3a3a42] pr-1.5 pl-1 text-[0.6875rem] leading-none text-white hover:bg-[#50505a]" : "top-0.5 flex size-4 -translate-x-1/2 items-center justify-center")}
+          className={cn("absolute z-[1] touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring", dragging ? "cursor-grabbing" : "cursor-pointer", marker.chapter ? "group/flag top-0 flex h-6 min-w-6 items-center" : "top-0 flex size-6 -translate-x-1/2 items-center justify-center")}
           style={{ left, ...(marker.chapter && { maxWidth: room }) }}
         >
-          {marker.chapter ? <span className="truncate">{marker.label || "Chapter"}</span> : <span className="size-2 rotate-45 rounded-[1px] bg-[#5fd38d]" />}
+          {marker.chapter ? <span className="flex h-[18px] min-w-0 items-center rounded-r-[5px] border-l-2 border-white bg-[#3a3a42] pr-1.5 pl-1 text-[0.6875rem] leading-none text-white group-hover/flag:bg-[#50505a]"><span className="truncate">{marker.label || "Chapter"}</span></span> : <span className="size-2 rotate-45 rounded-[1px] bg-[#5fd38d]" />}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64 space-y-3" onPointerDown={(event) => event.stopPropagation()}>

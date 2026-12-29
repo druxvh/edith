@@ -37,7 +37,7 @@ export function LibraryPreview({ presetId, length, block, captions, captionStyle
           <>
             <Backdrop kind="look" />
             <ARollStage project={{ overlays: overlay ? [overlay] : [], aRollSegments: [], layers: PREVIEW_LAYERS }} overlays={overlay ? [overlay] : []}>
-              <Img src={still} style={{ width: "100%", height: "100%", objectFit: "cover", filter: look.filter }} />
+              <Img alt="" src={still} style={{ width: "100%", height: "100%", objectFit: "cover", filter: look.filter }} />
               {look.layers.map((layer, i) => <AbsoluteFill key={i} style={layer} />)}
             </ARollStage>
           </>

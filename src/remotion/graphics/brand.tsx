@@ -62,7 +62,7 @@ function Logo({ src, name, height, max, ink, ground, round = false, onShape }: {
       setShape(found);
       onShape?.(found);
     };
-    return <Img src={src} onImageFrame={look} style={{ display: "block", flexShrink: 0, width: "auto", height: shape > 0 ? Math.min(height, max / shape) : height, maxWidth: max, objectFit: "contain" }} />;
+    return <Img alt="" src={src} onImageFrame={look} style={{ display: "block", flexShrink: 0, width: "auto", height: shape > 0 ? Math.min(height, max / shape) : height, maxWidth: max, objectFit: "contain" }} />;
   }
   const letter = /[\p{L}\p{N}]/u.exec(name)?.[0];
   return (

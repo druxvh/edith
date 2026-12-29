@@ -28,7 +28,7 @@ import { MainComposition } from "@/remotion/MainComposition";
 import { graphicDef } from "@/remotion/graphics";
 import { resolveParam } from "@/remotion/graphics/define";
 import { getPreset, PRESETS } from "@/remotion/presets";
-import { themed } from "@/remotion/theme-of";
+import { readableOn, themed } from "@/remotion/theme-of";
 import { useProjectStore } from "@/store/project-store";
 import { saveTemplate, useTemplates } from "@/store/template-store";
 import { useUiStore } from "@/store/ui-store";
@@ -187,7 +187,7 @@ function Preview({ template, page, onPage }: { template: BrandTemplate; page: Pa
       <div role="group" aria-label="Parts of the video" className="flex h-7 shrink-0 gap-1">
         {marks.map(([to, label, frames]) => {
           const on = SHOWS[page] === SHOWS[to];
-          return <button key={label} type="button" aria-pressed={on} onClick={() => onPage(to)} style={{ flexGrow: Math.max(60, frames) }} className={cn("flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-white text-black" : "bg-white/8 text-muted-foreground hover:bg-white/14 hover:text-white")}><span className="truncate">{label}</span><span className="tabular opacity-60">{to === "Talk" ? "" : formatClock(frames / fps)}</span></button>;
+          return <button key={label} type="button" aria-pressed={on} onClick={() => onPage(to)} style={{ flexGrow: Math.max(60, frames) }} className={cn("flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-white text-black" : "bg-white/8 text-muted-foreground hover:bg-white/14 hover:text-white")}><span className="truncate">{label}</span><span className="tabular opacity-85">{to === "Talk" ? "" : formatClock(frames / fps)}</span></button>;
         })}
       </div>
     </section>
@@ -215,7 +215,7 @@ function ShowPage({ template, change }: { template: BrandTemplate; change: Chang
         <div className="flex items-center gap-3">
           <span className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-md p-1.5 ring-1 ring-white/12" style={{ background: template.theme?.background ?? getPreset(template.look).palette.background }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- someone's own logo, any shape, as it is */}
-            {template.logo ? <img src={template.logo} alt="Your logo" className="max-h-full max-w-full object-contain" /> : <span className="text-[0.6875rem] text-muted-foreground">None yet</span>}
+            {template.logo ? <img src={template.logo} alt="Your logo" className="max-h-full max-w-full object-contain" /> : <span className="text-[0.6875rem] opacity-80" style={{ color: readableOn(template.theme?.background ?? getPreset(template.look).palette.background) }}>None yet</span>}
           </span>
           <FilePicker accept={PICTURE_FILES} label="logo" hasFile={Boolean(template.logo)} onPicked={(logo) => change({ logo })} onRemove={() => change({ logo: "" })} />
         </div>

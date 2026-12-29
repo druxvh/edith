@@ -252,7 +252,7 @@ export const quoteCard = define({
           {words.map((word, i) => <span key={i} style={{ opacity: 0.12 + ramp(0.3 + i * each, 0.6 + i * each) * 0.88 }}>{word} </span>)}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: u(20), marginTop: u(32), opacity: ramp(0.7, 1.1) }}>
-          {image ? <Img src={image} style={{ width: u(76), height: u(76), borderRadius: "50%", objectFit: "cover" }} /> : null}
+          {image ? <Img alt="" src={image} style={{ width: u(76), height: u(76), borderRadius: "50%", objectFit: "cover" }} /> : null}
           <div>
             <div style={{ ...body, color: palette.text, fontWeight: 600, fontSize: u(30), lineHeight: 1.2 }}>{name}</div>
             {role ? <div style={{ ...body, fontSize: u(25), lineHeight: 1.3 }}>{role}</div> : null}
