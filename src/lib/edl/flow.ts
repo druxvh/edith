@@ -1,6 +1,7 @@
 import type { Flow, Join, Subject, TimelineProject } from "../../types/timeline";
 import { LOUDNESS_RATE } from "./loudness";
 import { isStill, segmentEnd, sourceEnd, speedOf } from "./segments";
+import { ROUNDED_SECONDS } from "./subject";
 import { resolveTransitions } from "./transitions";
 
 /**
@@ -22,7 +23,7 @@ interface Switch { frame: number; angle: number | undefined }
 export function cameraSwitches(subject: Subject[] | undefined, fps: number): Switch[] {
   const switches: Switch[] = [];
   // A picture is on screen from its own time on, so a switch between two frames is seen on the later one.
-  for (const { at, angle } of subject ?? []) if (switches.length === 0 || switches.at(-1)!.angle !== angle) switches.push({ frame: Math.max(0, Math.ceil(at * fps - 0.01)), angle });
+  for (const { at, angle } of subject ?? []) if (switches.length === 0 || switches.at(-1)!.angle !== angle) switches.push({ frame: Math.max(0, Math.ceil((at - ROUNDED_SECONDS) * fps)), angle });
   return switches;
 }
 

@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import { talkProject } from "../../test/talk-project";
 import { TALK } from "../../test/talk";
 import { MOTION_GRAPHICS } from "../../remotion/graphics";
-import { TimelineProjectSchema, type TimelineProject } from "../../types/timeline";
+import { TimelineProjectSchema, type TimelineProject, type TranscriptWord } from "../../types/timeline";
 import { CHANGES, ChatRequestSchema, type Change, type ChangeName } from "../../types/chat";
 import { segmentEnd, sourceToTimelineExact } from "../edl/segments";
-import { removeTemplate } from "../template/apply";
+import { buildCaptions } from "../edl/captions";
+import { applyTemplate, factsFor, removeTemplate } from "../template/apply";
+import { fromStarter, STARTERS } from "../template/starters";
 import { applyChange, isRefusal, type Env } from "./apply";
 import { describeProject, spokenLines, stamp } from "./context";
 import { chatSystemPrompt } from "./guide";
-import { heard, momentOf, namesOf, phraseIn, secondsOf } from "./moments";
+import { heard, momentOf, namesOf, phraseIn, rangeOf, secondsOf } from "./moments";
 import { AnswerReader, readChange } from "./read";
 import { build } from "./settings";
 
@@ -80,6 +82,32 @@ describe("moments", () => {
   });
 });
 
+describe("stretches", () => {
+  /** A talk in which people say the same words more than once. */
+  const said_ = "right so we begin here . so anyway this went on right and then we sold it all right so anyway goodbye".split(" ").filter((w) => w !== ".");
+  const words: TranscriptWord[] = said_.map((word, i) => ({ word, start: i, end: i + 0.6, confidence: 1, isFiller: false }));
+  const segments = [{ ...base.aRollSegments[0], id: "one", startFrame: 0, sourceStartFrame: 0, durationInFrames: said_.length * 30 }];
+  const project: TimelineProject = { ...base, aRollSegments: segments, durationInFrames: said_.length * 30, sourceDurationInFrames: said_.length * 30, overlays: [], transitions: [], markers: undefined, audio: undefined, captions: buildCaptions(words, segments, 30) };
+  const range = (from: string, to: string, focus?: number) => rangeOf({ project, words, now: 0, names: namesOf(project), focus }, from, to).map((f) => Math.round(f / 3) / 10);
+  const at = (word: string, nth = 0) => said_.map((w, i) => [w, i] as const).filter(([w]) => w === word)[nth][1];
+
+  it("ends at the first of the words after its beginning, never at one before it", () => {
+    expect(range('"so anyway"', '"right"')).toEqual([at("anyway") - 1, at("right", 1) + 0.6]);
+    expect(range('"so anyway"', '"right"', 18 * 30)).toEqual([at("right", 2), at("anyway", 1) + 0.6]);
+  });
+  it("takes the ends that lie closest together, or the ones that are pointed at", () => {
+    expect(range('"right"', '"goodbye"')).toEqual([at("right", 2), at("goodbye") + 0.6]);
+    expect(range('"right"', '"goodbye"', 0)).toEqual([0, at("goodbye") + 0.6]);
+    expect(range('"so"', '"so"')).toEqual([at("so"), at("so") + 0.6]);
+    expect(range('"so"', '"so"', at("so", 1) * 30)).toEqual([at("so", 1), at("so", 1) + 0.6]);
+  });
+  it("puts ends that were given the wrong way round in order, and refuses a stretch without length", () => {
+    expect(range('"goodbye"', '"begin"')).toEqual([at("begin"), at("goodbye") + 0.6]);
+    expect(range("0:09", "0:04")).toEqual([4, 9]);
+    expect(() => range("0:04", "4")).toThrow(/no length/);
+  });
+});
+
 describe("changes", () => {
   it("cuts a stretch with what is on it, between words", () => {
     const before = said(base);
@@ -104,6 +132,73 @@ describe("changes", () => {
     const { project } = run(base, [{ do: "keep_only", parts: [{ from: "5", to: "15" }, { from: "30", to: "42" }] }]);
     expect(project.durationInFrames / base.fps).toBeGreaterThan(20);
     expect(project.durationInFrames / base.fps).toBeLessThan(24);
+  });
+
+  it("spares the intro and the outro when it keeps only a part, and what is on them", () => {
+    const template = fromStarter(STARTERS[0], "brand", 1, { show: "The Long Table", logo: "/api/media/logo.png" });
+    const dressed = applyTemplate(base, template, factsFor(template, base, new Date(2026, 0, 1)), newId);
+    const cards = dressed.aRollSegments.filter((s) => s.still);
+    expect(cards.length).toBeGreaterThan(1);
+    const { project } = run(dressed, [{ do: "keep_only", parts: [{ from: "0:20", to: "0:50" }] }]);
+    expect(project.aRollSegments.filter((s) => s.still).map((s) => s.id)).toEqual([cards[0].id, cards.at(-1)!.id]);
+    const on = (p: TimelineProject) => p.overlays.filter((o) => o.template && !o.lasts && p.aRollSegments.some((s) => s.still && o.startFrame >= s.startFrame && o.startFrame < segmentEnd(s))).length;
+    expect(on(project)).toBeGreaterThan(0);
+    expect(project.durationInFrames).toBeGreaterThan(30 * project.fps + cards[0].durationInFrames);
+  });
+
+  it("does not pile the graphics of lost parts up on what is left", () => {
+    const { project } = run(base, [{ do: "best_parts", seconds: 30 }]);
+    // Each graphic that is left lies on the words it was put on.
+    const source = (p: TimelineProject, frame: number) => { const clip = p.aRollSegments.find((s) => frame >= s.startFrame && frame < segmentEnd(s))!; return clip.sourceStartFrame + frame - clip.startFrame; };
+    const left = project.overlays.filter((o) => !o.lasts);
+    expect(left.length).toBeLessThan(base.overlays.length);
+    for (const o of left) { const was = base.overlays.find((b) => b.id === o.id)!; expect(Math.abs(source(project, o.startFrame) - source(base, was.startFrame)), o.id).toBeLessThan(2.5 * base.fps); }
+  });
+
+  it("keeps a chapter whose first seconds are cut", () => {
+    const { project } = run(base, [{ do: "chapters", chapters: [{ at: "0:00", title: "How it began" }, { at: "0:50", title: "The mistake" }] }]);
+    const titles = (p: TimelineProject) => (p.markers ?? []).filter((m) => m.chapter).map((m) => m.label);
+    expect(titles(run(project, [{ do: "cut", from: "0:00", to: "0:03" }]).project)).toEqual(["How it began", "The mistake"]);
+    expect(titles(run(project, [{ do: "cut", from: "0:50", to: "0:53" }]).project)).toEqual(["How it began", "The mistake"]);
+    expect(titles(run(project, [{ do: "cut", from: "0:00", to: "0:50" }]).project)).toEqual(["The mistake"]);
+  });
+
+  it("tells a voice from music, however long it is", () => {
+    const say = (seconds: number) => run(base, [{ do: "music", track: "easy-walk" }, { do: "say", text: "Hello there", at: "0:10" }], { made: { src: "/api/uploads/x.wav", seconds } }).project;
+    const project = say(20);
+    const voice = project.audio!.find((a) => a.src.endsWith("x.wav"))!;
+    const quiet = run(project, [{ do: "music", volume: 0.1 }]).project.audio!;
+    expect(quiet.find((a) => a.id === voice.id)!.volume).toBe(1);
+    expect(quiet.filter((a) => a.volume === 0.1)).toHaveLength(1);
+    expect(run(project, [{ do: "clear", what: "music" }]).project.audio!.map((a) => a.id)).toEqual([voice.id]);
+  });
+
+  it("finds words across a hesitation and with a hyphen in them, and brings back nothing more", () => {
+    const list: [string, number, number, boolean?][] = [["The", 0, 0.3], ["co-founder", 0.35, 1], ["said", 1.05, 1.4], ["so", 1.45, 1.7], ["um", 1.75, 2.1, true], ["we", 2.15, 2.3], ["sold", 2.35, 2.7], ["it", 2.72, 2.85], ["all", 2.9, 3.2], ["to", 3.25, 3.4], ["them", 3.45, 3.9]];
+    const words: TranscriptWord[] = list.map(([word, start, end, isFiller = false]) => ({ word, start, end, confidence: 1, isFiller }));
+    const segments = [{ ...base.aRollSegments[0], id: "one", startFrame: 0, sourceStartFrame: 0, durationInFrames: 120 }];
+    const project: TimelineProject = { ...base, aRollSegments: segments, durationInFrames: 120, sourceDurationInFrames: 120, overlays: [], transitions: [], markers: undefined, audio: undefined, captions: buildCaptions(words, segments, 30) };
+    const cut = run(project, [{ do: "cut", from: '"so"', to: '"all"' }], { words }).project;
+    expect(said(cut)).toBe("the co founder said to them");
+    const back = run(cut, [{ do: "bring_back", words: "so we sold it" }], { words }).project;
+    expect(said(back)).toBe("the co founder said so we sold it to them");
+    expect(sourceToTimelineExact(back.aRollSegments, Math.round(3 * 30))).toBeNull();
+    const right = run(project, [{ do: "fix_words", heard: "co-founder", right: "founder" }], { words });
+    expect(said(right.project)).toBe("the founder said so we sold it all to them");
+    expect(right.words[1].word).toBe("founder");
+    expect(() => applyChange(back, { do: "bring_back", words: "so we sold it" }, { ...envFor(back), words })).toThrow(/already/);
+  });
+
+  it("corrects a word everywhere it is said, also when that takes more words", () => {
+    const words: TranscriptWord[] = "phone pay is here and phone pay is there and I like phone pay".split(" ").map((word, i) => ({ word, start: i * 0.4, end: i * 0.4 + 0.35, confidence: 1, isFiller: false }));
+    const segments = [{ ...base.aRollSegments[0], id: "one", startFrame: 0, sourceStartFrame: 0, durationInFrames: 180 }];
+    const project: TimelineProject = { ...base, aRollSegments: segments, durationInFrames: 180, sourceDurationInFrames: 180, overlays: [], transitions: [], markers: undefined, audio: undefined, captions: buildCaptions(words, segments, 30) };
+    const right = run(project, [{ do: "fix_words", heard: "phone pay", right: "PhonePe" }], { words });
+    expect(right.words.map((w) => w.word).join(" ")).toBe("PhonePe is here and PhonePe is there and I like PhonePe");
+    expect(said(right.project)).toBe("phonepe is here and phonepe is there and i like phonepe");
+    const long = run(right.project, [{ do: "fix_words", heard: "PhonePe", right: "the PhonePe app" }], { words: right.words });
+    expect(said(long.project)).toBe("the phonepe app is here and the phonepe app is there and i like the phonepe app");
+    expect(long.words.map((w) => w.start)).toEqual([...long.words.map((w) => w.start)].sort((a, b) => a - b));
   });
 
   it("moves a stretch and opens with a line", () => {

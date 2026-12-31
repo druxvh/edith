@@ -52,11 +52,16 @@ export function heard(project: TimelineProject): { text: string; from: number; t
   }));
 }
 
-/** Where a phrase is said. Fillers and small slips in between do not hide it. */
-export function phraseIn<T extends { text: string }>(said: T[], phrase: string, near?: (word: T) => number): [T, T] | null {
+/** Words of the recording, in the pieces people would type them in. The “um”s are left out unless they are asked for. */
+export const saidWords = (words: TranscriptWord[], fillers = false): { text: string; word: TranscriptWord; index: number }[] =>
+  words.flatMap((word, index) => (word.isFiller && !fillers ? [] : wordsIn(word.word).map((text) => ({ text, word, index }))));
+
+/** Every place where a phrase is said, those that fit best. Small slips in between do not hide it. */
+export function phrasesIn<T extends { text: string }>(said: T[], phrase: string): [T, T][] {
   const wanted = wordsIn(phrase);
-  if (wanted.length === 0) return null;
-  let best: { at: number; end: number; distance: number; missed: number } | null = null;
+  if (wanted.length === 0) return [];
+  let found: [T, T][] = [];
+  let least = Infinity;
   /** Long phrases are often remembered a little wrong. */
   const forgives = Math.floor(wanted.length / 6);
   for (let i = 0; i < said.length; i++) {
@@ -71,10 +76,17 @@ export function phraseIn<T extends { text: string }>(said: T[], phrase: string, 
       else { missed += 1; k += 1; j += 1; }
     }
     if (k < wanted.length || missed > forgives) continue;
-    const distance = near ? Math.abs(near(said[i])) : i;
-    if (!best || missed < best.missed || (missed === best.missed && distance < best.distance)) best = { at: i, end: j - 1, distance, missed };
+    if (missed > least) continue;
+    if (missed < least) { found = []; least = missed; }
+    found.push([said[i], said[j - 1]]);
   }
-  return best ? [said[best.at], said[best.end]] : null;
+  return found;
+}
+/** The first of them, or the one with the least distance to something. */
+export function phraseIn<T extends { text: string }>(said: T[], phrase: string, near?: (word: T) => number): [T, T] | null {
+  const found = phrasesIn(said, phrase);
+  if (found.length === 0) return null;
+  return near ? found.reduce((best, one) => (Math.abs(near(one[0])) < Math.abs(near(best[0])) ? one : best)) : found[0];
 }
 
 const CLOCK = /^(?:(\d+):)?(\d{1,3}):(\d{1,2}(?:[.,]\d+)?)$/;
@@ -103,37 +115,50 @@ function carried({ project, base }: Ground, frame: number, edge: "from" | "to"):
 }
 
 /**
- * The frame somebody means. `edge` says whether a stretch begins or ends there, which matters for words
- * and for things that last. Of words said more than once, the ones closest to `near` are meant.
+ * Every stretch that somebody can mean, as [first frame, frame after the last]. A word or a thing has a length, a time
+ * has none. Words that are said more than once have more than one, in the order of the video.
  */
-export function momentOf(ground: Ground, when: string, edge: "from" | "to" = "from", near?: number): number {
+function placesFor(ground: Ground, when: string): [number, number][] {
   const { project, words, now, names } = ground;
   const { fps, durationInFrames: total } = project;
   const length = (ground.base ?? project).durationInFrames;
   const text = when.trim();
   const plain = text.toLowerCase();
-  if (plain === "start" || plain === "the start" || plain === "beginning") return 0;
-  if (plain === "end" || plain === "the end") return total;
-  if (plain === "now" || plain === "here" || plain === "playhead") return carried(ground, clamp(now, 0, length), edge);
+  const time = (frame: number): [number, number][] => [[carried(ground, frame, "from"), carried(ground, frame, "to")]];
+  if (plain === "start" || plain === "the start" || plain === "beginning") return [[0, 0]];
+  if (plain === "end" || plain === "the end") return [[total, total]];
+  if (plain === "now" || plain === "here" || plain === "playhead") return time(clamp(now, 0, length));
   const seconds = secondsOf(text);
   if (seconds !== null) {
     // Slightly past the end is a rounding matter. Far past it is a mistake worth saying.
     if (seconds * fps > length + 2 * fps) throw new NotFound(`The video is only ${(length / fps).toFixed(1)} seconds long.`);
-    return carried(ground, clamp(secondsToFrames(seconds, fps), 0, length), edge);
+    return time(clamp(secondsToFrames(seconds, fps), 0, length));
   }
   const ref = names.get(plain) ?? [...names.values()].find((n) => n.id === text);
-  if (ref) {
-    const span = spanOfNamed(project, ref);
-    if (span) return edge === "from" ? span[0] : span[1];
-  }
+  const span = ref && spanOfNamed(project, ref);
+  if (span) return [span];
   const phrase = QUOTED.exec(text)?.[1] ?? text;
-  const close = near ?? (ground.focus === undefined ? undefined : carried(ground, ground.focus, "from"));
-  const found = phraseIn(heard(project), phrase, close === undefined ? undefined : (word) => word.from - close);
-  if (found) return edge === "from" ? found[0].from : found[1].to;
-  const said = phraseIn(words.map((w) => ({ text: bare(w.word), word: w })), phrase);
-  if (said && sourceToTimelineExact(project.aRollSegments, secondsToFrames(said[0].word.start, fps)) === null) throw new NotFound(`“${phrase.slice(0, 60)}” was cut out of this video.`);
-  if (said) return sourceToTimelineExact(project.aRollSegments, secondsToFrames(edge === "from" ? said[0].word.start : said[1].word.end, fps)) ?? 0;
-  throw new NotFound(`“${phrase.slice(0, 60)}” is not said in this video.`);
+  const found = phrasesIn(heard(project), phrase);
+  if (found.length > 0) return found.map(([first, last]) => [first.from, Math.max(first.from + 1, last.to)]);
+  // Not in the captions, which somebody may have typed over. The recording still knows.
+  const said = phraseIn(saidWords(words), phrase) ?? phraseIn(saidWords(words, true), phrase);
+  if (!said) throw new NotFound(`“${phrase.slice(0, 60)}” is not said in this video.`);
+  const from = sourceToTimelineExact(project.aRollSegments, secondsToFrames(said[0].word.start, fps));
+  if (from === null) throw new NotFound(`“${phrase.slice(0, 60)}” was cut out of this video.`);
+  const last = sourceToTimelineExact(project.aRollSegments, secondsToFrames(said[1].word.end, fps) - 1);
+  return [[from, last !== null && last >= from ? last + 1 : from + 1]];
+}
+const nearest = (places: [number, number][], frame: number) => places.reduce((best, place) => (Math.abs(place[0] - frame) < Math.abs(best[0] - frame) ? place : best));
+
+/**
+ * The frame somebody means. `edge` says whether a stretch begins or ends there, which matters for words and for things
+ * that last. Of words said more than once, the first ones from `since` on are meant, or else the ones the person points at.
+ */
+export function momentOf(ground: Ground, when: string, edge: "from" | "to" = "from", since?: number): number {
+  const places = placesFor(ground, when);
+  const pointed = ground.focus === undefined ? undefined : carried(ground, ground.focus, "from");
+  const [from, to] = (since === undefined ? undefined : places.find((place) => place[0] >= since)) ?? (since ?? pointed) === undefined ? places[0] : nearest(places, (since ?? pointed)!);
+  return edge === "from" ? from : to;
 }
 
 export function spanOfNamed(project: TimelineProject, ref: { track: string; id: string }): [number, number] | null {
@@ -161,12 +186,21 @@ export function spanOfNamed(project: TimelineProject, ref: { track: string; id: 
   }
 }
 
-/** A stretch of the video, in frames, with its ends the right way round. */
+/**
+ * A stretch of the video, in frames, with its ends the right way round. Of words that are said more than once, those
+ * are meant that the person points at, and otherwise the ones that lie closest together: too little is easier put right
+ * than too much.
+ */
 export function rangeOf(ground: Ground, from: string, to: string): [number, number] {
-  const a = momentOf(ground, from, "from");
-  const b = momentOf(ground, to, "to", a);
-  if (a === b) throw new NotFound("That stretch has no length.");
-  return a < b ? [a, b] : [momentOf(ground, to, "from"), momentOf(ground, from, "to")];
+  const [starts, ends] = [placesFor(ground, from), placesFor(ground, to)];
+  const same = from.trim().toLowerCase() === to.trim().toLowerCase();
+  const pointed = ground.focus === undefined ? undefined : carried(ground, ground.focus, "from");
+  const meant = pointed !== undefined ? [nearest(starts, pointed)] : same ? starts.slice(0, 1) : starts;
+  const shortest = (pairs: [number, number][]) => pairs.filter(([a, b]) => b > a).sort((a, b) => a[1] - a[0] - (b[1] - b[0]))[0];
+  const range = shortest(meant.flatMap((a) => { const b = ends.find((end) => end[0] >= a[0]); return b ? [[a[0], b[1]] as [number, number]] : []; }))
+    ?? shortest(meant.flatMap((a) => { const b = ends.findLast((end) => end[0] <= a[0]); return b ? [[b[0], a[1]] as [number, number]] : []; }));
+  if (!range) throw new NotFound("That stretch has no length.");
+  return range;
 }
 
 /** Moves a point out of the middle of a word, to the nearer side of it, so that nobody is cut off half way. */

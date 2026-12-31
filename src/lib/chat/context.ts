@@ -7,7 +7,7 @@ import type { Mention } from "../../types/chat";
 import { chaptersOf } from "../edl/chapters";
 import { aspectOf } from "../edl/edit";
 import { isLayerOn, layerById, layersOf, videoLayer } from "../edl/layers";
-import { isStill, sourceToTimelineExact } from "../edl/segments";
+import { exactIn, isStill } from "../edl/segments";
 import { secondsToFrames } from "../edl/time";
 import { resolveTransitions } from "../edl/transitions";
 import { overlayLabel } from "../library/names";
@@ -53,9 +53,10 @@ export function spokenLines(project: TimelineProject): Line[] {
 export function leftOut(project: TimelineProject, words: TranscriptWord[]): { at: number; text: string }[] {
   const runs: { at: number; text: string; count: number }[] = [];
   let open: (typeof runs)[number] | null = null;
+  const exact = exactIn(project.aRollSegments);
   for (const word of words) {
     if (word.isFiller) continue;
-    const gone = sourceToTimelineExact(project.aRollSegments, secondsToFrames((word.start + word.end) / 2, project.fps)) === null;
+    const gone = exact(secondsToFrames((word.start + word.end) / 2, project.fps)) === null;
     if (!gone) { open = null; continue; }
     if (!open || open.count >= 40) { open = { at: word.start, text: "", count: 0 }; runs.push(open); }
     open.text += `${open.text ? " " : ""}${word.word}`;

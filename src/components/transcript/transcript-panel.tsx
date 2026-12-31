@@ -11,8 +11,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { speakerId } from "@/lib/edl/captions";
-import { addSpeaker, correctWords, cutSource, looseEnds, removeSpeaker, restoreSource, setSpeaker, tidyLooseEnds, updateSpeaker } from "@/lib/edl/edit";
-import { sourceToTimelineExact, timelineToSource } from "@/lib/edl/segments";
+import { addSpeaker, correctWords, cutSource, cutSources, looseEnds, removeSpeaker, restoreSource, setSpeaker, tidyLooseEnds, updateSpeaker } from "@/lib/edl/edit";
+import { exactIn, timelineToSource } from "@/lib/edl/segments";
 import { formatClock, secondsToFrames } from "@/lib/edl/time";
 import { openWith } from "@/lib/highlights/cut";
 import { startChapter } from "@/components/studio/actions";
@@ -59,7 +59,7 @@ export function TranscriptPanel() {
   const lit = useRef(-1);
 
   const placed = useDeferredValue(segments);
-  const at = useMemo(() => words.map((word) => sourceToTimelineExact(placed, secondsToFrames(word.start, fps))), [words, placed, fps]);
+  const at = useMemo(() => { const exact = exactIn(placed); return words.map((word) => exact(secondsToFrames(word.start, fps))); }, [words, placed, fps]);
   const captions = useProjectStore((state) => state.project!.captions);
   const speakers = useProjectStore((state) => state.project!.speakers);
   /** Who says each word: what its caption was given, or what the listener heard if the word is cut. */
@@ -132,7 +132,7 @@ export function TranscriptPanel() {
   };
   const fillers = words.flatMap((word, i) => (word.isFiller && at[i] !== null ? [i] : []));
   const cutFillers = () =>
-    editProject((p) => fillers.reduce((q, i) => cutSource(q, secondsToFrames(words[i].start, fps), secondsToFrames(words[i].end, fps)), p));
+    editProject((p) => cutSources(p, fillers.map((i) => [secondsToFrames(words[i].start, fps), secondsToFrames(words[i].end, fps)])));
 
   const wordAt = (event: { clientX: number; clientY: number }) => {
     const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-word]");
@@ -177,11 +177,12 @@ export function TranscriptPanel() {
   /** Words said twice in a row, the way people restart a sentence. */
   const repeats = useMemo(() => words.flatMap((word, i) => {
     const bare = (w: TranscriptWord | undefined) => w?.word.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "") ?? "";
-    const next = words.findIndex((w, k) => k > i && !w.isFiller);
-    return bare(word).length > 0 && !word.isFiller && next !== -1 && bare(word) === bare(words[next]) && words[next].start - word.end < 0.8 && at[i] !== null ? [i] : [];
+    let next = i + 1;
+    while (words[next]?.isFiller) next += 1;
+    return bare(word).length > 0 && !word.isFiller && next < words.length && bare(word) === bare(words[next]) && words[next].start - word.end < 0.8 && at[i] !== null ? [i] : [];
   }), [words, at]);
   const loose = useMemo(() => looseEnds({ aRollSegments: placed, captions, fps }).length, [placed, captions, fps]);
-  const cutRepeats = () => editProject((p) => repeats.reduce((q, i) => cutSource(q, secondsToFrames(words[i].start, fps), secondsToFrames(words[i + 1]?.start ?? words[i].end, fps)), p), { label: `Cut ${repeats.length} repeated ${repeats.length === 1 ? "word" : "words"}` });
+  const cutRepeats = () => editProject((p) => cutSources(p, repeats.map((i) => [secondsToFrames(words[i].start, fps), secondsToFrames(words[i + 1]?.start ?? words[i].end, fps)])), { label: `Cut ${repeats.length} repeated ${repeats.length === 1 ? "word" : "words"}` });
 
   const assign = (speaker: string | undefined) => {
     const frames = at.slice(low, high + 1).filter((frame): frame is number => frame !== null);

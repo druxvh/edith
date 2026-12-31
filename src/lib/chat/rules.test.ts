@@ -63,12 +63,48 @@ describe("plain requests, without a model", () => {
     expect(ask("where do they mention giraffes?")!.say).toContain("do not hear");
   });
 
+  it("does what is asked and not the opposite of it", () => {
+    const graphic = [...namesOf(project)].find(([, ref]) => ref.track === "overlay")![0];
+    expect(does("cut the first 30 seconds of the clip")).toEqual({ do: "cut", from: "start", to: "30" });
+    expect(does("only cut the first 20 seconds")).toEqual({ do: "cut", from: "start", to: "20" });
+    expect(does("keep only the first 30 seconds")).toEqual({ do: "keep_only", parts: [{ from: "start", to: "30" }] });
+    for (const text of ["keep 0:20 to 0:31 and cut the rest", "cut everything except 0:20 to 0:31"]) expect(does(text), text).toEqual({ do: "keep_only", parts: [{ from: "0:20", to: "0:31" }] });
+    for (const text of ["bring the ums back", "keep the ums", "don't cut the pauses", "keep the pauses"]) expect(does(text), text).toBeUndefined();
+    expect(does("no, make it bigger", { items: [graphic] })).toMatchObject({ do: "change", id: graphic });
+    expect(does("cut it to 3 seconds", { items: [graphic] })).toEqual({ do: "change", id: graphic, seconds: 3 });
+    expect(does("make a 60 second cut with big captions")).toEqual({ do: "best_parts", seconds: 60 });
+    expect(does("no, bigger captions")).toMatchObject({ do: "captions", size: 1.25 });
+    for (const text of ["no captions please", "turn the captions off", "turn off the subtitles", "captions off", "I don't want captions"]) expect(does(text), text).toEqual({ do: "captions", on: false });
+    for (const text of ["no music", "mute the music", "take the music off", "I don't want music"]) expect(does(text), text).toEqual({ do: "music", track: null });
+    expect(does("zoom in on the background at 0:10 to 0:15")).toMatchObject({ do: "camera", zoom: 1.22 });
+    expect(does("remove the sound effects")).toEqual({ do: "clear", what: "sounds" });
+    expect(does("cut everything after 1:30")).toEqual({ do: "cut", from: "1:30", to: "end" });
+    expect(does("cut everything before 0:12")).toEqual({ do: "cut", from: "start", to: "0:12" });
+    for (const text of ["find the best 60 seconds", "find the best minute"]) expect(does(text), text).toEqual({ do: "best_parts", seconds: 60 });
+    for (const text of ["half a minute version", "a 30 second teaser"]) expect(does(text), text).toEqual({ do: "best_parts", seconds: 30 });
+  });
+
+  it("hears several requests in one sentence", () => {
+    const all = (text: string, pointed: Partial<Pointed> = {}) => ask(text, pointed)!.changes.map((c) => c.do === "tighten" ? (c.fillers ? "fillers" : "pauses") : c.do);
+    expect(all("cut the filler words and add calm music")).toEqual(["fillers", "music"]);
+    expect(all("make it vertical, bigger yellow captions and add upbeat music")).toEqual(["shape", "captions", "music"]);
+    expect(ask("cut the ums, the pauses and the music")!.changes).toEqual([{ do: "tighten", fillers: true }, { do: "tighten", pauses: 0.6 }, { do: "music", track: null }]);
+    expect(ask("remove music and captions")!.changes).toEqual([{ do: "music", track: null }, { do: "captions", on: false }]);
+    expect(ask("cut 0:20 to 0:31 and 0:40 to 0:50")!.changes).toEqual([{ do: "cut", from: "0:20", to: "0:31" }, { do: "cut", from: "0:40", to: "0:50" }]);
+    expect(ask('make it 9:16 and add a title "Why, and how" at 0:05')!.changes[1]).toMatchObject({ do: "add", settings: { text: "Why, and how" } });
+    // What only sounds like two things stays one.
+    expect(all("fly from Mumbai to Dubai and then London")).toEqual(["add"]);
+    expect(all("make it black and white")).toEqual(["colour"]);
+    expect(all("the cuts are choppy and jumpy")).toEqual(["calm"]);
+  });
+
   it("only suggests what it can do itself", () => {
     // Every idea the rules offer, whatever leads to it. Some speak of "it", which is what was just made or pointed at.
     const ideas = [...readFileSync(path.join(import.meta.dirname, "rules.ts"), "utf8").matchAll(/\], (\["[^\]]*"\])\)/g)].flatMap((m) => JSON.parse(m[1]) as string[]);
     expect(ideas.length).toBeGreaterThan(10);
     const graphic = [...namesOf(project)].find(([, ref]) => ref.track === "overlay")![0];
-    expect(ideas.filter((idea) => ask(idea) === null && ask(idea, { last: [graphic] }) === null && ask(idea, { range: [10, 20] }) === null)).toEqual([]);
+    const acts = (idea: string, pointed: Partial<Pointed> = {}) => { const answer = ask(idea, pointed); return answer !== null && (answer.changes.length > 0 || answer.undo === true); };
+    expect(ideas.filter((idea) => !acts(idea) && !acts(idea, { last: [graphic] }) && !acts(idea, { range: [10, 20] }))).toEqual([]);
   });
 
   it("knows what “it” is: what was pointed at, or what was just made", () => {

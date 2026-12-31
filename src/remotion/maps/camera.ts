@@ -26,6 +26,8 @@ const TILE = 512;
 const FOV = 36.86989764584402;
 /** Between these zooms the round earth turns into a flat map. */
 const FLATTENS: [number, number] = [11, 12];
+/** How much further away than the middle of the picture something can be before it is only a speck on the horizon. */
+const SPECK = 40;
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 const mercatorX = (lng: number) => (180 + lng) / 360;
 const mercatorY = (lat: number) => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (clamp(lat, -85.051129, 85.051129) * RAD) / 2))) / 360;
@@ -85,7 +87,7 @@ export function project(camera: MapCamera, size: Size, place: { lng: number; lat
   dx -= Math.round(dx);
   const flat = seen(dx * world, (mercatorY(camera.lat) - mercatorY(place.lat)) * world, rise);
   const round = globe ? clamp((FLATTENS[1] - camera.zoom) / (FLATTENS[1] - FLATTENS[0]), 0, 1) : 0;
-  if (round === 0) return { x: size.width / 2 + (flat[0] * far) / flat[2], y: size.height / 2 - (flat[1] * far) / flat[2], seen: flat[2] > far * 0.02, scale: far / flat[2] };
+  if (round === 0) return { x: size.width / 2 + (flat[0] * far) / flat[2], y: size.height / 2 - (flat[1] * far) / flat[2], seen: flat[2] > far * 0.02 && flat[2] < far * SPECK, scale: far / flat[2] };
 
   const radius = earthRadius(camera);
   const [cLng, cLat] = [camera.lng * RAD, camera.lat * RAD];
@@ -107,7 +109,7 @@ export function project(camera: MapCamera, size: Size, place: { lng: number; lat
   const nearest = clamp(-(eye[0] * vx + eye[1] * vy + eye[2] * vz) / long, 0, 1);
   const closest = Math.hypot(eye[0] + vx * nearest, eye[1] + vy * nearest, eye[2] + vz * nearest);
   const hidden = round > 0.5 && nearest < 0.9995 && closest < radius * 0.9999;
-  return { x: size.width / 2 + (mixed[0] * far) / mixed[2], y: size.height / 2 - (mixed[1] * far) / mixed[2], seen: mixed[2] > far * 0.02 && !hidden, scale: far / mixed[2] };
+  return { x: size.width / 2 + (mixed[0] * far) / mixed[2], y: size.height / 2 - (mixed[1] * far) / mixed[2], seen: mixed[2] > far * 0.02 && mixed[2] < far * SPECK && !hidden, scale: far / mixed[2] };
 }
 
 /* ------------------------------------------------------------------ */
@@ -127,6 +129,10 @@ function arcOf(w0: number, w1: number, far: number, height: number) {
   return { r0, rho2, length: (r1 - r0) / height };
 }
 const HEIGHT = 1.35;
+/** With mountains, a camera that is tilted more than this can end up inside of one. */
+export const STEEPEST_OVER_MOUNTAINS = 66;
+/** At the same zoom the ground is drawn larger the further north it lies. Taken off, this makes zooms of different places compare. */
+const enlarged = (lat: number) => -Math.log2(Math.cos(clamp(lat, -85, 85) * RAD));
 /** A camera that stays low over more ground than this, in widths of the picture, would only be a blur. */
 const LOW_REACH = 5;
 
@@ -134,7 +140,7 @@ const LOW_REACH = 5;
 export function flightSeconds(from: { lng: number; lat: number; zoom: number }, to: { lng: number; lat: number; zoom: number }): number {
   const size = { width: 1920, height: 1080 };
   const far = angleBetween(from, to);
-  const [w0, w1] = [spanAt(from.zoom, size), spanAt(to.zoom, size)];
+  const [w0, w1] = [spanAt(from.zoom + enlarged(from.lat), size), spanAt(to.zoom + enlarged(to.lat), size)];
   const length = far < Math.min(w0, w1) * 0.02 ? Math.abs(Math.log(w1 / w0)) / HEIGHT : arcOf(w0, w1, far, HEIGHT).length;
   return Number(clamp(1.1 + length / 2.7, 1.6, 6).toFixed(1));
 }
@@ -148,7 +154,7 @@ const turned = (from: number, to: number, share: number) => from + ((((to - from
  */
 export function flight(from: MapCamera, to: MapCamera, size: Size, share: number, { height = HEIGHT, flat = false }: { /** How high it goes. */ height?: number; /** Stays at the height of the two places. */ flat?: boolean } = {}): MapCamera {
   const far = angleBetween(from, to);
-  const [w0, w1] = [spanAt(from.zoom, size), spanAt(to.zoom, size)];
+  const [w0, w1] = [spanAt(from.zoom + enlarged(from.lat), size), spanAt(to.zoom + enlarged(to.lat), size)];
   const place = (at: number) => between(from, to, at);
   const angles = { pitch: from.pitch + (to.pitch - from.pitch) * share, bearing: turned(from.bearing, to.bearing, share) };
   if ((flat && far < Math.min(w0, w1) * LOW_REACH) || far < 1e-7 || far < Math.min(w0, w1) * 0.02) return { ...place(share), zoom: from.zoom + (to.zoom - from.zoom) * share, ...angles };
@@ -156,11 +162,12 @@ export function flight(from: MapCamera, to: MapCamera, size: Size, share: number
   const s = share * length;
   const across = (w0 / rho2) * (Math.cosh(r0) * Math.tanh(height * s + r0) - Math.sinh(r0));
   const span = (w0 * Math.cosh(r0)) / Math.cosh(height * s + r0);
-  const zoom = Math.max(0.4, zoomFor(span, size));
+  const seen = Math.max(0.4, zoomFor(span, size));
   // From far above, a tilted camera would only show the sky.
-  const level = clamp((zoom - 2) / 5, 0, 1);
+  const level = clamp((seen - 2) / 5, 0, 1);
   const most = 20 + 65 * level;
-  return { ...place(clamp(across / far, 0, 1)), zoom, pitch: Math.min(angles.pitch, Math.max(most, Math.min(from.pitch, to.pitch) * (share < 0.02 || share > 0.98 ? 1 : 0))), bearing: angles.bearing };
+  const over = place(clamp(across / far, 0, 1));
+  return { ...over, zoom: seen - enlarged(over.lat), pitch: Math.min(angles.pitch, Math.max(most, Math.min(from.pitch, to.pitch) * (share < 0.02 || share > 0.98 ? 1 : 0))), bearing: angles.bearing };
 }
 
 /** Starts and lands softly, and in between keeps a pace the eye can follow. Livelier curves make the ground race. */
@@ -234,6 +241,17 @@ export interface JourneyMoment {
   toward: { index: number; share: number; way: number } | null;
   /** Seconds since each stop was reached, or null while it lies ahead. */
   since: (number | null)[];
+  /** The longitude of the camera, counted on past 180°, so that what turns with the Earth does not jump at the date line. */
+  turn: number;
+}
+
+/** A flat map ends at the poles. The picture stays inside of it, however tall it is. */
+function onFlatMap(camera: MapCamera, { height }: Size): MapCamera {
+  const zoom = Math.max(camera.zoom, Math.log2(height / TILE));
+  const half = height / 2 / (TILE * 2 ** zoom);
+  const y = mercatorY(camera.lat);
+  const inside = clamp(y, half, 1 - half);
+  return zoom === camera.zoom && inside === y ? camera : { ...camera, zoom, lat: latFromY(inside) };
 }
 
 /** Views the ground can be fetched for ahead of time: where the camera stays, and some from the ways in between. */
@@ -247,7 +265,8 @@ export function viewsAhead(plan: JourneyPlan): { stays: MapCamera[]; ways: MapCa
 /** The journey at one moment, `share` of the way through its whole length. */
 export function journeyAt(plan: JourneyPlan, share: number, seconds: number): JourneyMoment {
   const { stops, size, drift, opening, ending, globe, low, tilted, roads } = plan;
-  if (stops.length === 0) return { camera: { lng: 10 + seconds * 4, lat: 20, zoom: 1.6, pitch: 0, bearing: 0 }, stop: -1, toward: null, since: [] };
+  const told = (camera: MapCamera) => (globe ? camera : onFlatMap(camera, size));
+  if (stops.length === 0) return { camera: told({ lng: 10 + seconds * 4, lat: 20, zoom: 1.6, pitch: 0, bearing: 0 }), stop: -1, toward: null, since: [], turn: 10 + seconds * 4 };
   const legs = legsOf(plan);
   const total = legs.at(-1)!.to;
   const now = clamp(share, 0, 1) * total;
@@ -262,7 +281,13 @@ export function journeyAt(plan: JourneyPlan, share: number, seconds: number): Jo
   const heldFor = (index: number) => { const hold = legs.find((l) => l.index === index && l.kind === "hold"); return hold ? hold.to - hold.from : 0; };
   const since = stops.map((_, i) => { const hold = legs.find((l) => l.index === i && l.kind === "hold")!; return now >= hold.from ? (now - hold.from) / pace : null; });
 
-  if (leg.kind === "hold") return { camera: staying(leg.index, now - leg.from), stop: Math.min(leg.index, stops.length - 1), toward: null, since };
+  /** Where the camera has got to by a stop, the short way round each time. */
+  const gone = (index: number) => Array.from({ length: index + 1 }, (_, i) => base(i).lng).reduce((sum, lng) => turned(sum, lng, 1), start.lng);
+
+  if (leg.kind === "hold") {
+    const camera = staying(leg.index, now - leg.from);
+    return { camera: told(camera), stop: Math.min(leg.index, stops.length - 1), toward: null, since, turn: turned(gone(leg.index), camera.lng, 1) };
+  }
   const t = cruise(clamp((now - leg.from) / (leg.to - leg.from), 0, 1));
   const from = leg.index === 0 ? start : staying(leg.index - 1, heldFor(leg.index - 1));
   const to = base(leg.index);
@@ -277,8 +302,9 @@ export function journeyAt(plan: JourneyPlan, share: number, seconds: number): Jo
     const at = way * (road.length - 1);
     const part = road.slice(Math.max(0, Math.floor(at) - reach), Math.ceil(at) + reach + 1);
     const pull = Math.min(1, Math.min(way, 1 - way) * 9);
-    camera.lng += (part.reduce((s, p) => s + p.lng, 0) / part.length - camera.lng) * pull;
+    // Longitudes on both sides of the date line have a mean on the other side of the Earth.
+    camera.lng += (part.reduce((s, p) => s + turned(camera.lng, p.lng, 1) - camera.lng, 0) / part.length) * pull;
     camera.lat += (part.reduce((s, p) => s + p.lat, 0) / part.length - camera.lat) * pull;
   }
-  return { camera, stop: leg.index - 1, toward: { index: leg.index, share: t, way }, since };
+  return { camera: told(camera), stop: leg.index - 1, toward: { index: leg.index, share: t, way }, since, turn: turned(leg.index === 0 ? start.lng : gone(leg.index - 1), camera.lng, 1) };
 }

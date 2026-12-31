@@ -186,30 +186,33 @@ function retimed(old: TranscriptWord[], said: string[]): TranscriptWord[] {
  * Puts right what was misheard: in the transcript, and in the captions wherever those words are
  * heard. Returns nothing when the new text is empty, because taking words out is what cutting is for.
  */
-export function correctWords(project: TimelineProject, words: TranscriptWord[], first: number, last: number, text: string): { project: TimelineProject; words: TranscriptWord[] } | null {
+export const correctWords = (project: TimelineProject, words: TranscriptWord[], first: number, last: number, text: string) => correctPlaces(project, words, [[first, last]], text);
+
+/** The same in every one of these places, given in order as the first and the last word of each. */
+export function correctPlaces(project: TimelineProject, words: TranscriptWord[], places: [number, number][], text: string): { project: TimelineProject; words: TranscriptWord[] } | null {
   const said = text.trim().split(/\s+/).filter(Boolean);
-  const old = words.slice(first, last + 1);
-  if (said.length === 0 || old.length === 0) return null;
-  const fresh = retimed(old, said);
+  const real = places.filter(([first, last]) => first >= 0 && first <= last && last < words.length);
+  if (said.length === 0 || real.length === 0) return null;
   const { fps, aRollSegments } = project;
-  /** Whether a word on screen is one of those in question: the one of the recording that starts nearest to it says so. */
-  const isOne = (caption: CaptionBlock, word: CaptionBlock["words"][number]) => {
+  const placeOf = new Map(real.flatMap(([first, last], place) => Array.from({ length: last - first + 1 }, (_, k): [number, number] => [first + k, place])));
+  /** The place a word on screen belongs to: the word of the recording that starts nearest to it says so. */
+  const placeAt = (caption: CaptionBlock, word: CaptionBlock["words"][number]) => {
     const seconds = timelineToSource(aRollSegments, caption.startFrame + word.from) / fps;
-    const after = words.findIndex((w) => w.start > seconds);
-    const next = after === -1 ? words.length - 1 : after;
-    const nearest = next > 0 && seconds - words[next - 1].start <= Math.abs(words[next].start - seconds) ? next - 1 : next;
-    return nearest >= first && nearest <= last;
+    let [low, high] = [0, words.length];
+    while (low < high) { const middle = (low + high) >> 1; if (words[middle].start > seconds) high = middle; else low = middle + 1; }
+    const next = Math.min(low, words.length - 1);
+    return placeOf.get(next > 0 && seconds - words[next - 1].start <= Math.abs(words[next].start - seconds) ? next - 1 : next);
   };
 
   // Words next to each other that are replaced together. The same ones can be heard in two places.
   const runs: { caption: number; words: number[] }[][] = [];
-  let going = false;
+  let going: number | undefined;
   project.captions.forEach((caption, c) => {
     caption.words.forEach((word, w) => {
-      const hit = isOne(caption, word);
-      if (hit && !going) runs.push([]);
-      going = hit;
-      if (!hit) return;
+      const place = placeAt(caption, word);
+      if (place !== undefined && place !== going) runs.push([]);
+      going = place;
+      if (place === undefined) return;
       const run = runs.at(-1)!;
       if (run.at(-1)?.caption === c) run.at(-1)!.words.push(w);
       else run.push({ caption: c, words: [w] });
@@ -217,7 +220,8 @@ export function correctWords(project: TimelineProject, words: TranscriptWord[], 
   });
 
   const captions = [...project.captions];
-  for (const run of runs) {
+  // From the back, so that a different number of words does not move the ones still to come.
+  for (const run of runs.reverse()) {
     // Shared out over the captions they were in: as many to each as it had, and what is left to the last.
     let given = 0;
     const count = run.reduce((sum, part) => sum + part.words.length, 0);
@@ -239,7 +243,15 @@ export function correctWords(project: TimelineProject, words: TranscriptWord[], 
       captions[part.caption] = { ...caption, words: caption.words.toSpliced(part.words[0], part.words.length, ...placed) };
     });
   }
-  return { project: { ...project, captions: captions.filter((c) => c.words.length > 0) }, words: words.toSpliced(first, old.length, ...fresh) };
+  const starts = new Map(real.map((place) => [place[0], place]));
+  const fresh: TranscriptWord[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const place = starts.get(i);
+    if (!place) { fresh.push(words[i]); continue; }
+    fresh.push(...retimed(words.slice(place[0], place[1] + 1), said));
+    i = place[1];
+  }
+  return { project: { ...project, captions: captions.filter((c) => c.words.length > 0) }, words: fresh };
 }
 
 /** Capitals that say nothing about where a sentence begins. */
@@ -252,7 +264,10 @@ const LEADS_ON = /^(a|an|and|as|at|because|but|by|for|from|i|if|in|is|my|of|on|o
  */
 export function looseEnds(project: Pick<TimelineProject, "aRollSegments" | "captions" | "fps">): { caption: string; word: number; text: string }[] {
   const { aRollSegments: clips, captions, fps } = project;
-  const jump = (from: number, to: number) => clips.some((clip, i) => i > 0 && clip.startFrame > from && clip.startFrame <= to && clip.sourceStartFrame - sourceEnd(clips[i - 1]) !== 0 && Math.abs(clip.sourceStartFrame - sourceEnd(clips[i - 1])) > fps * 0.12);
+  const jumps = clips.flatMap((clip, i) => (i > 0 && Math.abs(clip.sourceStartFrame - sourceEnd(clips[i - 1])) > fps * 0.12 ? [clip.startFrame] : []));
+  let passed = 0;
+  /** Words are asked about in the order of the video, so the search goes on where it stood. */
+  const jump = (from: number, to: number) => { while (passed < jumps.length && jumps[passed] <= from) passed += 1; return passed < jumps.length && jumps[passed] <= to; };
   const all = captions.flatMap((c) => c.words.map((word, i) => ({ caption: c.id, word: i, text: word.text, at: c.startFrame + word.from })));
   const fixes: { caption: string; word: number; text: string }[] = [];
   all.forEach((now, i) => {

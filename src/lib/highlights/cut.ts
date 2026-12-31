@@ -1,8 +1,8 @@
 import type { ARollSegment, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { buildCaptions } from "../edl/captions";
 import { setChapters } from "../edl/chapters";
-import { withSegments } from "../edl/edit";
-import { isStill, packSegments, sourceEnd, sourceSpan, sourceToTimeline, speedOf, tightenTranscript } from "../edl/segments";
+import { withoutWhatGoes, withSegments } from "../edl/edit";
+import { follower, isStill, packSegments, sourceEnd, sourceSpan, sourceToTimeline, speedOf, tightenTranscript } from "../edl/segments";
 import { secondsToFrames } from "../edl/time";
 
 /** Turns chosen stretches of a talk into a cut of the video. */
@@ -18,7 +18,7 @@ const AFTER = 0.32;
 const LEAST_FRAMES = 8;
 
 /** Frames of the recording for a stretch, with a little air that never reaches into the words around it. */
-function framesOf({ start, end }: Stretch, fps: number, limit: number, words: TranscriptWord[]) {
+export function framesOf({ start, end }: Stretch, fps: number, limit: number, words: TranscriptWord[]) {
   const before = words.findLast((w) => w.start < start - 0.01)?.end ?? 0;
   const after = words.find((w) => w.start > end - 0.01)?.start ?? Infinity;
   return { from: Math.max(0, secondsToFrames(Math.min(start, Math.max(start - BEFORE, before + 0.02)), fps)), to: Math.min(limit, secondsToFrames(Math.max(end, Math.min(end + AFTER, after - 0.03)), fps)) };
@@ -99,7 +99,10 @@ export function keepStretches(project: TimelineProject, words: TranscriptWord[],
     return gone ? { clips: recorded(bare, words, stretch), fresh: true } : { clips: left, fresh: false };
   }).filter((group) => group.clips.length > 0);
   if (groups.length === 0) return project;
-  return openWith(arrange(bare, words, [{ clips: opening, fresh: false }, ...groups, { clips: ending, fresh: false }]), words, hook);
+  const order = [{ clips: opening, fresh: false }, ...groups, { clips: ending, fresh: false }];
+  // What was put on a part that goes does not move on to the next one.
+  const kept = follower(own, packSegments(order.flatMap((group) => group.clips)));
+  return openWith(arrange(withoutWhatGoes(bare, (frame) => kept(frame) === null), words, order), words, hook);
 }
 
 /**

@@ -6,6 +6,7 @@ import { arriving, cameraSwitches, DEFAULT_FLOW, joinsOf, leaving, pushOf, takeA
 import { calmCuts, insertStill, needlessCuts } from "./segment-edit";
 import { packSegments, segmentEnd, sourceEnd, sourceToTimelineExact, tightenTranscript } from "./segments";
 import { stageCues } from "./stage";
+import { subjectAt } from "./subject";
 
 const FPS = 30;
 const clip = (id: string, sourceStartFrame: number, durationInFrames: number, extra: Partial<ARollSegment> = {}): ARollSegment => ({ id, startFrame: 0, durationInFrames, sourceStartFrame, zoom: 1, focusX: 0.5, focusY: 0.4, ...extra });
@@ -44,6 +45,21 @@ describe("soft joins", () => {
   it("finds the frame on which a switch is first seen", () => {
     // Filmed at 25 pictures a second: the picture at 10.04 s is first up on frame 302 of a 30 fps video.
     expect(cameraSwitches([{ at: 0, x: 0.5, angle: 0 }, { at: 10.04, x: 0.5, angle: 1 }, { at: 12, x: 0.2, angle: 1 }], FPS)).toEqual([{ frame: 0, angle: 0 }, { frame: 302, angle: 1 }]);
+  });
+
+  it("moves the crop on the very frame on which the camera changes, whatever the footage was filmed at", () => {
+    // Pictures of film, of European and of American television, and of a phone, each with its time rounded as it is stored.
+    for (const rate of [24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60]) {
+      for (let picture = 1; picture < 900; picture += 7) {
+        const at = Math.round((picture / rate) * 1000) / 1000;
+        const subject = [{ at: 0, x: 0.2, angle: 0 }, { at, x: 0.8, angle: 1 }];
+        const [, { frame }] = cameraSwitches(subject, FPS);
+        expect([subjectAt(subject, (frame - 1) / FPS), subjectAt(subject, frame / FPS)], `${rate}, picture ${picture}`).toEqual([0.2, 0.8]);
+        // The picture is on screen from its own time on. Only where that is within a thousandth of a second of a frame can nobody tell.
+        const exact = (picture / rate) * FPS - 1e-6;
+        if (exact - Math.floor(exact) > 0.0012 * FPS) expect(frame).toBe(Math.ceil(exact));
+      }
+    }
   });
 
   it("never lets a fade run into the next camera", () => {

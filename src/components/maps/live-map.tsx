@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, Minus, Plus, RotateCcw, RotateCw } from "lucide
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 import { useElementSize } from "@/hooks/use-element-size";
 import { cn } from "@/lib/utils";
-import { between, cameraOf, project, type MapCamera } from "@/remotion/maps/camera";
+import { between, cameraOf, project, STEEPEST_OVER_MOUNTAINS, type MapCamera } from "@/remotion/maps/camera";
 import { loadCountries, pickCountries } from "@/remotion/maps/countries";
 import { mapKeys, onMapKeys } from "@/remotion/maps/keys";
 import { unpackLine } from "@/remotion/maps/line";
@@ -15,6 +15,8 @@ import type { MapStop } from "@/types/timeline";
 
 const same = (a: MapCamera, b: MapCamera) => Math.abs(a.lng - b.lng) < 1e-5 && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.zoom - b.zoom) < 0.005 && Math.abs(a.pitch - b.pitch) < 0.05 && Math.abs((((a.bearing - b.bearing) % 360) + 540) % 360 - 180) < 0.05;
 
+/** Degrees from straight down, at most. */
+export const STEEPEST = 80;
 /** Pixels a pin is moved before that counts as moving it. */
 const LOOSE = 4;
 
@@ -74,7 +76,9 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
   useEffect(() => { const made = view.current; made?.dress(style); void made?.ready.then(() => { made.library?.once("styledata", () => made.pickOut(1, 0.45)); made.pickOut(1, 0.45); }); }, [style]);
 
   // Goes to the chosen place, unless the map is there already because that is where someone has just moved it.
-  const { lng, lat, zoom, pitch, bearing } = (stop ? cameraOf(stop) : {}) as Partial<MapCamera>;
+  const steepest = relief > 0 ? STEEPEST_OVER_MOUNTAINS : STEEPEST;
+  useEffect(() => { void view.current?.ready.then(() => view.current?.library?.setMaxPitch(steepest)); }, [steepest]);
+  const { lng, lat, zoom, pitch, bearing } = (stop ? { ...cameraOf(stop), pitch: Math.min(stop.pitch, steepest) } : {}) as Partial<MapCamera>;
   useEffect(() => {
     if (lng === undefined || lat === undefined || zoom === undefined || pitch === undefined || bearing === undefined) return;
     let live = true;
@@ -103,7 +107,7 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
     map.stop();
     const next = { ...from, ...patch(from) };
     byHand.current = true;
-    map.easeTo({ center: [next.lng, next.lat], zoom: next.zoom, pitch: Math.max(0, Math.min(80, next.pitch)), bearing: next.bearing, duration: going ? 700 : 220 });
+    map.easeTo({ center: [next.lng, next.lat], zoom: next.zoom, pitch: Math.max(0, Math.min(steepest, next.pitch)), bearing: next.bearing, duration: going ? 700 : 220 });
   };
 
   /** Takes a pin by the hand. Until it has really been moved, this is a click on it. */

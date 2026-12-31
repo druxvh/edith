@@ -24,20 +24,26 @@ const fetched = new Set<string>();
 const [AT_ONCE, MOST] = [12, 420];
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+interface Lost { source: string; tile?: { x: number; y: number; z: number } }
+
 /** One map that shows whatever camera it is given, at once, with nothing moving by itself. */
 export class MapView {
   private map: LibreMap | null = null;
   private camera: MapCamera;
   private gone = false;
-  /** Sources that lost tiles for a reason that may pass, such as a busy server. */
-  private lost = new Set<string>();
+  /** What did not come for a reason that may pass, such as a busy server: tiles, or all that a source knows about itself. */
+  private lost = new Map<string, Lost>();
+  /** What was asked for again and again and is not going to come. Asking on every frame would take an hour. */
+  private missing = new Set<string>();
+  /** The camera of the jump that is under way. */
+  private asked: MapCamera;
   /** Told of every tile the map asks for. */
   private heard: ((address: string) => void) | null = null;
   /** True once there is something to see, false when the map was taken away before. */
   readonly ready: Promise<boolean>;
 
   constructor(box: HTMLElement, private style: StyleSpecification, camera: MapCamera, options: Partial<MapOptions> = {}) {
-    this.camera = camera;
+    this.camera = this.asked = camera;
     this.ready = this.start(box, options);
   }
 
@@ -49,13 +55,20 @@ export class MapView {
       container: box, style: this.style, center: [lng, lat], zoom, pitch, bearing,
       interactive: false, attributionControl: false, fadeDuration: 0, maxPitch: 85, minZoom: 0, maxZoom: 22, centerClampedToGround: false,
       transformRequest: (url, type) => { if (type === "Tile") this.heard?.(url); return { url }; },
-      maxTileCacheZoomLevels: 10, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true }, ...options,
+      maxTileCacheZoomLevels: 10, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+      // Pins and lines are drawn by the video itself, for the camera that was asked for. The library must not know better,
+      // as it does where a flat map is lower than the picture, or where the camera would come close to a mountain.
+      ...(!options.interactive && { transformConstrain: (center, zoom) => ({ center, zoom }), transformCameraUpdate: () => ({ zoom: this.asked.zoom, pitch: this.asked.pitch }) }),
+      ...options,
     });
     this.map = map;
     map.on("error", (event) => {
-      const { error, sourceId } = event as unknown as { error?: { status?: number; message?: string }; sourceId?: string };
+      const { error, sourceId, tile } = event as unknown as { error?: { status?: number }; sourceId?: string; tile?: { tileID?: { canonical?: { x: number; y: number; z: number } } } };
       // A tile that does not exist is no loss: there is nothing to see there, or not that close.
-      if (sourceId && error?.status !== 404 && error?.status !== 204) this.lost.add(sourceId);
+      if (!sourceId || error?.status === 404 || error?.status === 204) return;
+      const at = tile?.tileID?.canonical;
+      const key = at ? `${sourceId}/${at.z}/${at.x}/${at.y}` : sourceId;
+      if (!this.missing.has(key)) this.lost.set(key, { source: sourceId, ...(at && { tile: { x: at.x, y: at.y, z: at.z } }) });
     });
     await new Promise<void>((resolve) => { if (map.isStyleLoaded()) resolve(); else { map.once("load", () => resolve()); map.once("error", () => setTimeout(resolve, 1500)); } });
     if (this.gone) return false;
@@ -67,8 +80,14 @@ export class MapView {
 
   show(camera: MapCamera): void {
     this.camera = camera;
+    this.look(camera);
+  }
+
+  private look(camera: MapCamera): void {
     if (!this.map) return;
-    this.map.jumpTo({ center: [camera.lng, camera.lat], zoom: camera.zoom, pitch: camera.pitch, bearing: camera.bearing, elevation: camera.elevation ?? 0 });
+    this.asked = camera;
+    const { lng, lat, zoom, pitch, bearing, elevation = 0 } = camera;
+    this.map.jumpTo({ center: [lng, lat], zoom, pitch, bearing, elevation });
     // At once, so that the ground is on the same frame as what is drawn over it.
     this.map.redraw();
   }
@@ -102,16 +121,28 @@ export class MapView {
   /** Waits until everything that can be seen has arrived. What got lost on the way is asked for again. */
   async settled(): Promise<{ complete: boolean }> {
     if (!(await this.ready) || !this.map) return { complete: false };
-    this.lost.clear();
+    // Whatever went wrong while the map was starting counts as well.
     let came = await this.still(PATIENCE_MS);
     for (let attempt = 0; attempt < 3 && this.lost.size > 0 && !this.gone; attempt++) {
-      const again = [...this.lost];
+      const again = [...this.lost.values()];
       this.lost.clear();
       await wait(700 * 2 ** attempt);
-      for (const id of again) if (this.map?.getSource(id)) this.map.refreshTiles(id);
+      for (const id of new Set(again.map((one) => one.source))) this.askAgain(id, again.filter((one) => one.source === id));
       came = await this.still(PATIENCE_MS);
     }
-    return { complete: came && this.lost.size === 0 };
+    for (const key of this.lost.keys()) this.missing.add(key);
+    this.lost.clear();
+    return { complete: came && this.missing.size === 0 };
+  }
+
+  private askAgain(id: string, lost: Lost[]): void {
+    const source = this.map?.getSource(id) as { url?: string; setUrl?: (url: string) => unknown } | undefined;
+    if (!source || !this.map) return;
+    const tiles = lost.flatMap((one) => one.tile ?? []);
+    // Without its description a source has no tiles at all, and says that all is well.
+    if (tiles.length < lost.length && source.url) source.setUrl?.(source.url);
+    // Named one by one: asked for as a whole, a tile that failed only waits for itself.
+    if (tiles.length > 0) this.map.refreshTiles(id, tiles);
   }
 
   /**
@@ -123,17 +154,12 @@ export class MapView {
   async scout(matter: MapCamera[], others: MapCamera[], hidden: () => boolean = () => false): Promise<void> {
     if (!(await this.ready) || !this.map) return;
     const list = new Set<string>();
-    const look = ({ lng, lat, zoom, pitch, bearing, elevation = 0 }: MapCamera) => {
-      if (list.size >= MOST) return;
-      this.map?.jumpTo({ center: [lng, lat], zoom, pitch, bearing, elevation });
-      this.map?.redraw();
-    };
     this.heard = (address) => { if (!fetched.has(address)) list.add(address); };
     let first = 0;
     for (const [i, view] of [...matter, ...others].entries()) {
       if (hidden()) { this.show(this.camera); await new Promise((resolve) => requestAnimationFrame(resolve)); }
       if (this.gone) return;
-      look(view);
+      if (list.size < MOST) this.look(view);
       if (i === matter.length - 1) first = list.size;
     }
     this.heard = null;

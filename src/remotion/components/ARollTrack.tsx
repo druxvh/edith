@@ -67,7 +67,8 @@ function Carried({ cover, segment, riders, ...rest }: { cover: Cover; segment: A
     <AbsoluteFill style={{ opacity: now.opacity }}>
       <Sequence from={-(offset + head)}>
         <ARollClip {...props} clip={clip} reach={cover} carried={{ heard: cover.heard }} touch={(at, ownsZoom) => ({ ...now, scale: now.scale * (ownsZoom ? 1 : pushOf(cover.take, at, push, fps)) })} />
-        {riders?.map((overlay) => <Rider key={overlay.id} overlay={overlay} clip={clip} />)}
+        {/* On a clock of its own that starts at 0: what is held still inside of a sequence that began before the video is lost otherwise. */}
+        {riders ? <AbsoluteFill>{riders.map((overlay) => <Rider key={overlay.id} overlay={overlay} clip={clip} />)}</AbsoluteFill> : null}
       </Sequence>
     </AbsoluteFill>
   );
@@ -95,9 +96,10 @@ export function ARollTrack({ project, muted, volume = 1, riders = NOBODY }: ARol
       const [a, b] = [joins.reach.get(i), joins.reach.get(j)];
       return [clip.key, { reach: a && b ? { first: a.first, last: b.last + last.startFrame - first.startFrame } : undefined, soundIn: joins.soundIn.get(i), soundOut: joins.soundOut.has(j), /** A card that fades away does so with everything that stands on it. */ fades: fading.has(i) }];
     }));
-    const touch: ARollClipProps["touch"] = still ? undefined : (at, ownsZoom) => {
-      const now = arriving(joins.arrivals, at);
-      return { ...now, scale: now.scale * (ownsZoom ? 1 : pushOf(takeAt(joins.takes, at), at, push, fps)) };
+    const touch: ARollClipProps["touch"] = still ? undefined : (at, ownsZoom, own) => {
+      const now = arriving(joins.arrivals, own);
+      // Under a transition a shot is seen before it begins and after it ends. It keeps its own slow move there, or its size would jump.
+      return { ...now, scale: now.scale * (ownsZoom ? 1 : pushOf(takeAt(joins.takes, own), at, push, fps)) };
     };
     return { covers: joins.covers, touch, handling };
   }, [clips, aRollSegments, transitions, sourceDurationInFrames, subject, flow, fps, levels, push]);

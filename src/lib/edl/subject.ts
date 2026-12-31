@@ -2,8 +2,10 @@ import type { ARollSegment, Subject, TimelineProject } from "../../types/timelin
 import { DEFAULT_FOCUS, speedOf } from "./segments";
 import { clamp } from "./time";
 
-/** Where the person to look at stands at a moment of the clip, from 0 to 1 across. */
-export const subjectAt = (track: Subject[] | undefined, seconds: number): number | null => track?.findLast((subject) => subject.at <= seconds + 0.02)?.x ?? track?.[0]?.x ?? null;
+/** Times in the track are rounded to thousandths of a second, which must not make a change of camera a frame late. */
+export const ROUNDED_SECONDS = 0.0006;
+/** Where the person to look at stands at a moment of the clip, from 0 to 1 across. It changes on the very frame on which the camera does. */
+export const subjectAt = (track: Subject[] | undefined, seconds: number): number | null => track?.findLast((subject) => subject.at <= seconds + ROUNDED_SECONDS)?.x ?? track?.[0]?.x ?? null;
 
 /** Whether a clip is framed by where the speaker is. Moving its picture by hand takes over. */
 export const followsSpeaker = (project: Pick<TimelineProject, "subject" | "follow">, segment: ARollSegment): boolean =>

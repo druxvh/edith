@@ -25,6 +25,8 @@ export const PACING = {
   /** Furthest a graphic may slide from the words it illustrates before it is dropped. */
   maxShiftSeconds: 1.5,
 } as const;
+/** How much of its time a map needs at least. */
+const JOURNEY_SHARE = 0.75;
 
 export interface SanitizeReport {
   project: TimelineProject;
@@ -173,6 +175,10 @@ function sanitizeOverlays(
   const minLength = Math.min(total, Math.round(PACING.minOverlaySeconds * fps));
   const maxLength = Math.round(PACING.maxOverlaySeconds * fps);
   const maxShift = Math.round(PACING.maxShiftSeconds * fps);
+  // A journey over a map takes as long as it has places to show. Squeezed, its camera would race.
+  const isJourney = (overlay: OverlayBlock) => overlay.type === "motion" && overlay.props.kind === "map_journey";
+  const leastOf = (overlay: OverlayBlock) => (isJourney(overlay) ? Math.min(total, Math.max(minLength, Math.round(overlay.durationInFrames * JOURNEY_SHARE))) : minLength);
+  const least = new Map(overlays.map((overlay) => [overlay.id, leastOf(overlay)]));
 
   const candidates = overlays
     .flatMap((overlay) => {
@@ -182,10 +188,14 @@ function sanitizeOverlays(
         return [];
       }
       const startFrame = clamp(Math.round(finite(clean.startFrame)), 0, total - minLength);
+      if (isJourney(clean) && total - startFrame < least.get(clean.id)!) {
+        notes.push("Dropped a map, because the video ends before it could show its places.");
+        return [];
+      }
       const durationInFrames = clamp(
         Math.round(finite(clean.durationInFrames, minLength)),
         minLength,
-        Math.min(maxLength, total - startFrame),
+        Math.min(isJourney(clean) ? Infinity : maxLength, total - startFrame),
       );
       return [{ ...clean, startFrame, durationInFrames }];
     })
@@ -202,7 +212,7 @@ function sanitizeOverlays(
     let missing = previousEnd + minGap - candidate.startFrame;
     if (missing > 0) {
       // First give back time from the earlier graphic, then nudge this one later.
-      const spare = Math.min(missing, previous.durationInFrames - minLength);
+      const spare = Math.min(missing, Math.max(0, previous.durationInFrames - (least.get(previous.id) ?? minLength)));
       const roomAfterTrim = missing - spare;
       const latestStart = total - minLength;
       if (roomAfterTrim > maxShift || candidate.startFrame + roomAfterTrim > latestStart) {

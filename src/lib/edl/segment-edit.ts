@@ -1,20 +1,23 @@
-import type { ARollSegment, AudioBlock, CaptionBlock, Grade, OverlayBlock, Still, TimelineProject, TranscriptWord } from "../../types/timeline";
+import type { ARollSegment, AudioBlock, Grade, OverlayBlock, Still, TimelineProject, TranscriptWord } from "../../types/timeline";
 import { MAX_SPEED, MIN_SPEED } from "../../types/timeline";
 import { clipKeys, scaleKeys, shiftKeys } from "./animate";
 import { splitSegments } from "./applyPlan";
-import { byStart, settleLayers, type Edge } from "./blocks";
-import { buildCaptions, speakersIn, weaveCaptions } from "./captions";
+import { settleLayers, type Edge } from "./blocks";
+import { captionsOf, heardWords, settleCaptions, speakersIn, weaveCaptions, wordsOf, type MovedWord } from "./captions";
+import { chaptersOf } from "./chapters";
 import { patchSegment } from "./overlays";
 import { keepLasting } from "./lasting";
-import { DEFAULT_FOCUS, follower, isStill, makeStill, packSegments, segmentAt, segmentEnd, sourceEnd, sourceSpan, sourceToTimeline, speedOf, timelineToSource, totalDuration } from "./segments";
+import { layerById } from "./layers";
+import { DEFAULT_FOCUS, follower, isStill, makeStill, packSegments, placeIn, playsAt, segmentAt, segmentEnd, sourceEnd, sourceSpan, speedOf, timelineToSource, totalDuration } from "./segments";
 import { clamp, secondsToFrames } from "./time";
 import { canTransitionInto } from "./transition-edit";
 
 /** Manual edits to the recording itself: trims, cuts, order and speed. */
 export const MIN_SEGMENT_FRAMES = 4;
 
-/** Whether a sound plays under the video rather than marking one moment in it. */
-export const isBed = (sound: AudioBlock, fps: number): boolean => sound.sourceDurationInFrames > 15 * fps;
+/** Whether a sound plays under the video, like music or the hum of a room, rather than belonging to one moment in it. A voice always does. */
+export const isBed = (project: Pick<TimelineProject, "layers" | "fps">, sound: Pick<AudioBlock, "layer" | "sourceDurationInFrames">): boolean =>
+  sound.sourceDurationInFrames > 15 * project.fps && layerById(project, sound.layer)?.role !== "voice";
 
 /**
  * Replaces the A-roll and carries everything else along. Each graphic, sound effect, marker
@@ -28,60 +31,43 @@ export function withSegments(project: TimelineProject, changed: ARollSegment[]):
   const total = totalDuration(segments);
   if (segments.length === 0) return project;
   const exactly = follower(before, segments);
-  const follow = (frame: number) => exactly(frame) ?? sourceToTimeline(segments, timelineToSource(before, frame));
+  /** Where a moment goes that is cut: on to the next one that is still there. */
+  const onwards = (frame: number): number => {
+    const found = before.findIndex((s) => frame < segmentEnd(s));
+    const first = found === -1 ? before.length - 1 : found;
+    for (let i = first; i < before.length; i++) {
+      const clip = before[i];
+      const from = i === first ? timelineToSource(before, frame) : clip.sourceStartFrame;
+      const left = segments.filter((s) => s.sourceStartFrame < sourceEnd(clip) && sourceEnd(s) > from).sort((a, b) => Number(b.id === clip.id) - Number(a.id === clip.id) || a.sourceStartFrame - b.sourceStartFrame)[0];
+      if (left) return placeIn(left, Math.max(from, left.sourceStartFrame));
+    }
+    return total - 1;
+  };
+  const follow = (frame: number) => exactly(frame) ?? onwards(frame);
   const orphaned = (frame: number) => { const on = segmentAt(before, frame); return on !== undefined && isStill(on) && exactly(frame) === null; };
   const carried = <T extends { startFrame: number; lasts?: unknown }>(blocks: T[]): T[] => blocks.flatMap((block) => (block.lasts ? [block] : orphaned(block.startFrame) ? [] : [{ ...block, startFrame: follow(block.startFrame) }]));
 
-  const captions = project.captions.flatMap((caption): CaptionBlock[] => {
-    const linger = caption.durationInFrames - caption.words.at(-1)!.to;
-    const placed = caption.words.flatMap((word) => {
-      const at = exactly(caption.startFrame + word.from);
-      if (at === null) return [];
-      const end = exactly(caption.startFrame + word.to - 1);
-      return [{ word, was: word.from, at, length: end !== null && end >= at ? end - at + 1 : word.to - word.from }];
-    });
-    // Words that no longer follow one another, because a clip between them moved, part ways.
-    const runs: (typeof placed)[] = [];
-    for (const word of placed) {
-      const last = runs.at(-1)?.at(-1);
-      const together = last && word.at > last.at && word.at - last.at <= (word.was - last.was) / MIN_SPEED + 8;
-      if (together) runs.at(-1)!.push(word);
-      else runs.push([word]);
-    }
-    return runs.map((words, run) => {
-      const startFrame = words[0].at;
-      const last = words.at(-1)!;
-      const endFrame = Math.min(total, last.at + last.length + linger);
-      return {
-        ...caption,
-        id: run === 0 ? caption.id : `${caption.id}~${run}`,
-        startFrame,
-        durationInFrames: Math.max(1, endFrame - startFrame),
-        words: words.map(({ word, at, length }) => {
-          const from = at - startFrame;
-          return { ...word, from, to: Math.max(from + 1, Math.min(from + length, endFrame - startFrame)) };
-        }),
-      };
-    });
-  });
-  captions.sort(byStart);
-  const trimmedCaptions = captions.flatMap((caption, i) => {
-    const ceiling = captions[i + 1]?.startFrame ?? total;
-    const durationInFrames = Math.min(caption.durationInFrames, ceiling - caption.startFrame);
-    const words = caption.words.filter((word) => word.from < durationInFrames).map((word) => ({ ...word, to: Math.min(word.to, durationInFrames) }));
-    return words.length > 0 ? [{ ...caption, durationInFrames, words }] : [];
-  });
+  const was = new Map<MovedWord, number>();
+  const words = project.captions.flatMap((caption) => caption.words.flatMap((word) => {
+    const at = exactly(caption.startFrame + word.from);
+    if (at === null) return [];
+    const end = exactly(caption.startFrame + word.to - 1);
+    const moved: MovedWord = { caption, word, at, length: end !== null && end >= at ? end - at + 1 : word.to - word.from };
+    was.set(moved, word.from);
+    return [moved];
+  }));
+  // Words that no longer follow one another, because a clip between them grew or went, part ways.
+  const captions = settleCaptions(words, total, (word, last) => word.at - last.at <= (was.get(word)! - was.get(last)!) / MIN_SPEED + 8);
 
   const next: TimelineProject = {
     ...project,
     aRollSegments: segments,
     durationInFrames: total,
     overlays: settleLayers(keepLasting(segments, carried(project.overlays)), total),
-    captions: trimmedCaptions,
+    captions,
   };
   if (project.audio) {
-    // Long pieces are music or room tone: they belong to the video, not to a word in it.
-    const beds = new Set(project.audio.filter((a) => isBed(a, project.fps)).map((a) => a.id));
+    const beds = new Set(project.audio.filter((a) => isBed(project, a)).map((a) => a.id));
     next.audio = settleLayers(keepLasting(segments, [...project.audio.filter((a) => beds.has(a.id)), ...carried(project.audio.filter((a) => !beds.has(a.id)))]), total);
   }
   if (project.markers) {
@@ -89,6 +75,28 @@ export function withSegments(project: TimelineProject, changed: ARollSegment[]):
   }
   next.transitions = project.transitions.filter((transition) => canTransitionInto(next, transition.toSegmentId));
   return next;
+}
+
+/** At how many points of a block it is looked up whether it goes. */
+const LOOKS = 10;
+/** With less than this left, a chapter is not worth its name. */
+const LEAST_CHAPTER_SECONDS = 1;
+/**
+ * Takes away what lies on footage that is about to go: graphics, sounds of the moment, notes, and chapters of which
+ * nothing is left. Without this they would all pile up on whatever comes next. What lies mostly beside it stays.
+ */
+export function withoutWhatGoes(project: TimelineProject, goes: (frame: number) => boolean): TimelineProject {
+  const { fps } = project;
+  const shareGone = ({ startFrame, durationInFrames }: { startFrame: number; durationInFrames: number }) => Array.from({ length: LOOKS }, (_, i) => goes(startFrame + Math.floor(((i + 0.5) / LOOKS) * durationInFrames))).filter(Boolean).length / LOOKS;
+  const stays = (block: { startFrame: number; durationInFrames: number; lasts?: unknown }) => block.lasts !== undefined || shareGone(block) <= 0.6;
+  const chapters = new Map(chaptersOf(project).map((c) => [c.id, c]));
+  const heard = ({ from, to }: { from: number; to: number }) => { const step = Math.max(1, Math.round(fps / 4)); let left = 0; for (let f = from; f < to; f += step) if (!goes(f)) left += Math.min(step, to - f); return left >= Math.min(LEAST_CHAPTER_SECONDS * fps, to - from); };
+  return {
+    ...project,
+    overlays: project.overlays.filter(stays),
+    ...(project.audio && { audio: project.audio.filter((a) => isBed(project, a) || stays(a)) }),
+    ...(project.markers && { markers: project.markers.filter((m) => { const chapter = chapters.get(m.id); return chapter ? heard(chapter) : !goes(m.frame); }) }),
+  };
 }
 
 /** Settings that do not change what footage plays or for how long. */
@@ -178,8 +186,10 @@ export function rippleTrim(project: TimelineProject, side: "previous" | "next", 
 }
 
 export function deleteSegment(project: TimelineProject, id: string): TimelineProject {
-  if (project.aRollSegments.length < 2) return project;
-  return withSegments(project, project.aRollSegments.filter((s) => s.id !== id));
+  const segment = project.aRollSegments.find((s) => s.id === id);
+  if (!segment || project.aRollSegments.length < 2) return project;
+  const [from, to] = [segment.startFrame, segmentEnd(segment)];
+  return withSegments(withoutWhatGoes(project, (frame) => frame >= from && frame < to), project.aRollSegments.filter((s) => s.id !== id));
 }
 
 /** Puts a clip somewhere else in the order. Its words and graphics travel with it. */
@@ -278,32 +288,52 @@ export function setStillLength(project: TimelineProject, id: string, durationInF
 /* Editing by transcript                                               */
 /* ------------------------------------------------------------------ */
 
-/** Removes a stretch of the original recording, wherever it plays. */
-export function cutSource(project: TimelineProject, from: number, to: number): TimelineProject {
-  const segments = project.aRollSegments.flatMap((segment): ARollSegment[] => {
-    const start = segment.sourceStartFrame;
-    const end = sourceEnd(segment);
-    if (to <= start || from >= end) return [segment];
-    const speed = speedOf(segment);
-    const pieces: ARollSegment[] = [];
-    const lead = Math.floor((from - start) / speed);
-    if (lead >= MIN_SEGMENT_FRAMES) {
-      pieces.push({ ...segment, durationInFrames: lead, keyframes: clipKeys(segment.keyframes, lead) });
-    }
-    const rest = Math.floor((end - to) / speed);
-    if (rest >= MIN_SEGMENT_FRAMES) {
-      pieces.push({
-        ...segment,
-        id: pieces.length === 0 ? segment.id : `${segment.id}-${to}`,
-        sourceStartFrame: to,
-        durationInFrames: rest,
-        keyframes: shiftKeys(segment.keyframes, segment.durationInFrames - rest),
-      });
-    }
-    return pieces;
-  });
-  return segments.length === 0 ? project : withSegments(project, segments);
+/** Stretches in order, with those that touch made one. */
+function merged(ranges: [number, number][]): [number, number][] {
+  const list: [number, number][] = [];
+  for (const [from, to] of ranges.filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0])) {
+    const last = list.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else list.push([from, to]);
+  }
+  return list;
 }
+
+/** A stretch this long is more than a slip of the tongue, and what was put on it goes with it. */
+const LONG_CUT_SECONDS = 1.5;
+/** Removes stretches of the original recording, wherever they play. */
+export function cutSources(project: TimelineProject, ranges: [number, number][]): TimelineProject {
+  const gone = merged(ranges);
+  const { aRollSegments: clips, fps } = project;
+  const ids = new Set(clips.map((s) => s.id));
+  const idFor = (id: string) => { let own = id; while (ids.has(own)) own += "+"; ids.add(own); return own; };
+  let at = 0;
+  const segments = clips.flatMap((clip): ARollSegment[] => {
+    const [start, end] = [clip.sourceStartFrame, sourceEnd(clip)];
+    // Clips are mostly in the order of the recording, and then the search goes on from where it stood.
+    if (at > 0 && gone[at - 1][1] > start) at = 0;
+    while (at < gone.length && gone[at][1] <= start) at += 1;
+    if (at === gone.length || gone[at][0] >= end) return [clip];
+    const speed = speedOf(clip);
+    const pieces: ARollSegment[] = [];
+    let rest: ARollSegment | null = clip;
+    for (let i = at; rest && i < gone.length && gone[i][0] < end; i++) {
+      const [from, to] = gone[i];
+      const lead = Math.floor((from - rest.sourceStartFrame) / speed);
+      if (lead >= MIN_SEGMENT_FRAMES) pieces.push({ ...rest, durationInFrames: lead, keyframes: clipKeys(rest.keyframes, lead) });
+      const left: number = Math.floor((end - to) / speed);
+      rest = left >= MIN_SEGMENT_FRAMES ? { ...rest, id: pieces.length === 0 ? clip.id : `${clip.id}-${to}`, sourceStartFrame: to, durationInFrames: left, keyframes: shiftKeys(rest.keyframes, rest.durationInFrames - left) } : null;
+    }
+    return [...pieces, ...(rest ? [rest] : [])].map((piece) => (piece.id === clip.id ? piece : { ...piece, id: idFor(piece.id) }));
+  });
+  if (segments.length === 0) return project;
+  if (segments.length === clips.length && segments.every((s, i) => s === clips[i])) return project;
+  const long = gone.filter(([from, to]) => to - from >= LONG_CUT_SECONDS * fps);
+  const inLong = (frame: number) => { const source = timelineToSource(clips, frame); return long.some(([from, to]) => source >= from && source < to); };
+  return withSegments(long.length > 0 ? withoutWhatGoes(project, inLong) : project, segments);
+}
+/** Removes a stretch of the original recording, wherever it plays. */
+export const cutSource = (project: TimelineProject, from: number, to: number): TimelineProject => cutSources(project, [[from, to]]);
 
 /** Joins clips that meet at a restored edge again, when nothing but the old cut told them apart. */
 function healed(project: TimelineProject, segments: ARollSegment[], seams: Set<number>): ARollSegment[] {
@@ -323,13 +353,14 @@ function healed(project: TimelineProject, segments: ARollSegment[], seams: Set<n
   }, []);
 }
 
-/** Cuts, as stretches of the recording, that took out so little or left a piece so short that the video is calmer without them. */
-export function needlessCuts(project: TimelineProject, { saves, least }: { saves: number; least: number }): { from: number; to: number }[] {
+/** Clips before which there is a cut that took out so little, or left a piece so short, that the video is calmer without it, and what it took out. */
+function needless(project: TimelineProject, { saves, least }: { saves: number; least: number }): { index: number; from: number; to: number }[] {
   const { aRollSegments: clips, fps, transitions } = project;
+  const changed = new Set(transitions.map((t) => t.toSegmentId));
   /** What a cut took out, or null where there is no cut that could be undone. */
   const gap = (i: number) => {
     const [a, b] = [clips[i - 1], clips[i]];
-    if (!a || !b || isStill(a) || isStill(b) || a.teaser !== b.teaser || speedOf(a) !== 1 || speedOf(b) !== 1 || transitions.some((t) => t.toSegmentId === b.id)) return null;
+    if (!a || !b || isStill(a) || isStill(b) || a.teaser !== b.teaser || speedOf(a) !== 1 || speedOf(b) !== 1 || changed.has(b.id)) return null;
     const length = b.sourceStartFrame - sourceEnd(a);
     return length > 0 ? { from: sourceEnd(a), to: b.sourceStartFrame, length } : null;
   };
@@ -347,15 +378,40 @@ export function needlessCuts(project: TimelineProject, { saves, least }: { saves
     if (!found) break;
     undone.add(found.beside.i);
   }
-  return [...undone].sort((a, b) => a - b).map((i) => { const { from, to } = gap(i)!; return { from, to }; });
+  return [...undone].sort((a, b) => a - b).map((index) => { const { from, to } = gap(index)!; return { index, from, to }; });
 }
+export const needlessCuts = (project: TimelineProject, rhythm: { saves: number; least: number }): { from: number; to: number }[] => needless(project, rhythm).map(({ from, to }) => ({ from, to }));
+
 /** Puts back the pauses and the “um”s behind those cuts. */
-export const calmCuts = (project: TimelineProject, words: TranscriptWord[], rhythm: { saves: number; least: number }): TimelineProject =>
-  needlessCuts(project, rhythm).reduce((next, { from, to }) => restoreSource(next, words, from, to), project);
+export function calmCuts(project: TimelineProject, words: TranscriptWord[], rhythm: { saves: number; least: number }): TimelineProject {
+  const cuts = new Map(needless(project, rhythm).map((cut) => [cut.index, cut]));
+  if (cuts.size === 0) return project;
+  const segments = project.aRollSegments.map((clip, i) => { const cut = cuts.get(i + 1); return cut ? { ...clip, durationInFrames: clip.durationInFrames + cut.to - cut.from } : clip; });
+  return heardAgain(project, segments, words, [...cuts.values()]);
+}
+
+/** Lays out clips that play stretches of the recording again, and writes captions for what is heard again. */
+function heardAgain(project: TimelineProject, segments: ARollSegment[], words: TranscriptWord[], back: { from: number; to: number }[]): TimelineProject {
+  const { fps } = project;
+  const next = withSegments(project, healed(project, segments, new Set(back.flatMap(({ from, to }) => [from, to]))));
+  const [plays, played] = [playsAt(next.aRollSegments), playsAt(project.aRollSegments)];
+  const follow = follower(project.aRollSegments, next.aRollSegments);
+  const several = speakersIn(words).length > 0;
+  let { captions } = next;
+  for (const { from, to } of back) {
+    const revived = words.filter((word) => { const at = secondsToFrames(word.start, fps); return at >= from && at < to; });
+    // The same stretch may have been there all along in another place, with captions of its own.
+    const fresh = heardWords(revived, plays, fps, next.durationInFrames, several).filter((word) => { const source = secondsToFrames(word.said, fps); return !played(source).some((clip) => follow(placeIn(clip, source)) === word.from); });
+    for (const clip of new Set(fresh.map((word) => word.clip))) {
+      captions = weaveCaptions(captions, captionsOf(fresh.filter((word) => word.clip === clip), fps, next.durationInFrames, (index) => `cap-r${from}-${index + 1}`), fps, next.durationInFrames);
+    }
+  }
+  return captions === next.captions ? next : { ...next, captions: settleCaptions(wordsOf(captions), next.durationInFrames) };
+}
 
 /** Brings back a stretch of the recording that was cut, in its original place, with its captions. */
 export function restoreSource(project: TimelineProject, words: TranscriptWord[], from: number, to: number): TimelineProject {
-  const { fps, sourceDurationInFrames } = project;
+  const { sourceDurationInFrames } = project;
   let holes = [{ from: Math.max(0, from), to: Math.min(to, sourceDurationInFrames) }];
   for (const segment of project.aRollSegments) {
     holes = holes.flatMap((hole) => {
@@ -367,36 +423,22 @@ export function restoreSource(project: TimelineProject, words: TranscriptWord[],
   }
   if (holes.length === 0) return project;
 
-  let segments = [...project.aRollSegments];
+  const segments = [...project.aRollSegments];
+  const talks = (s: ARollSegment) => !isStill(s) && !s.teaser;
   for (const hole of holes) {
-    const index = segments.findLastIndex((s) => s.sourceStartFrame < hole.from);
-    const previous = segments[index];
-    const next = segments[index + 1];
     const length = hole.to - hole.from;
+    const before = segments.findIndex((s) => talks(s) && sourceEnd(s) === hole.from);
+    const after = segments.findIndex((s) => talks(s) && s.sourceStartFrame === hole.to);
     // Growing a neighbour avoids leaving a cut that no longer hides anything.
-    if (previous && sourceEnd(previous) === hole.from && speedOf(previous) === 1) {
-      segments[index] = { ...previous, durationInFrames: previous.durationInFrames + length };
-    } else if (next && next.sourceStartFrame === hole.to && speedOf(next) === 1) {
-      segments[index + 1] = { ...next, sourceStartFrame: hole.from, durationInFrames: next.durationInFrames + length };
-    } else if (length >= MIN_SEGMENT_FRAMES) {
-      segments = segments.toSpliced(index + 1, 0, {
-        id: `seg-r${hole.from}`,
-        startFrame: 0,
-        durationInFrames: length,
-        sourceStartFrame: hole.from,
-        zoom: 1,
-        ...DEFAULT_FOCUS,
-      });
+    if (before !== -1 && speedOf(segments[before]) === 1) segments[before] = { ...segments[before], durationInFrames: segments[before].durationInFrames + length };
+    else if (after !== -1 && speedOf(segments[after]) === 1) segments[after] = { ...segments[after], sourceStartFrame: hole.from, durationInFrames: segments[after].durationInFrames + length };
+    else if (length >= MIN_SEGMENT_FRAMES) {
+      // Clips may have been put in another order, so what comes back goes beside the clip it was next to.
+      const nearest = (list: ARollSegment[], distance: (s: ARollSegment) => number) => list.filter((s) => talks(s) && distance(s) >= 0).reduce<ARollSegment | null>((best, s) => (best && distance(best) <= distance(s) ? best : s), null);
+      const [ahead, behind] = [nearest(segments, (s) => hole.from - sourceEnd(s)), nearest(segments, (s) => s.sourceStartFrame - hole.to)];
+      const index = ahead ? segments.indexOf(ahead) + 1 : behind ? segments.indexOf(behind) : segments.findLastIndex((s) => !isStill(s)) + 1;
+      segments.splice(index, 0, { id: `seg-r${hole.from}`, startFrame: 0, durationInFrames: length, sourceStartFrame: hole.from, zoom: 1, ...DEFAULT_FOCUS });
     }
   }
-
-  const seams = new Set(holes.flatMap((hole) => [hole.from, hole.to]));
-  const next = withSegments(project, healed(project, segments, seams));
-  const revived = words.filter((word) => {
-    const at = secondsToFrames(word.start, fps);
-    return !word.isFiller && holes.some((hole) => at >= hole.from && at < hole.to);
-  });
-  if (revived.length === 0) return next;
-  const back = buildCaptions(revived, next.aRollSegments, fps, speakersIn(words).length > 0).map((caption) => ({ ...caption, id: `cap-r${from}-${caption.id}` }));
-  return { ...next, captions: weaveCaptions(next.captions, back, fps, next.durationInFrames) };
+  return heardAgain(project, segments, words, holes);
 }

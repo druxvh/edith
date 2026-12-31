@@ -80,7 +80,7 @@ export function followDirection(start: TimelineProject, { manual, parts }: Pick<
     if (transitions.sound) next = whooshes(next, newId);
   }
 
-  if (follows("sound") && music.track !== null && !(next.audio ?? []).some((a) => isBed(a, next.fps))) {
+  if (follows("sound") && music.track !== null && !(next.audio ?? []).some((a) => isBed(next, a))) {
     const track = MUSIC.find((t) => t.id === music.track);
     if (track) next = setMusic(next, track, music.volume, newId);
   }
@@ -103,7 +103,7 @@ function whooshes(project: TimelineProject, newId: Following["newId"]): Timeline
   const file = SOUNDS.find((s) => s.id === "swoosh-soft")!;
   return project.transitions.reduce((next, transition) => {
     const cut = next.aRollSegments.find((s) => s.id === transition.toSegmentId);
-    if (!cut || (next.audio ?? []).some((a) => !isBed(a, next.fps) && Math.abs(a.startFrame - cut.startFrame) < 24)) return next;
+    if (!cut || (next.audio ?? []).some((a) => !isBed(next, a) && Math.abs(a.startFrame - cut.startFrame) < 24)) return next;
     return addAudio(next, { name: file.name, src: file.src, sourceDurationInFrames: file.frames, volume: file.volume * 0.6 }, Math.max(0, cut.startFrame - Math.round(file.frames * 0.45)), newId("audio")) ?? next;
   }, project);
 }

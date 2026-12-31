@@ -75,6 +75,53 @@ describe("the camera", () => {
       expect(fastest).toBeLessThan(180);
     }
   });
+  it("keeps the ground at a pace the eye can follow, however far north the way leads", () => {
+    const at = (name: string, lng: number, lat: number) => makeStop({ name, lng, lat, hold: 2 });
+    const ways = [[at("Dubai", 55.27, 25.2), at("San Francisco", -122.42, 37.77)], [at("Singapore", 103.82, 1.35), at("New York", -74, 40.71)], [at("Mumbai", 72.83, 18.93), at("Los Angeles", -118.24, 34.05)], [at("Oslo", 10.75, 59.91), at("Anchorage", -149.9, 61.2)]];
+    for (const [a, b] of ways) {
+      const stops = [a, { ...b, travel: flightSeconds(a, b) }];
+      const journey = plan({ stops, opening: "stop", ending: "stay", drift: 0 });
+      const frames = Math.round(lengthOf(journey) * 30);
+      let fastest = 0;
+      for (let f = 1; f < frames; f++) {
+        const [before, now] = [f - 1, f].map((k) => journeyAt(journey, k / frames, k / 30).camera);
+        const spot = project(now, WIDE, before);
+        fastest = Math.max(fastest, Math.hypot(spot.x - 960, spot.y - 540));
+      }
+      expect(fastest, `${a.name} to ${b.name}`).toBeLessThan(180);
+      // It starts and lands exactly as the two places are looked at.
+      const [first, last] = [journeyAt(journey, 0, 0).camera, journeyAt(journey, 1, frames / 30).camera];
+      expect([first.zoom, last.zoom]).toEqual([expect.closeTo(a.zoom, 6), expect.closeTo(b.zoom, 6)]);
+    }
+  });
+
+  it("crosses the date line without going round the Earth, and nothing that turns with it jumps", () => {
+    const [nadi, apia] = [makeStop({ name: "Nadi", lng: 177.44, lat: -17.8, hold: 1, travel: 3 }), makeStop({ name: "Apia", lng: -171.77, lat: -13.83, hold: 1, travel: 4 }, 1)];
+    const road = Array.from({ length: 81 }, (_, i) => between(nadi, apia, i / 80));
+    for (const journey of [plan({ stops: [nadi, apia], opening: "stop", ending: "stay", drift: 0, low: true, roads: [null, road] }), plan({ stops: [nadi, apia], opening: "space", ending: "whole" }), plan({ stops: [makeStop({ name: "Tokyo", lng: 139.7, lat: 35.68, hold: 1 }), makeStop({ name: "San Francisco", lng: -122.4, lat: 37.8, hold: 1, travel: 5 }, 1)], ending: "space" })]) {
+      const frames = Math.round(lengthOf(journey) * 30);
+      const moments = Array.from({ length: frames }, (_, f) => journeyAt(journey, f / frames, f / 30));
+      moments.slice(1).forEach(({ camera, turn }, i) => {
+        expect(angleBetween(camera, moments[i].camera), `frame ${i + 1}`).toBeLessThan(0.12);
+        expect(Math.abs(turn - moments[i].turn), `frame ${i + 1}`).toBeLessThan(9);
+        // It is the same place, whichever way it was counted.
+        expect(Math.abs((((turn - camera.lng) % 360) + 540) % 360 - 180)).toBeLessThan(1e-6);
+      });
+    }
+  });
+
+  it("keeps a flat map as high as the picture, and away from the poles", () => {
+    const tall = { width: 1080, height: 1920 };
+    const vancouver = makeStop({ name: "Vancouver", lng: -123.1, lat: 49.28, hold: 2, travel: 4 }, 1);
+    const journey = plan({ stops: [london, vancouver], globe: false, size: tall, ending: "whole", opening: "slow" });
+    for (let f = 0; f <= 300; f++) {
+      const { camera } = journeyAt(journey, f / 300, f / 30);
+      const world = 512 * 2 ** camera.zoom;
+      expect(world).toBeGreaterThanOrEqual(tall.height - 0.01);
+      for (const lat of [85.05, -85.05]) { const { y } = project({ ...camera, pitch: 0, bearing: 0 }, tall, { lng: camera.lng, lat }, { globe: false }); expect(lat > 0 ? y <= 0.5 : y >= tall.height - 0.5).toBe(true); }
+    }
+  });
+
   it("knows when each place is reached, also when the block is longer or shorter than planned", () => {
     const p = plan();
     const legs = legsOf(p);

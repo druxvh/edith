@@ -65,7 +65,7 @@ export function collectTemplate(project: TimelineProject, { id, name, now, known
   const talk = talkSpan(project.aRollSegments);
   const covers = (block: { startFrame: number; durationInFrames: number }) => Math.min(block.startFrame + block.durationInFrames, talk.to) - Math.max(block.startFrame, talk.from) >= (talk.to - talk.from) * MOST_OF_IT;
   const lasting = overlays.filter((o) => o.lasts !== undefined || covers(o));
-  const bed = audio.find((a) => a.lasts !== undefined) ?? audio.find((a) => isBed(a, fps) && a.durationInFrames >= project.durationInFrames * 0.6);
+  const bed = audio.find((a) => a.lasts !== undefined) ?? audio.find((a) => isBed(project, a) && a.durationInFrames >= project.durationInFrames * 0.6);
 
   const part = (side: "start" | "end"): TemplatePart | undefined => {
     const span = partAt(project, side);

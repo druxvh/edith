@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { SliderRow, TextField } from "@/components/bench/fields";
 import { PickList } from "@/components/directions/pick-list";
 import { closeStudio, fitLength, mapBlock, plannedSeconds, setMap, stopAt } from "@/components/maps/actions";
-import { LiveMap } from "@/components/maps/live-map";
+import { LiveMap, STEEPEST } from "@/components/maps/live-map";
 import { PlaceSearch } from "@/components/maps/place-search";
 import { StreetStudio } from "@/components/maps/street-studio";
 import { Holding } from "@/components/monitor/holding";
@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { MainComposition } from "@/remotion/MainComposition";
 import { graphicDef, graphicParams } from "@/remotion/graphics";
 import { tone } from "@/remotion/graphics/kit";
-import { angleBetween, flightSeconds, type MapCamera } from "@/remotion/maps/camera";
+import { angleBetween, flightSeconds, STEEPEST_OVER_MOUNTAINS, type MapCamera } from "@/remotion/maps/camera";
 import { loadCountries } from "@/remotion/maps/countries";
 import { BASES, coloursFor, groundColours, plainHex, type MapBase, type MapLook } from "@/remotion/maps/style";
 import { themeOf } from "@/remotion/theme-of";
@@ -136,7 +136,7 @@ function Journey({ id }: { id: string }) {
             {PAGES.map((name) => <button key={name} type="button" aria-current={name === page} onClick={() => setPage(name)} className={cn("h-7 flex-1 rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring", name === page ? "bg-white/12 text-white" : "text-muted-foreground hover:bg-white/6 hover:text-foreground")}>{name === "Place" ? (stops[active].name || "Place") : name}</button>)}
           </nav>
           <div key={page} className="thin-scroll @container min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {page === "Place" ? <PlacePage key={active} stop={stops[active]} before={stops[active - 1]} index={active} count={stops.length} line={String(params.line)} opening={String(params.opening)} onChange={(patch, field) => change(active, patch, field)} onRoad={lay} onMove={(by) => move(active, by)} onRemove={() => remove(active)} /> : null}
+            {page === "Place" ? <PlacePage key={active} stop={stops[active]} before={stops[active - 1]} index={active} count={stops.length} line={String(params.line)} opening={String(params.opening)} steepest={Number(params.relief) > 0 ? STEEPEST_OVER_MOUNTAINS : STEEPEST} onChange={(patch, field) => change(active, patch, field)} onRoad={lay} onMove={(by) => move(active, by)} onRemove={() => remove(active)} /> : null}
             {page === "Map" ? <MapPage params={params} look={look} set={set} /> : null}
             {page === "Signs" ? <SignsPage params={params} set={set} /> : null}
           </div>
@@ -177,7 +177,7 @@ export function Played({ project, id }: { project: TimelineProject; id: string }
 const Note = ({ children }: { children: React.ReactNode }) => <p className="text-xs text-pretty text-muted-foreground">{children}</p>;
 const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="pt-1.5 font-semibold text-white first:pt-0">{children}</h3>;
 
-function PlacePage({ stop, before, index, count, line, opening, onChange, onRoad, onMove, onRemove }: { stop: MapStop; before: MapStop | undefined; index: number; count: number; line: string; opening: string; onChange: (patch: Partial<MapStop>, field: string) => void; onRoad: (path: string, from: MapStop, to: MapStop) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
+function PlacePage({ stop, before, index, count, line, opening, steepest, onChange, onRoad, onMove, onRemove }: { stop: MapStop; before: MapStop | undefined; index: number; count: number; line: string; opening: string; /** The most the camera can be tilted, which is less where there are mountains. */ steepest: number; onChange: (patch: Partial<MapStop>, field: string) => void; onRoad: (path: string, from: MapStop, to: MapStop) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
   const [road, setRoad] = useState<"car" | "foot" | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const find = async (by: "car" | "foot") => {
@@ -203,7 +203,7 @@ function PlacePage({ stop, before, index, count, line, opening, onChange, onRoad
       <SliderRow label="Stays for" value={stop.hold} min={0.2} max={15} step={0.1} neutral={2.6} scale={1} precision={1} suffix=" s" onChange={(hold) => onChange({ hold }, "hold")} />
       <Heading>Camera</Heading>
       <SliderRow label="Closeness" value={stop.zoom} min={0.5} max={18} step={0.1} neutral={11.6} scale={1} precision={1} onChange={(zoom) => onChange({ zoom }, "zoom")} />
-      <SliderRow label="Tilt" value={stop.pitch} min={0} max={80} step={1} neutral={48} scale={1} suffix="°" onChange={(pitch) => onChange({ pitch }, "pitch")} />
+      <SliderRow label="Tilt" value={Math.min(stop.pitch, steepest)} min={0} max={steepest} step={1} neutral={48} scale={1} suffix="°" onChange={(pitch) => onChange({ pitch }, "pitch")} />
       <SliderRow label="Looks towards" value={((stop.bearing % 360) + 540) % 360 - 180} min={-180} max={180} step={1} neutral={0} scale={1} suffix="°" onChange={(bearing) => onChange({ bearing }, "bearing")} />
       {stop.view ? <Button variant="secondary" size="sm" onClick={() => onChange({ view: undefined }, "centre")}><Locate aria-hidden="true" />Put {stop.name ? shorten(stop.name, 18) : "the place"} in the middle</Button> : null}
       {before ? (

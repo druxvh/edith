@@ -7,7 +7,7 @@ import { asideFor, ridersOf } from "../lib/edl/riders";
 import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
 import { isStill } from "../lib/edl/segments";
 import { resolveTransitions } from "../lib/edl/transitions";
-import { quietsCaptions } from "../lib/edl/visibility";
+import { coversFrame, isTalkedOver, quietsCaptions } from "../lib/edl/visibility";
 import { inkOnMap, type MapBase } from "./maps/style";
 import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
 import { buildClips } from "./clips";
@@ -45,8 +45,14 @@ function CaptionLayer({ captions, covering, maps, style, speakers, cues, opens, 
   /** Whether the usual place of the captions is outside the picture in a layout. */
   const line = style?.position ?? (height > width ? 0.85 : 0.9);
   const below = (stage: Cue["stage"]) => { const { x, y, w, h } = stagePose(stage, width, height); return line > y + h || line < y || x > 0.5 || x + w < 0.5; };
-  const onMap = (from: number, to: number) => { const map = maps.find((o) => (from + to) / 2 >= o.startFrame && (from + to) / 2 < o.startFrame + o.durationInFrames); return map && inkOnMap((map.props.params.map as MapBase | undefined) ?? "satellite", palette); };
-  const place = (from: number, to: number) => { const ink = onMap(from, to); return ink ? { beside: { from: 0, to: 1, ink } } : placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height, below); };
+  /** The map or the place that lies under the words, which knows nothing of the layout of the footage. */
+  const under = (from: number, to: number) => maps.find((o) => (from + to) / 2 >= o.startFrame && (from + to) / 2 < o.startFrame + o.durationInFrames);
+  const place = (from: number, to: number) => {
+    const ground = under(from, to);
+    if (!ground) return placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height, below);
+    const ink = ground.props.kind === "map_journey" ? inkOnMap((ground.props.params.map as MapBase | undefined) ?? "satellite", palette) : undefined;
+    return ink ? { beside: { from: 0, to: 1, ink } } : {};
+  };
   return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, to) => (isScrap(covering, from, to, frame, fps) ? null : place(from, to))} />;
 }
 
@@ -104,7 +110,7 @@ export function MainComposition({ project }: MainCompositionProps) {
     return new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id && !riding.has(o))]));
   }, [layers, visible, riders]);
   const covering = useMemo(() => visible.filter(quietsCaptions), [visible]);
-  const maps = useMemo(() => visible.filter((o): o is OverlayOf<"motion"> => o.type === "motion" && o.props.kind === "map_journey"), [visible]);
+  const maps = useMemo(() => visible.filter((o): o is OverlayOf<"motion"> => isTalkedOver(o) && coversFrame(o)), [visible]);
   const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
   const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
   const { markers, durationInFrames } = project;

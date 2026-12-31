@@ -2,7 +2,7 @@ import { Plane, Bike, Car, Footprints, Ship, TrainFront, type LucideIcon } from 
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { ease } from "../../lib/edl/animate";
 import type { MapStop } from "../../types/timeline";
-import { angleBetween, between, earthRadius, journeyAt, project, type Ending, type JourneyPlan, type MapCamera, type Opening, type Size } from "../maps/camera";
+import { angleBetween, between, earthRadius, journeyAt, project, STEEPEST_OVER_MOUNTAINS, type Ending, type JourneyPlan, type MapCamera, type Opening, type Size } from "../maps/camera";
 import { useHeights } from "../maps/heights";
 import { evenly, unpackLine, type Point } from "../maps/line";
 import { Panorama } from "../maps/Panorama";
@@ -21,6 +21,8 @@ const HOME: MapStop[] = [
 
 /** Points drawn for one way between two places. */
 const STEPS = 80;
+/** Pieces of a way along the ground between which its height is looked up. */
+const PROBES = 24;
 
 /** The way from the stop before to this one, in even steps. */
 function wayTo(stops: MapStop[], index: number, onRoad: boolean): Point[] {
@@ -31,7 +33,7 @@ function wayTo(stops: MapStop[], index: number, onRoad: boolean): Point[] {
 
 interface Drawn { d: string; shadow: string; /** Where it has got to, and which way it is heading in the picture. */ head: { x: number; y: number; angle: number; seen: boolean } | null }
 /** A way as it is seen, up to a share of its length. Lines in an arc rise from the ground and come down again. */
-function drawWay(way: Point[], share: number, camera: MapCamera, size: Size, { arc, globe }: { arc: boolean; globe: boolean }): Drawn {
+function drawWay(way: Point[], share: number, camera: MapCamera, size: Size, { arc, globe, ground }: { arc: boolean; globe: boolean; /** Height of the ground in metres, by the share of the way. */ ground: (along: number) => number }): Drawn {
   if (share <= 0 || way.length < 2) return { d: "", shadow: "", head: null };
   const angle = angleBetween(way[0], way.at(-1)!);
   const radius = earthRadius(camera);
@@ -42,13 +44,13 @@ function drawWay(way: Point[], share: number, camera: MapCamera, size: Size, { a
     const t = k - i;
     const place = { lng: way[i].lng + turnedLng(way[i + 1].lng - way[i].lng) * t, lat: way[i].lat + (way[i + 1].lat - way[i].lat) * t };
     const along = k / (way.length - 1);
-    return { place, rise: top * 4 * along * (1 - along) };
+    return { place, rise: top * 4 * along * (1 - along), height: ground(along) };
   };
   const line = (lifted: boolean) => {
     let [d, open] = ["", false];
     for (let k = 0; ; k = Math.min(last, Math.floor(k) + 1)) {
-      const { place, rise } = at(k);
-      const spot = project(camera, size, place, { globe, rise: lifted ? rise : 0 });
+      const { place, rise, height } = at(k);
+      const spot = project(camera, size, place, { globe, rise: lifted ? rise : 0, height });
       const near = spot.seen && Math.abs(spot.x - size.width / 2) < size.width * 2.5 && Math.abs(spot.y - size.height / 2) < size.height * 2.5;
       if (near) d += `${open ? "L" : "M"}${spot.x.toFixed(1)} ${spot.y.toFixed(1)}`;
       open = near;
@@ -57,7 +59,7 @@ function drawWay(way: Point[], share: number, camera: MapCamera, size: Size, { a
     return d;
   };
   const [tip, behind] = [at(last), at(Math.max(0, last - 0.6))];
-  const [p, q] = [project(camera, size, tip.place, { globe, rise: tip.rise }), project(camera, size, behind.place, { globe, rise: behind.rise })];
+  const [p, q] = [project(camera, size, tip.place, { globe, rise: tip.rise, height: tip.height }), project(camera, size, behind.place, { globe, rise: behind.rise, height: behind.height })];
   return { d: line(true), shadow: arc ? line(false) : "", head: { x: p.x, y: p.y, seen: p.seen, angle: (Math.atan2(p.y - q.y, p.x - q.x) * 180) / Math.PI } };
 }
 const turnedLng = (d: number) => d - Math.round(d / 360) * 360;
@@ -137,11 +139,22 @@ export const mapJourney = define({
     const share = clamp01(seconds / Math.max(0.1, length));
     const moment = journeyAt(plan, share, seconds);
     const { toward, since } = moment;
-    const heights = useHeights(stops, relief > 0);
+    // A line in the air only needs the height of its ends. One along the ground goes up and down with it.
+    const probes = useMemo(() => (line === "ground" && relief > 0 ? ways.flatMap((way) => (way.length < 2 ? [] : Array.from({ length: PROBES - 1 }, (_, k) => way[Math.round(((k + 1) / PROBES) * (way.length - 1))]))) : []), [ways, line, relief]);
+    const places = useMemo(() => [...stops, ...probes], [stops, probes]);
+    const heights = useHeights(places, relief > 0);
+    const groundOf = (i: number) => (along: number): number => {
+      const [a, b] = [heights[i - 1] ?? 0, heights[i] ?? 0];
+      if (relief === 0 || probes.length === 0) return (a + (b - a) * along) * relief;
+      const first = stops.length + (i - 1) * (PROBES - 1);
+      const heightAt = (k: number) => (k === 0 ? a : k === PROBES ? b : (heights[first + k - 1] ?? 0));
+      const k = Math.min(PROBES - 1, Math.floor(along * PROBES));
+      return (heightAt(k) + (heightAt(k + 1) - heightAt(k)) * (along * PROBES - k)) * relief;
+    };
     const [last, next] = [heights[Math.max(0, moment.stop)] ?? 0, heights[Math.min(stops.length - 1, toward?.index ?? moment.stop)] ?? 0];
     // Far away the ground is flat enough. Closer in, the camera looks at the mountain and not at the sea below it.
     const elevation = relief > 0 ? (last + (next - last) * (toward?.way ?? 1)) * relief * ease("smooth", (moment.camera.zoom - 6) / 3) : 0;
-    const camera: MapCamera = { ...moment.camera, elevation };
+    const camera: MapCamera = { ...moment.camera, elevation, ...(relief > 0 && { pitch: Math.min(moment.camera.pitch, STEEPEST_OVER_MOUNTAINS) }) };
 
     const colours = groundColours({ base, accent: paint, background: ground, text: ink });
     const photo = base === "satellite" || base === "night";
@@ -158,8 +171,8 @@ export const mapJourney = define({
     const arrived = stops.map((_, i) => (since[i] !== null ? since[i]! + 0.35 : toward?.index === i && toward.share > 0.86 ? (toward.share - 0.86) * 2.5 : null));
     const spots = stops.map((s, i) => project(camera, size, s, { globe, height: heights[i] * relief }));
     const drawnTo = (i: number) => (i <= moment.stop ? 1 : toward?.index === i ? toward.way : 0);
-    const lines = line === "none" ? [] : stops.map((_, i) => (i === 0 ? null : drawWay(ways[i], drawnTo(i), camera, size, { arc: line === "arc", globe })));
-    const riding = ride !== "none" && toward && toward.index > 0 && toward.index < stops.length ? (lines[toward.index]?.head ?? drawWay(ways[toward.index], toward.way, camera, size, { arc: false, globe }).head) : null;
+    const lines = line === "none" ? [] : stops.map((_, i) => (i === 0 ? null : drawWay(ways[i], drawnTo(i), camera, size, { arc: line === "arc", globe, ground: groundOf(i) })));
+    const riding = ride !== "none" && toward && toward.index > 0 && toward.index < stops.length ? (lines[toward.index]?.head ?? drawWay(ways[toward.index], toward.way, camera, size, { arc: false, globe, ground: groundOf(toward.index) }).head) : null;
 
     /** The place the title is about: the one the camera stays at, or is just leaving. */
     const about = toward === null || toward.share < 0.16 ? moment.stop : toward.share > 0.9 && toward.index < stops.length ? toward.index : -1;
@@ -168,7 +181,7 @@ export const mapJourney = define({
 
     return (
       <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: behind === "video" && globe ? undefined : space, opacity: ramp(0, 0.35) * (1 - exit), color: pen }}>
-        <Stars turn={camera.lng} strength={stars} />
+        <Stars turn={moment.turn} strength={stars} />
         {disc && base !== "satellite" ? <span style={{ position: "absolute", left: disc.x - disc.r * 1.6, top: disc.y - disc.r * 1.6, width: disc.r * 3.2, height: disc.r * 3.2, opacity: disc.strength, background: `radial-gradient(closest-side, ${alpha(glow, colours.dark ? 0.6 : 0.42)} 61%, ${alpha(glow, colours.dark ? 0.26 : 0.18)} 68%, ${alpha(glow, 0.06)} 82%, transparent 100%)` }} /> : null}
         <RealMap look={{ base, accent: paint, background: ground, text: ink, buildings, names, borders, relief, globe }} camera={camera} areas={areas.filter((a) => a.trim())} areaColor={areaPaint} strength={ease("smooth", (seconds - 0.5) / 0.9)} journey={plan} />
         {disc ? <span style={{ position: "absolute", left: disc.x - disc.r, top: disc.y - disc.r, width: disc.r * 2, height: disc.r * 2, borderRadius: "50%", opacity: disc.strength, background: `radial-gradient(circle at 34% 28%, rgba(255,255,255,${photo ? 0.1 : 0.2}), transparent 46%), radial-gradient(circle at 38% 34%, transparent 52%, rgba(2,6,16,${photo ? 0.5 : colours.dark ? 0.55 : 0.2}) 100%)` }} /> : null}

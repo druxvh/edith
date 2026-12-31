@@ -180,6 +180,24 @@ export function packSegments(segments: ARollSegment[]): ARollSegment[] {
   });
 }
 
+/**
+ * Finds the clips that play a frame of the recording, in the order of the video. For whoever asks about many of them:
+ * a long talk has tens of thousands of words and thousands of clips.
+ */
+export function playsAt(segments: ARollSegment[]): (sourceFrame: number) => ARollSegment[] {
+  const sorted = segments.map((clip, order) => ({ clip, order, end: sourceEnd(clip) })).sort((a, b) => a.clip.sourceStartFrame - b.clip.sourceStartFrame);
+  /** How far any clip up to this one reaches, which says when there is nothing left to find. */
+  const reach: number[] = [];
+  sorted.forEach(({ end }, i) => reach.push(Math.max(end, reach[i - 1] ?? -Infinity)));
+  return (sourceFrame) => {
+    let [low, high] = [0, sorted.length];
+    while (low < high) { const middle = (low + high) >> 1; if (sorted[middle].clip.sourceStartFrame <= sourceFrame) low = middle + 1; else high = middle; }
+    const found: typeof sorted = [];
+    for (let i = low - 1; i >= 0 && reach[i] > sourceFrame; i--) if (sorted[i].end > sourceFrame) found.push(sorted[i]);
+    return found.sort((a, b) => a.order - b.order).map(({ clip }) => clip);
+  };
+}
+
 /** Exact timeline frame for a source frame, or null when that frame was cut. The talk itself comes before a taste of it. */
 export function sourceToTimelineExact(segments: ARollSegment[], sourceFrame: number): number | null {
   const plays = (segment: ARollSegment) => sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment);
@@ -187,11 +205,17 @@ export function sourceToTimelineExact(segments: ARollSegment[], sourceFrame: num
   return segment ? placeIn(segment, sourceFrame) : null;
 }
 
+/** The same, for whoever asks about many moments. */
+export function exactIn(segments: ARollSegment[]): (sourceFrame: number) => number | null {
+  const plays = playsAt(segments);
+  return (sourceFrame) => { const on = plays(sourceFrame); const clip = on.find((s) => !s.teaser) ?? on[0]; return clip ? placeIn(clip, sourceFrame) : null; };
+}
+
 /** Every place a source frame plays. The same words can be heard twice, as a taste at the start and in full later. */
 export const sourceToTimelineAll = (segments: ARollSegment[], sourceFrame: number): number[] =>
   segments.flatMap((segment) => (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment) ? [placeIn(segment, sourceFrame)] : []));
 
-const placeIn = (segment: ARollSegment, sourceFrame: number) => segment.startFrame + Math.min(Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment)), segment.durationInFrames - 1);
+export const placeIn = (segment: ARollSegment, sourceFrame: number) => segment.startFrame + Math.min(Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment)), segment.durationInFrames - 1);
 
 /**
  * Follows moments from one cut of the video to another. A moment stays in its own clip while that
@@ -200,13 +224,14 @@ const placeIn = (segment: ARollSegment, sourceFrame: number) => segment.startFra
  */
 export function follower(before: ARollSegment[], after: ARollSegment[]): (frame: number) => number | null {
   const now = new Map(after.map((s) => [s.id, s]));
+  const plays = playsAt(after);
   return (frame) => {
     const was = segmentAt(before, frame) ?? before.at(-1);
     if (!was) return null;
     const source = was.sourceStartFrame + Math.round((frame - was.startFrame) * speedOf(was));
     const same = now.get(was.id);
     if (same && source >= same.sourceStartFrame && source < sourceEnd(same)) return placeIn(same, source);
-    const places = sourceToTimelineAll(after, source);
+    const places = plays(source).map((clip) => placeIn(clip, source));
     return places.length === 0 ? null : places.reduce((best, place) => (Math.abs(place - frame) < Math.abs(best - frame) ? place : best));
   };
 }
@@ -221,10 +246,12 @@ export function sourceToTimeline(segments: ARollSegment[], sourceFrame: number):
   return next ? next.startFrame : Math.max(0, totalDuration(segments) - 1);
 }
 
+/** The clip that is on at a frame. Clips lie back to back, so it is found by halving. */
 export function segmentAt(segments: ARollSegment[], timelineFrame: number): ARollSegment | undefined {
-  return segments.find(
-    (segment) => timelineFrame >= segment.startFrame && timelineFrame < segmentEnd(segment),
-  );
+  let [low, high] = [0, segments.length];
+  while (low < high) { const middle = (low + high) >> 1; if (segments[middle].startFrame <= timelineFrame) low = middle + 1; else high = middle; }
+  const found = segments[low - 1];
+  return found && timelineFrame < segmentEnd(found) ? found : undefined;
 }
 
 export function timelineToSource(segments: ARollSegment[], timelineFrame: number): number {

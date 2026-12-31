@@ -3,7 +3,8 @@ import { TALK } from "../../test/talk";
 import { TALK_PLAN } from "../../test/talk-plan";
 import { talkProject } from "../../test/talk-project";
 import { buildClips } from "../../remotion/clips";
-import { EASES, OVERLAY_TYPES, TimelineProjectSchema, type OverlayBlock, type TimelineProject } from "../../types/timeline";
+import { lengthOf } from "../../remotion/maps/camera";
+import { EASES, OVERLAY_TYPES, TimelineProjectSchema, type MapStop, type OverlayBlock, type TimelineProject } from "../../types/timeline";
 import { clipKeys, ease, setKey, shiftKeys, valueAt } from "./animate";
 import { describeChange } from "../library/describe";
 import { redirectProject } from "./applyPlan";
@@ -449,6 +450,10 @@ describe("directing an existing edit", () => {
     // Not cut off after the three seconds that were asked for, because the way there takes longer.
     expect(maps[1].durationInFrames).toBeGreaterThan(maps[0].durationInFrames);
     expect(maps[0].durationInFrames).toBeGreaterThan(project.fps * 5);
+    // Nor squeezed into the few seconds that other graphics get, or the camera would race.
+    const needs = (o: OverlayBlock) => { const { stops } = (o.props as unknown as { params: { stops: MapStop[] } }).params; return lengthOf({ stops, opening: "space", ending: stops.length > 1 ? "whole" : "stay" }); };
+    for (const o of maps) expect(o.durationInFrames / project.fps).toBeGreaterThan(needs(o) * 0.7);
+    expect(needs(maps[1])).toBeGreaterThan(10);
   });
 
   it("replaces the director’s layer and keeps cuts, captions and hand-placed graphics", () => {

@@ -1,6 +1,6 @@
 import type { ARollSegment, CaptionBlock, CaptionWord, Speaker, TranscriptWord } from "../../types/timeline";
-import { segmentAt, sourceToTimelineAll, totalDuration } from "./segments";
-import { secondsToFrames } from "./time";
+import { placeIn, playsAt, totalDuration } from "./segments";
+import { clamp, secondsToFrames } from "./time";
 
 const MAX_WORDS_PER_CAPTION = 8;
 const MAX_GAP_SECONDS = 0.6;
@@ -49,6 +49,8 @@ export function speakersIn(transcript: TranscriptWord[]): Speaker[] {
 
 /** A word on the timeline, on its way into a caption. */
 interface Placed extends CaptionWord { speaker?: string }
+/** The same, for a word that comes from the recording. */
+interface Heard extends Placed { /** When it is said there, in seconds. */ said: number; clip: ARollSegment }
 
 /** Sentences first, then an even split, so no caption is left holding one stray word. */
 function phrasesOf<T extends Placed>(words: T[], fps: number, parted: (word: T, last: T) => boolean = () => false): T[][] {
@@ -85,54 +87,102 @@ function blocksOf(groups: Placed[][], end: number, idOf: (index: number) => stri
   });
 }
 
+/** Every place where words of the recording are heard, in the order of the video. Clips need not be in the order in which things were said. */
+export function heardWords(words: TranscriptWord[], plays: ReturnType<typeof playsAt>, fps: number, end: number, several: boolean): Heard[] {
+  return words
+    .flatMap((word, i): Heard[] => {
+      if (word.isFiller) return [];
+      const length = Math.max(2, secondsToFrames(word.end - word.start, fps));
+      const source = secondsToFrames(word.start, fps);
+      return plays(source).map((clip) => { const from = placeIn(clip, source); return { text: withoutOrphanComma(word, words[i + 1]), from, to: Math.min(end, from + length), said: word.start, clip, ...(several && word.speaker !== undefined && { speaker: speakerId(word.speaker) }) }; });
+    })
+    .sort((a, b) => a.from - b.from);
+}
+
+/** Captions for words as they are heard. Two pieces of talk that were never next to each other do not share one. */
+export const captionsOf = (heard: Heard[], fps: number, end: number, idOf: (index: number) => string): CaptionBlock[] =>
+  blocksOf(phrasesOf(heard, fps, (word, last) => word.clip !== last.clip && Math.abs(word.said - last.said) > FAR_APART_SECONDS), end, idOf);
+
 /**
  * Groups kept words into phrases. Phrases are theme-neutral: each preset splits them
  * further at render time (`captionStyle.maxWords`), so switching looks never edits data.
  */
-export function buildCaptions(
-  transcript: TranscriptWord[],
-  segments: ARollSegment[],
-  fps: number,
-  /** Whether more than one person talks, for when only a part of the words is given. */
-  several = speakersIn(transcript).length > 0,
-): CaptionBlock[] {
+export function buildCaptions(transcript: TranscriptWord[], segments: ARollSegment[], fps: number): CaptionBlock[] {
   const end = totalDuration(segments);
-  const placed = transcript
-    .flatMap((word, i) => {
-      if (word.isFiller) return [];
-      const length = Math.max(2, secondsToFrames(word.end - word.start, fps));
-      return sourceToTimelineAll(segments, secondsToFrames(word.start, fps)).map((from) => ({ text: withoutOrphanComma(word, transcript[i + 1]), from, to: Math.min(end, from + length), said: word.start, clip: segmentAt(segments, from), ...(several && word.speaker !== undefined && { speaker: speakerId(word.speaker) }) }));
-    })
-    // Clips need not be in the order in which things were said.
-    .sort((a, b) => a.from - b.from);
-  // Two pieces of talk that were never next to each other do not share a caption.
-  return blocksOf(phrasesOf(placed, fps, (word, last) => word.clip !== last.clip && Math.abs(word.said - last.said) > FAR_APART_SECONDS), end, (index) => `cap-${index + 1}`);
+  return captionsOf(heardWords(transcript, playsAt(segments), fps, end, speakersIn(transcript).length > 0), fps, end, (index) => `cap-${index + 1}`);
 }
 
 /**
- * Puts words that came back between the captions that are there. Where they belong into the middle of one, or run on
- * from it, it is made anew together with them, out of its own words, so that corrections stay and no word gets lost.
+ * Puts captions of words that came back between the captions that are there. Where the words belong into the middle of
+ * one, or run on from its neighbour, that one is made anew together with them, out of its own words, so that
+ * corrections stay and no word gets lost. `captions` are in order. Settle them once everything is in its place.
  */
 export function weaveCaptions(captions: CaptionBlock[], back: CaptionBlock[], fps: number, end: number): CaptionBlock[] {
   if (back.length === 0) return captions;
   const spanOf = (c: CaptionBlock) => ({ from: c.startFrame + c.words[0].from, to: c.startFrame + c.words.at(-1)!.to });
-  const [from, to] = [Math.min(...back.map((c) => spanOf(c).from)), Math.max(...back.map((c) => spanOf(c).to))];
-  const [first, last] = [back[0], back.at(-1)!];
+  const [from, to] = [spanOf(back[0]).from, spanOf(back.at(-1)!).to];
   const near = MAX_GAP_SECONDS * fps;
-  const touched = new Set(captions.filter((c) => {
-    const span = spanOf(c);
-    if (span.from < to && span.to > from) return true;
-    if (span.to <= from) return from - span.to < near && c.speaker === first.speaker && !endsSentence(c.words.at(-1)!.text);
-    return span.from - to < near && c.speaker === last.speaker && !endsSentence(last.words.at(-1)!.text);
-  }));
-  const words = [...touched, ...back].flatMap((c) => c.words.map((w): Placed => ({ ...w, from: c.startFrame + w.from, to: c.startFrame + w.to, ...(c.speaker !== undefined && { speaker: c.speaker }) }))).sort((a, b) => a.from - b.from);
-  const others = captions.filter((c) => !touched.has(c));
-  const follows = Math.min(end, ...others.map((c) => c.startFrame).filter((start) => start >= words.at(-1)!.from));
-  // The same stretch can be cut and put back more than once.
-  const used = new Set(others.map((c) => c.id));
-  const idOf = (index: number) => { let id = `${first.id}-${index}`; while (used.has(id)) id += "+"; used.add(id); return id; };
-  return [...others, ...blocksOf(phrasesOf(words, fps), follows, idOf)].sort((a, b) => a.startFrame - b.startFrame);
+  const runsOn = (first: CaptionBlock | undefined, second: CaptionBlock | undefined) => first !== undefined && second !== undefined && first.speaker === second.speaker && spanOf(second).from - spanOf(first).to < near && !endsSentence(first.words.at(-1)!.text);
+  let low = captions.findIndex((c) => spanOf(c).to > from);
+  if (low === -1) low = captions.length;
+  let high = low;
+  while (high < captions.length && spanOf(captions[high]).from < to) high += 1;
+  // Only the very next one on each side: behind it, somebody else may be talking.
+  if (runsOn(captions[low - 1], back[0])) low -= 1;
+  if (runsOn(back.at(-1), captions[high])) high += 1;
+  const words = [...captions.slice(low, high), ...back].flatMap((c) => c.words.map((w): Placed => ({ ...w, from: c.startFrame + w.from, to: c.startFrame + w.to, ...(c.speaker !== undefined && { speaker: c.speaker }) }))).sort((a, b) => a.from - b.from);
+  return [...captions.slice(0, low), ...blocksOf(phrasesOf(words, fps), captions[high]?.startFrame ?? end, (index) => `${back[0].id}-${index}`), ...captions.slice(high)];
 }
+
+/** A word of a caption on its way to another place. */
+export interface MovedWord { caption: CaptionBlock; word: CaptionWord; /** Its first frame in the video. */ at: number; length: number }
+
+/**
+ * Lays captions out so that none lies over another and none has the id of another, without losing a word. Where
+ * something else is said between two words of a caption now, it goes on after that as a caption of its own.
+ */
+export function settleCaptions(words: MovedWord[], total: number, together: (word: MovedWord, last: MovedWord) => boolean = () => true): CaptionBlock[] {
+  const runs: MovedWord[][] = [];
+  for (const word of [...words].sort((a, b) => a.at - b.at)) {
+    const last = runs.at(-1)?.at(-1);
+    if (last && last.caption === word.caption && together(word, last)) runs.at(-1)!.push(word);
+    else runs.push([word]);
+  }
+  // A caption may have been drawn out to be there before its first word. It is, as far as there is room.
+  let after = 0;
+  const starts = runs.map((run) => {
+    const { caption, word, at } = run[0];
+    const start = Math.max(after, at - (word === caption.words[0] ? word.from : 0));
+    after = Math.max(start, run.at(-1)!.at) + 1;
+    return start;
+  });
+  // At high speed many words fall on few frames, and at the very end there may be fewer frames left than captions.
+  for (let i = starts.length - 1; i >= 0; i--) starts[i] = Math.min(starts[i], (starts[i + 1] ?? total) - 1);
+  const taken = new Set(words.map((w) => w.caption.id));
+  const used = new Set<string>();
+  const idFor = (id: string) => {
+    let own = id;
+    for (let n = 1; used.has(own) || (own !== id && taken.has(own)); n++) own = `${id}~${n}`;
+    used.add(own);
+    return own;
+  };
+  return runs.flatMap((run, i): CaptionBlock[] => {
+    const startFrame = starts[i];
+    if (startFrame < 0) return [];
+    const last = run.at(-1)!;
+    const linger = last.caption.durationInFrames - last.caption.words.at(-1)!.to;
+    const durationInFrames = Math.max(1, Math.min(starts[i + 1] ?? total, last.at + last.length + linger) - startFrame);
+    return [{
+      ...last.caption,
+      id: idFor(last.caption.id),
+      startFrame,
+      durationInFrames,
+      words: run.map(({ word, at, length }) => { const from = clamp(at - startFrame, 0, durationInFrames - 1); return { ...word, from, to: clamp(from + length, from + 1, durationInFrames) }; }),
+    }];
+  });
+}
+/** The words of captions, where they are now. */
+export const wordsOf = (captions: CaptionBlock[]): MovedWord[] => captions.flatMap((caption) => caption.words.map((word) => ({ caption, word, at: caption.startFrame + word.from, length: word.to - word.from })));
 
 /** Re-times edited caption text. Unchanged word counts keep their exact timing. */
 export function retimeCaptionText(caption: CaptionBlock, text: string): CaptionBlock {

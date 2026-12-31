@@ -1,5 +1,5 @@
 import { use, useCallback, useState, type CSSProperties } from "react";
-import { AbsoluteFill, Freeze, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, OffthreadVideo, Sequence, spring, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import { framingAt } from "../../lib/edl/edit";
 import type { Reach, Touch } from "../../lib/edl/flow";
 import { speedOf } from "../../lib/edl/segments";
@@ -36,8 +36,8 @@ export interface ARollClipProps {
   framing: Pick<TimelineProject, "subject" | "follow" | "sourceAspect">;
   /** The frames of the clip on which the right camera is on. */
   reach?: Reach;
-  /** What the flow of the video does to the picture on a frame of the timeline. */
-  touch?: (timelineFrame: number, ownsZoom: boolean) => Pick<Touch, "scale" | "blur" | "x">;
+  /** What the flow of the video does to the picture on a frame of the timeline. `own` is the nearest frame on which this very clip is on. */
+  touch?: (timelineFrame: number, ownsZoom: boolean, own: number) => Pick<Touch, "scale" | "blur" | "x">;
   /** Frames over which the sound comes in, in step with the clip before, and whether it goes on past the end. */
   soundIn?: number;
   soundOut?: boolean;
@@ -51,6 +51,9 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
   const { palette, spring: config } = useTheme();
   const { unit, width, height } = useCanvas();
   const [failed, setFailed] = useState(false);
+  const { isRendering } = useRemotionEnvironment();
+  // While editing, the graphics can still be seen without the footage. An export has to say that something is wrong, and at once.
+  const onError = isRendering ? undefined : () => setFailed(true);
 
   const { head, durationInFrames, segments, speed } = clip;
   const local = frame - head;
@@ -68,7 +71,7 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
   }
   const pose = cameraPose(segment.move?.kind ?? "none", segment.move?.amount ?? 0, at, segment.durationInFrames, fps);
   const rotation = framing.rotation + pose.rotation;
-  const felt = touch?.(segment.startFrame + at, segment.keyframes?.zoom !== undefined || (segment.move?.kind ?? "none") !== "none");
+  const felt = touch?.(segment.startFrame + at, segment.keyframes?.zoom !== undefined || (segment.move?.kind ?? "none") !== "none", segment.startFrame + Math.min(Math.max(at, 0), segment.durationInFrames - 1));
   const scale = framing.zoom * pose.scale * coverScale(rotation, width, height) * (felt?.scale ?? 1);
   // Cropped, the picture is slid until the speaker is in the middle. Zooms then grow out of them.
   const windowAspect = use(WindowAspect) ?? width / height;
@@ -129,7 +132,7 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
   };
   // What is only carried over never makes the video wait: without it there is simply a cut.
   const waits = carried === undefined;
-  const held = (sourceFrame: number) => <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, sourceFrame)} pauseWhenBuffering={waits} onError={() => setFailed(true)} style={picture} /></Freeze>;
+  const held = (sourceFrame: number) => <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, sourceFrame)} pauseWhenBuffering={waits} onError={onError} style={picture} /></Freeze>;
   // A transition out of an intro can begin before the recording does. Its first picture waits.
   const early = still ? 0 : Math.max(0, Math.ceil(head - clip.sourceStartFrame / speed));
   // Another camera may be on just outside the clip, or for a flash at its edge. The nearest picture of this one stands in.
@@ -160,7 +163,7 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
                     muted={muted || (carried !== undefined && carried.heard === 0)}
                     useWebAudioApi={waits && level * Math.max(...segments.map((s) => s.volume ?? 1)) > 1}
                     pauseWhenBuffering={waits}
-                    onError={() => setFailed(true)}
+                    onError={onError}
                     style={picture}
                   />
                 </Sequence>

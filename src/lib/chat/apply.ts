@@ -1,16 +1,16 @@
 import { TYPEFACES } from "../../remotion/typefaces";
 import { PRESETS } from "../../remotion/presets";
-import { TRANSITION_KINDS, TYPEFACE_IDS, type ARollSegment, type Grade, type OverlayBlock, type Stage, type TimelineProject, type TranscriptWord, type TransitionKind, type TypefaceId } from "../../types/timeline";
+import { TRANSITION_KINDS, TYPEFACE_IDS, type ARollSegment, type AudioBlock, type Grade, type OverlayBlock, type Stage, type TimelineProject, type TranscriptWord, type TransitionKind, type TypefaceId } from "../../types/timeline";
 import type { Change, ChangeName, ChangeOf } from "../../types/chat";
 import { chaptersOf, setChapters } from "../edl/chapters";
 import * as edit from "../edl/edit";
 import { cameraSwitches, DEFAULT_FLOW } from "../edl/flow";
 import { layersOf, updateLayer, videoLayer } from "../edl/layers";
-import { isStill, segmentAt, segmentEnd, sourceEnd, sourceToTimelineExact, speedOf, timelineToSource } from "../edl/segments";
+import { exactIn, isStill, segmentAt, segmentEnd, sourceEnd, sourceToTimelineExact, speedOf, talkSpan, timelineToSource } from "../edl/segments";
 import { clamp, formatClock, secondsToFrames } from "../edl/time";
 import { DEFAULT_TRANSITION_FRAMES } from "../edl/transitions";
 import { coversByItself } from "../edl/visibility";
-import { keepStretches, openWith } from "../highlights/cut";
+import { framesOf, keepStretches, openWith } from "../highlights/cut";
 import { bestLine, findHighlights } from "../highlights/find";
 import { CAPTION_TEMPLATES, LOOK_NAMES, MOVE_NAMES, MUSIC, SOUNDS } from "../library/animations";
 import { EFFECT_TEMPLATES } from "../library/effects";
@@ -19,7 +19,7 @@ import { RECIPES } from "../library/recipes";
 import { TRANSITION_NAMES, TRANSITIONS } from "../library/transitions";
 import { STAGE_NAMES } from "../edl/stage";
 import { unpackLoudness } from "../edl/loudness";
-import { besideWords, momentOf, NotFound, phraseIn, rangeOf, wordsIn, type Names } from "./moments";
+import { besideWords, momentOf, NotFound, phrasesIn, rangeOf, saidWords, wordsIn, type Names } from "./moments";
 import { build, rebuilt, Unusable } from "./settings";
 
 /**
@@ -87,22 +87,11 @@ function onClips(project: TimelineProject, range: [number, number] | null, chang
   return clips.reduce((next, clip) => change(next, clip.id), base);
 }
 
-/** What belongs to a stretch goes with it. What only reaches into it is left with the rest. */
-function without(project: TimelineProject, [from, to]: [number, number]): TimelineProject {
-  const mostlyInside = (b: { startFrame: number; durationInFrames: number; lasts?: unknown }) => !b.lasts && (Math.min(to, b.startFrame + b.durationInFrames) - Math.max(from, b.startFrame)) / b.durationInFrames > 0.6;
-  return {
-    ...project,
-    overlays: project.overlays.filter((o) => !mostlyInside(o)),
-    ...(project.audio && { audio: project.audio.filter((a) => edit.isBed(a, project.fps) || !mostlyInside(a)) }),
-    ...(project.markers && { markers: project.markers.filter((m) => m.frame < from || m.frame >= to) }),
-  };
-}
-
 /** Takes stretches out of the video. Edges that fall into a word move beside it. */
 export function cutStretches(project: TimelineProject, ranges: [number, number][]): TimelineProject {
   const clean = ranges.map(([from, to]): [number, number] => [besideWords(project, from), besideWords(project, to)]).filter(([from, to]) => to - from >= edit.MIN_SEGMENT_FRAMES).sort((a, b) => b[0] - a[0]);
   return clean.reduce((next, range) => {
-    const bare = without(opened(next, range), range);
+    const bare = edit.withoutWhatGoes(opened(next, range), (frame) => frame >= range[0] && frame < range[1]);
     const gone = new Set(insideOf(bare, range).map((s) => s.id));
     const left = bare.aRollSegments.filter((s) => !gone.has(s.id));
     if (left.every(isStill)) throw new Unusable("That would leave nothing of the video.");
@@ -161,7 +150,7 @@ function lengthOf(project: TimelineProject, env: Env, change: { seconds?: number
 
 /** Puts one piece of music under everything, in place of the one that was there, or takes it away. */
 export function setMusic(project: TimelineProject, track: (typeof MUSIC)[number] | null, volume: number | undefined, newId: Env["newId"]): TimelineProject {
-  const bare: TimelineProject = { ...project, audio: (project.audio ?? []).filter((a) => !(edit.isBed(a, project.fps) && (a.repeat || a.lasts || a.duck))) };
+  const bare: TimelineProject = { ...project, audio: (project.audio ?? []).filter((a) => !(edit.isBed(project, a) && (a.repeat || a.lasts || a.duck))) };
   if (!track) return bare;
   const id = newId("audio");
   const added = edit.addAudio(bare, { name: track.name, src: track.src, sourceDurationInFrames: track.frames, volume: volume ?? track.volume, fadeInFrames: project.fps, fadeOutFrames: project.fps * 2, duck: true }, 0, id, { newLayer: newId("layer") });
@@ -171,9 +160,11 @@ export function setMusic(project: TimelineProject, track: (typeof MUSIC)[number]
 /** Cuts the pauses and filler words that are still in the talk, within a stretch or everywhere. */
 function tighten(project: TimelineProject, words: TranscriptWord[], { pauses, fillers }: { pauses?: number; fillers?: boolean }, range: [number, number] | null): TimelineProject {
   const { fps } = project;
-  const shown = (seconds: number) => sourceToTimelineExact(project.aRollSegments, secondsToFrames(seconds, fps));
+  const exact = exactIn(project.aRollSegments);
+  const shown = (seconds: number) => exact(secondsToFrames(seconds, fps));
   const inside = (frame: number | null) => frame !== null && (!range || (frame >= range[0] && frame < range[1]));
   const spoken = words.filter((w) => !w.isFiller);
+  const hesitations = words.filter((w) => w.isFiller);
   const gone: [number, number][] = [];
   if (pauses !== undefined) {
     spoken.slice(1).forEach((word, i) => {
@@ -182,13 +173,13 @@ function tighten(project: TimelineProject, words: TranscriptWord[], { pauses, fi
       const [a, b] = [shown(before.end), shown(word.start)];
       // Only where the recording really runs on. A pause that was cut already is no pause any more.
       if (gap <= pauses || !inside(a) || b === null || Math.abs(b - a! - gap * fps) > 3) return;
-      if (words.some((w) => w.isFiller && w.start >= before.end - 0.02 && w.end <= word.start + 0.02)) return;
+      if (hesitations.some((w) => w.start >= before.end - 0.02 && w.end <= word.start + 0.02)) return;
       const left = Math.min(pauses, 0.5);
       gone.push([secondsToFrames(before.end + left * 0.62, fps), secondsToFrames(word.start - left * 0.38, fps)]);
     });
   }
-  if (fillers) for (const w of words) if (w.isFiller && inside(shown((w.start + w.end) / 2))) gone.push([secondsToFrames(w.start, fps), secondsToFrames(w.end, fps)]);
-  return gone.filter(([a, b]) => b - a >= 3).reduce((next, [a, b]) => edit.cutSource(next, a, b), project);
+  if (fillers) for (const w of hesitations) if (inside(shown((w.start + w.end) / 2))) gone.push([secondsToFrames(w.start, fps), secondsToFrames(w.end, fps)]);
+  return edit.cutSources(project, gone.filter(([a, b]) => b - a >= 3));
 }
 
 const HANDLERS: { [K in ChangeName]: Handler<K> } = {
@@ -205,20 +196,28 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     let at = 0;
     for (const [from, to] of parts) { if (from > at) gaps.push([at, from]); at = Math.max(at, to); }
     if (at < project.durationInFrames) gaps.push([at, project.durationInFrames]);
-    // A title, an intro or an outro of its own is not part of the talk that is being shortened.
-    const talk = gaps.filter((gap) => insideOf(opened(project, gap), gap).some((s) => !isStill(s)));
-    const next = cutStretches(project, talk);
+    // An intro and an outro of their own are not part of the talk that is being shortened.
+    const talk = talkSpan(project.aRollSegments);
+    const cards = project.aRollSegments.filter((s) => isStill(s) && (s.startFrame < talk.from || s.startFrame >= talk.to));
+    const cuts = cards.reduce((left, card) => left.flatMap(([from, to]): [number, number][] => [[from, Math.min(to, card.startFrame)], [Math.max(from, segmentEnd(card)), to]]).filter(([from, to]) => to > from), gaps);
+    const next = cutStretches(project, cuts);
     if (next === project) throw new Unusable("Everything is kept already.");
     return { project: next, label: `Kept ${parts.length} ${parts.length === 1 ? "part" : "parts"}, ${clock(project, project.durationInFrames)} became ${clock(next, next.durationInFrames)}`, span: [0, Math.min(next.durationInFrames, project.fps * 4)] };
   },
   bring_back(project, change, env) {
-    const found = phraseIn(env.words.map((w) => ({ text: wordsIn(w.word)[0] ?? "", start: w.start, end: w.end })), change.words);
-    if (!found) throw new NotFound(`“${change.words.slice(0, 60)}” is not in the recording.`);
     const { fps } = project;
-    const next = edit.restoreSource(project, env.words, secondsToFrames(Math.max(0, found[0].start - 0.12), fps), secondsToFrames(found[1].end + 0.25, fps));
+    // Of words that are said more than once, those are meant that are not in the video.
+    const places = [phrasesIn(saidWords(env.words), change.words), phrasesIn(saidWords(env.words, true), change.words)].find((list) => list.length > 0) ?? [];
+    if (places.length === 0) throw new NotFound(`“${change.words.slice(0, 60)}” is not in the recording.`);
+    const isIn = (word: TranscriptWord) => sourceToTimelineExact(project.aRollSegments, secondsToFrames((word.start + word.end) / 2, fps)) !== null;
+    const [first, last] = places.find(([a, b]) => env.words.slice(a.index, b.index + 1).some((w) => !w.isFiller && !isIn(w))) ?? places[0];
+    const { start } = first.word;
+    const { end } = last.word;
+    const stretch = framesOf({ start, end }, fps, project.sourceDurationInFrames, env.words);
+    const next = edit.restoreSource(project, env.words, stretch.from, stretch.to);
     if (next === project) throw new Unusable("That is in the video already.");
-    const at = sourceToTimelineExact(next.aRollSegments, secondsToFrames(found[0].start, fps)) ?? 0;
-    return { project: next, label: `Brought back “${shorten(change.words, 40)}”`, span: [at, Math.min(next.durationInFrames, at + secondsToFrames(found[1].end - found[0].start, fps))] };
+    const at = sourceToTimelineExact(next.aRollSegments, secondsToFrames(start, fps)) ?? 0;
+    return { project: next, label: `Brought back “${shorten(change.words, 40)}”`, span: [at, Math.min(next.durationInFrames, at + Math.max(1, secondsToFrames(end - start, fps)))] };
   },
   move(project, change, env) {
     const [from, to] = rangeOf(ground(project, env), change.from, change.to).map((f) => besideWords(project, f)) as [number, number];
@@ -405,7 +404,7 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     const hit = (b: { startFrame: number; durationInFrames: number }) => !range || (b.startFrame < range[1] && b.startFrame + b.durationInFrames > range[0]);
     const overlays = (which: (o: OverlayBlock) => boolean) => ({ ...project, overlays: project.overlays.filter((o) => !(which(o) && hit(o))) });
     const clips = (change: (s: ARollSegment) => ARollSegment) => ({ ...project, aRollSegments: project.aRollSegments.map((s) => (hit(s) ? change(s) : s)) });
-    const music = (a: { sourceDurationInFrames: number }) => a.sourceDurationInFrames > 15 * project.fps;
+    const music = (a: AudioBlock) => edit.isBed(project, a);
     const next: TimelineProject = ((): TimelineProject => {
       switch (change.what) {
         case "graphics": return overlays((o) => o.type !== "adjustment" && !o.template);
@@ -439,32 +438,24 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     return { project: next, label: done.join(", ") };
   },
   fix_words(project, change, env) {
-    const said = env.words.map((w, i) => ({ text: wordsIn(w.word)[0] ?? "", i }));
-    let { words } = env;
-    let next = project;
-    let count = 0;
-    // From the back, so that a different number of words does not move the ones still to come.
     const places: [number, number][] = [];
-    for (let from = 0; from < said.length; ) {
-      const found = phraseIn(said.slice(from), change.heard);
-      if (!found) break;
-      places.push([found[0].i, found[1].i]);
-      from = found[1].i + 1;
-    }
-    for (const [a, b] of places.reverse()) {
-      const done = edit.correctWords(next, words, a, b, change.right);
-      if (done) { next = done.project; words = done.words; count += 1; }
-    }
+    for (const [first, last] of phrasesIn(saidWords(env.words, true), change.heard)) if (first.index > (places.at(-1)?.[1] ?? -1)) places.push([first.index, last.index]);
+    const corrected = places.length > 0 ? edit.correctPlaces(project, env.words, places, change.right) : null;
+    let next = corrected?.project ?? project;
+    const words = corrected?.words ?? env.words;
+    let count = corrected ? places.length : 0;
     if (count === 0) {
       // Captions can say something else than the transcript, when somebody typed over them.
       const wanted = wordsIn(change.heard);
       const captions = project.captions.map((c) => {
-        const at = c.words.findIndex((_, i) => wanted.every((w, k) => wordsIn(c.words[i + k]?.text ?? "")[0] === w));
+        const parts = c.words.flatMap((w, i) => wordsIn(w.text).map((text) => ({ text, i })));
+        const at = parts.findIndex((_, i) => wanted.length > 0 && wanted.every((w, k) => parts[i + k]?.text === w));
         if (at === -1) return c;
         count += 1;
+        const [a, b] = [parts[at].i, parts[at + wanted.length - 1].i];
         const fresh = change.right.trim().split(/\s+/);
-        const text = [...c.words.slice(0, at).map((w) => w.text), ...fresh, ...c.words.slice(at + wanted.length).map((w) => w.text)];
-        return text.length === c.words.length ? { ...c, words: c.words.map((w, i) => ({ ...w, text: text[i] })) } : { ...c, words: c.words.toSpliced(at, wanted.length, { ...c.words[at], text: change.right.trim(), to: c.words[at + wanted.length - 1].to }) };
+        if (fresh.length === b - a + 1) return { ...c, words: c.words.map((w, i) => (i >= a && i <= b ? { ...w, text: fresh[i - a] } : w)) };
+        return { ...c, words: c.words.toSpliced(a, b - a + 1, { ...c.words[a], text: change.right.trim(), to: c.words[b].to }) };
       });
       next = { ...project, captions };
     }
@@ -490,7 +481,7 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     }
     if (change.track === undefined) {
       if (change.volume === undefined) throw new Unusable("Say which music, or how loud.");
-      const beds = (project.audio ?? []).filter((a) => edit.isBed(a, project.fps));
+      const beds = (project.audio ?? []).filter((a) => edit.isBed(project, a));
       if (beds.length === 0) throw new Unusable("There is no music in this video.");
       return { project: beds.reduce((next, a) => edit.updateAudio(next, a.id, { volume: change.volume }), project), label: `Music at ${Math.round(change.volume * 100)}%` };
     }

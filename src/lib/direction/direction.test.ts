@@ -191,7 +191,7 @@ describe("following a direction", () => {
     expect(next.aRollSegments.map((s) => [s.startFrame, s.durationInFrames, s.sourceStartFrame])).toEqual(base.aRollSegments.map((s) => [s.startFrame, s.durationInFrames, s.sourceStartFrame]));
     expect(next.aRollSegments[0].grade?.temperature).toBeGreaterThan(0.05);
     expect(next.overlays.filter((o) => !(o.type === "motion" && o.props.kind === "cinema_bars")).map((o) => o.id)).toEqual(base.overlays.map((o) => o.id));
-    expect((next.audio ?? []).filter((a) => isBed(a, next.fps))).toHaveLength(1);
+    expect((next.audio ?? []).filter((a) => isBed(next, a))).toHaveLength(1);
   });
   it("can be followed twice, or changed for another, without anything piling up", () => {
     const once = followDirection(base, { manual }, { newId });
@@ -210,7 +210,7 @@ describe("following a direction", () => {
     expect(next.captionStyle).toEqual(manual.captions.style);
     expect({ ...next, captionStyle: undefined }).toEqual({ ...base, captionStyle: undefined });
     const heard = followDirection(base, { manual, parts: ["sound"] }, { newId });
-    expect((heard.audio ?? []).filter((a) => isBed(a, heard.fps))).toHaveLength(1);
+    expect((heard.audio ?? []).filter((a) => isBed(heard, a))).toHaveLength(1);
     expect(heard.activePresetId).toBe(base.activePresetId);
     expect(briefOf({ summary: "Calm.", manual, parts: ["captions"], shape: [], rules: [], avoid: [] })).toMatch(/^Calm\.\nOnly its captions are followed\.\nCaptions: /);
     expect(briefOf({ summary: "Calm.", manual, parts: ["captions"], shape: [], rules: [], avoid: [] })).not.toContain("Rhythm");
