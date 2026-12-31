@@ -4,7 +4,8 @@ import { listenOnline } from "@/lib/server/cloud-listen";
 import { ProviderError } from "@/lib/server/connect";
 import { DeepgramError, transcribeFile } from "@/lib/server/deepgram";
 import { recall, remember } from "@/lib/server/heard";
-import { apiError, fileSize, MEDIA_TYPES, videoFile } from "@/lib/server/media";
+import { apiError, fileSize, videoFile } from "@/lib/server/media";
+import { jsonOf, own } from "@/lib/server/own";
 import { extractSound, listen, soundLevels } from "@/lib/server/speech/listen";
 import { isInstalled, speechStatus } from "@/lib/server/speech/models";
 import { findSubject } from "@/lib/server/subject";
@@ -22,8 +23,8 @@ async function chooseEngine(asked: SpeechEngine | undefined): Promise<SpeechEngi
 }
 
 /** Answers line by line, because an hour of talking takes a while and people want to see it move. */
-export async function POST(request: Request) {
-  const body = TranscribeRequestSchema.safeParse(await request.json().catch(() => null));
+export const POST = own(async (request: Request) => {
+  const body = TranscribeRequestSchema.safeParse(await jsonOf(request));
   if (!body.success) return apiError("Send { src, durationInSeconds }.", 400);
   const { src, durationInSeconds, engine: asked, apiKey: given } = body.data;
   const sample = src === SAMPLE_CLIP.src;
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
       const loudness = await soundLevels(wav);
       if (!engine) return { transcript: [], source: "none", loudness, subject: await looking };
       const transcript =
-        engine === "deepgram" ? await transcribeFile(file, MEDIA_TYPES[file.split(".").pop() ?? ""], apiKey!)
+        engine === "deepgram" ? await transcribeFile(wav, apiKey!, request.signal)
         : isCloud(engine) ? await listenOnline(engine, wav, apiKey, request.signal)
         : await listen(wav, engine, { signal: request.signal, onProgress: (share) => send({ type: "progress", share }) });
       const heard: TranscribeResponse = { transcript, source: isCloud(engine) ? engine : "local", loudness, subject: await looking };
@@ -79,4 +80,4 @@ export async function POST(request: Request) {
     },
   });
   return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
-}
+});

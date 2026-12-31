@@ -215,7 +215,10 @@ function PickCard({ job, pick, on }: { job: JobId; pick: Pick; on: boolean }) {
   const provider = pick.provider as KeyId;
   const ollama = provider === "ollama";
   const has = ollama || hasKey(provider, state);
+  const failed = useChecks((s) => s[provider]?.state === "failed") && !ollama;
+  /** Someone is putting a key in. The field stays until that key has been found to work. */
   const [adding, setAdding] = useState(false);
+  const works = has && !failed && !adding;
   const installed = useOllama(pick.model);
   const use = () => {
     setJob(job, { provider, model: pick.model });
@@ -230,9 +233,9 @@ function PickCard({ job, pick, on }: { job: JobId; pick: Pick; on: boolean }) {
           <p className="mt-1 text-xs text-foreground/80">{pick.price}</p>
           {pick.note ? <p className="mt-1 text-xs text-pretty text-[#ffd08a]">{pick.note}</p> : null}
         </div>
-        {on && has ? <InUse /> : has ? <Button variant="secondary" size="xs" className="shrink-0" onClick={use}>Use this</Button> : on ? null : <Button variant="secondary" size="xs" className="shrink-0" aria-expanded={adding} onClick={() => setAdding(!adding)}><KeyRound aria-hidden="true" />Add key</Button>}
+        {on && works ? <InUse /> : works ? <Button variant="secondary" size="xs" className="shrink-0" onClick={use}>Use this</Button> : on ? null : <Button variant="secondary" size="xs" className="shrink-0" aria-expanded={adding || failed} onClick={() => setAdding(!adding)}><KeyRound aria-hidden="true" />{failed ? "Change key" : "Add key"}</Button>}
       </div>
-      {(adding || on) && !has ? <div className="mt-2.5"><KeyField id={provider} onReady={() => { setAdding(false); use(); }} /></div> : null}
+      {adding || failed || (on && !has) ? <div className="mt-2.5" onFocusCapture={() => setAdding(true)}><KeyField id={provider} onReady={() => { setAdding(false); use(); }} /></div> : null}
       {on && ollama && !installed ? <div className="mt-2.5"><OllamaSteps model={pick.model} /></div> : null}
     </div>
   );

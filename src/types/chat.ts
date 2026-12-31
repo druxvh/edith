@@ -126,7 +126,7 @@ export type Conversation = z.infer<typeof ConversationSchema>;
 /* ------------------------------------------------------------------ */
 
 export const ChatRequestSchema = z.object({
-  director: DirectorRequestSchema.optional(),
+  director: DirectorRequestSchema.nullish(),
   /** The video as it is now, written out for the model. */
   context: z.string().max(900_000),
   history: z.array(z.object({ by: z.enum(["person", "edith"]), text: z.string().max(12_000) })).max(60),

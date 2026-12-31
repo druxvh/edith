@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { speechAction, speechStatus } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { KeyField } from "@/components/settings/key-field";
-import { useServerStatus } from "@/components/settings/model-status";
+import { useChecks, useServerStatus } from "@/components/settings/model-status";
 import { JOBS } from "@/lib/ai/jobs";
 import { keyInfo } from "@/lib/ai/providers";
 import { CLOUD_ENGINES, isCloud, SPEECH_MODEL_IDS, SPEECH_MODELS, type CloudEngine, type SpeechEngine, type SpeechModelId, type SpeechStatus } from "@/lib/speech";
@@ -69,6 +69,27 @@ export function ModelProgress({ progress, step, onCancel }: { progress: number; 
   );
 }
 
+function CloudCard({ id, on, has, onPick }: { id: CloudEngine; on: boolean; has: boolean; onPick: () => void }) {
+  const { name, why, price } = CLOUD_INFO[id];
+  const failed = useChecks((s) => s[id]?.state === "failed");
+  /** Someone is putting a key in. The field stays until that key has been found to work. */
+  const [adding, setAdding] = useState(false);
+  const works = has && !failed && !adding;
+  return (
+    <div className={cn("rounded-xl p-3.5 ring-1", on && works ? "bg-white/8 ring-white/40" : "bg-white/3 ring-line")}>
+      <div className="flex items-start gap-3">
+        <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-white">{name} <span className="font-normal text-muted-foreground">over the internet</span></p>
+          <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{why} {price}. The sound of your clip is sent to {keyInfo(id).name}.</p>
+        </div>
+        {on && works ? <InUse /> : works ? <Button variant="secondary" size="xs" className="shrink-0" onClick={onPick}>Use this</Button> : null}
+      </div>
+      {works ? null : <div className="mt-3 pl-7" onFocusCapture={() => setAdding(true)}><KeyField id={id} onReady={() => { setAdding(false); onPick(); }} /></div>}
+    </div>
+  );
+}
+
 /** Cards to choose who listens. Used in Settings and on the start screen. */
 export function SpeechChoices() {
   const choice = useSettings((s) => s.speech);
@@ -108,23 +129,7 @@ export function SpeechChoices() {
           </div>
         );
       })}
-      {CLOUD_ENGINES.map((id) => {
-        const { name, why, price } = CLOUD_INFO[id];
-        const on = active === id;
-        return (
-          <div key={id} className={cn("rounded-xl p-3.5 ring-1", on ? "bg-white/8 ring-white/40" : "bg-white/3 ring-line")}>
-            <div className="flex items-start gap-3">
-              <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-white">{name} <span className="font-normal text-muted-foreground">over the internet</span></p>
-                <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{why} {price}. The sound of your clip is sent to {keyInfo(id).name}.</p>
-              </div>
-              {on ? <InUse /> : has(id) ? <Button variant="secondary" size="xs" className="shrink-0" onClick={() => pick(id)}>Use this</Button> : null}
-            </div>
-            {has(id) ? null : <div className="mt-3 pl-7"><KeyField id={id} onReady={() => pick(id)} /></div>}
-          </div>
-        );
-      })}
+      {CLOUD_ENGINES.map((id) => <CloudCard key={id} id={id} on={active === id} has={has(id)} onPick={() => pick(id)} />)}
       {status && !status.allowed ? <p className="rounded-lg bg-[#ffb84d]/12 p-3 text-xs text-pretty ring-1 ring-[#ffb84d]/35">Models on this computer are switched off on this server. Start it with <code className="font-mono">EDITH_LOCAL_MODELS=1</code>, or run <code className="font-mono">npm run dev</code>.</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>

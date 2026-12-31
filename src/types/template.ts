@@ -1,6 +1,5 @@
-import { zColor } from "@remotion/zod-types";
 import { z } from "zod";
-import { AudioBlockSchema, CaptionOverrideSchema, LayerSchema, LookSchema, LOWER_THIRD_DESIGNS, OverlayBlockSchema, PlacementSchema, PresetIdSchema, StillSchema, StyleOverrideSchema, ThemeOverrideSchema, TransitionBlockSchema } from "./timeline";
+import { AudioBlockSchema, CaptionOverrideSchema, LayerSchema, LookSchema, LOWER_THIRD_DESIGNS, OverlayBlockSchema, PlacementSchema, PresetIdSchema, StillSchema, StyleOverrideSchema, ThemeOverrideSchema, TransitionBlockSchema, zColor } from "./timeline";
 
 /**
  * A brand template: everything the videos of one show have in common. It is made of ordinary

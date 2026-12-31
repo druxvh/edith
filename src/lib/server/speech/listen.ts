@@ -14,6 +14,7 @@ import { spokenNumbers } from "../../numbers";
 import type { SpeechModelId } from "../../speech";
 import { DATA_DIR, ensureDir } from "../media";
 import { modelPath } from "./models";
+import { NO_TAGS, soundStart } from "./wav";
 
 const WORK = path.join(DATA_DIR, "tmp");
 export const RATE = 16000;
@@ -23,7 +24,7 @@ export async function extractSound(file: string, signal?: AbortSignal): Promise<
   const { RenderInternals } = await import("@remotion/renderer");
   await ensureDir(WORK);
   const wav = path.join(WORK, `${randomUUID()}.wav`);
-  const task = RenderInternals.callFf({ bin: "ffmpeg", args: ["-y", "-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", String(RATE), "-c:a", "pcm_s16le", wav], indent: false, logLevel: "error", binariesDirectory: null, cancelSignal: undefined });
+  const task = RenderInternals.callFf({ bin: "ffmpeg", args: ["-y", "-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", String(RATE), "-c:a", "pcm_s16le", ...NO_TAGS, wav], indent: false, logLevel: "error", binariesDirectory: null, cancelSignal: undefined });
   const stop = () => task.kill();
   signal?.addEventListener("abort", stop, { once: true });
   try {
@@ -49,7 +50,7 @@ export async function soundLevels(wav: string): Promise<string> {
   for await (const piece of createReadStream(wav, { highWaterMark: 1 << 20 }) as AsyncIterable<Buffer>) {
     let at = 0;
     if (skip === -1) {
-      at = piece.indexOf("data", 12, "latin1") + 8;
+      at = soundStart(piece) ?? 44;
       skip = 0;
     }
     if (odd !== null && at < piece.length) {

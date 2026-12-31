@@ -7,6 +7,7 @@ import { EASES, OVERLAY_TYPES, TimelineProjectSchema, type OverlayBlock, type Ti
 import { clipKeys, ease, setKey, shiftKeys, valueAt } from "./animate";
 import { describeChange } from "../library/describe";
 import { redirectProject } from "./applyPlan";
+import { buildCaptions } from "./captions";
 import * as edit from "./edit";
 import * as layers from "./layers";
 import { sourceEnd, sourceToTimelineExact, timelineToSource } from "./segments";
@@ -329,6 +330,26 @@ describe("clips", () => {
   });
 });
 
+describe("maps", () => {
+  const map = { type: "motion", placement: "center", props: { kind: "map_journey", params: {} } } as unknown as edit.NewOverlay;
+  it("lie under the captions, because the talk goes on, and over whatever else is there", () => {
+    const busy = edit.addOverlay(base, "stat_counter", 300, "number", { newLayer: "numbers" })!;
+    // With the captions at the back of the graphics, as in a project that keeps a logo and full pictures in front.
+    const deep = { ...busy, layers: [...busy.layers.filter((l) => l.kind === "graphics"), ...busy.layers.filter((l) => l.kind !== "graphics")] };
+    for (const project of [base, busy, deep]) {
+      const next = edit.addOverlay(project, map, 300, "map", { newLayer: "ground" })!;
+      expectValid(next);
+      const depth = (id: string) => next.layers.findIndex((l) => l.id === id);
+      const on = next.overlays.find((o) => o.id === "map")!;
+      expect(depth(on.layer)).toBeGreaterThan(depth("captions"));
+      expect(depth(on.layer)).toBeLessThan(depth("video"));
+      for (const o of next.overlays) if (o.id !== "map" && depth(o.layer) > depth("captions") && o.startFrame < on.startFrame + on.durationInFrames && o.startFrame + o.durationInFrames > on.startFrame && o.type !== "adjustment") expect(depth(o.layer)).toBeGreaterThan(depth(on.layer));
+      const word = next.captions.find((c) => c.startFrame > on.startFrame && c.startFrame < on.startFrame + on.durationInFrames)!;
+      expect(visibilityOf(next, { track: "caption", id: word.id }, word.startFrame + 2)).toEqual({ seen: true });
+    }
+  });
+});
+
 describe("editing by transcript", () => {
   const word = TALK.findIndex((w) => w.word.startsWith("embarrassing"));
   const from = Math.round(TALK[word - 2].start * 30);
@@ -344,6 +365,29 @@ describe("editing by transcript", () => {
     expect(wordsOf(restored)).toContain("embarrassing.");
     expect(Math.abs(restored.durationInFrames - base.durationInFrames)).toBeLessThanOrEqual(6);
     expect(wordsOf(restored)).toHaveLength(wordsOf(base).length);
+  });
+
+  it("loses no word when something comes back in the middle of a caption, wherever that is", () => {
+    // Two people, so that it can be seen whether a word comes back with whoever said it.
+    const words = TALK.map((w, i) => ({ ...w, speaker: Math.floor(i / 40) % 2 }));
+    const whole = { ...base, captions: buildCaptions(words, base.aRollSegments, base.fps) };
+    const said = (p: TimelineProject) => p.captions.flatMap((c) => c.words.map((w) => ({ text: w.text, at: c.startFrame + w.from, who: c.speaker })));
+    const all = said(whole);
+    let checked = 0;
+    for (let i = 3; i < words.length - 6; i += 7) for (const count of [1, 2, 4]) {
+      const [from, to] = [Math.round(words[i].start * 30), Math.round(words[i + count].start * 30)];
+      const restored = edit.restoreSource(edit.cutSource(whole, from, to), words, from, to);
+      // Next to an older cut the stretch may have been out already.
+      if (restored.durationInFrames !== whole.durationInFrames) continue;
+      checked += 1;
+      expectValid(restored);
+      const now = said(restored);
+      expect(now.map((w) => w.text), `word ${i}`).toEqual(all.map((w) => w.text));
+      expect(now.map((w) => w.who)).toEqual(all.map((w) => w.who));
+      for (const c of restored.captions) for (const w of c.words) expect(w.from).toBeLessThan(c.durationInFrames);
+      expect(Math.max(...now.map((w, k) => Math.abs(w.at - all[k].at)))).toBeLessThanOrEqual(3);
+    }
+    expect(checked).toBeGreaterThan(60);
   });
 
   it("leaves no extra cut behind after bringing words back", () => {

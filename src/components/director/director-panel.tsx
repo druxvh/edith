@@ -1,24 +1,19 @@
 "use client";
 
 import { Compass, Cpu, Loader2, Settings2, Sparkles, TriangleAlert } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useId } from "react";
 import { Field, Segmented, Switch } from "@/components/bench/fields";
 import { Empty } from "@/components/bench/panel";
 import { useDirector } from "@/components/settings/model-status";
-import { newId } from "@/components/studio/actions";
+import { cancelDirecting, directAgain, placePlan, useDirect } from "@/components/director/use-direct";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { requestPlan } from "@/lib/client/api";
 import { directWithRules } from "@/lib/director/rules";
-import { notesFor } from "@/lib/direction/words";
-import { redirectProject } from "@/lib/edl/applyPlan";
 import { DIRECTOR_LAYER, layerById } from "@/lib/edl/layers";
 import { useDirections } from "@/store/direction-store";
-import { editProject, updateOrigin, useProjectStore } from "@/store/project-store";
-import { directorRequest, useSettings } from "@/store/settings-store";
-import { select, setUi } from "@/store/ui-store";
-import type { AiEditPlan } from "@/types/timeline";
+import { useProjectStore } from "@/store/project-store";
+import { useSettings } from "@/store/settings-store";
+import { setUi } from "@/store/ui-store";
 
 const IDEAS = ["Only charts and numbers", "Make it calmer", "Use a title for each chapter", "Highlight the best quote"];
 
@@ -30,48 +25,14 @@ export function DirectorPanel() {
   const director = useDirector();
   const followed = useProjectStore((state) => state.chat.direction);
   const direction = useDirections((state) => state.directions.find((d) => d.id === followed?.id));
-  const [notes, setNotes] = useState("");
+  const { notes, amount: chosen, transitions, busy, error } = useDirect();
+  const setNotes = (next: string) => useDirect.setState({ notes: next });
   const density = useSettings((s) => s.brief.density);
-  const standing = useSettings((s) => s.brief.notes);
   const wanted = direction && direction.manual.graphics.amount !== "none" ? direction.manual.graphics.amount : density;
-  const [chosen, setAmount] = useState<typeof density | null>(null);
   const amount = chosen ?? wanted;
-  const [transitions, setTransitions] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const abort = useRef<AbortController | null>(null);
   const id = useId();
 
   if (words.length === 0) return <Empty title="Nothing to direct yet">The director works from the transcript, and this edit was saved without one.</Empty>;
-
-  const apply = (plan: AiEditPlan, by: { director: "model" | "rules"; model?: string }, extra: string[] = []) => {
-    let result: string[] = [];
-    let placed = 0;
-    editProject((p) => {
-      const { project, notes: pacing } = redirectProject(p, plan, words, { transitions, idPrefix: newId("ai") });
-      result = pacing;
-      placed = project.overlays.filter((o) => o.layer === DIRECTOR_LAYER).length;
-      return project;
-    }, { label: by.director === "model" ? "Directed again with AI" : "Directed again with the built-in rules" });
-    updateOrigin({ director: by.director, model: by.model, notes: [...extra, ...result] });
-    select(null);
-    toast.success(`Placed ${placed} ${placed === 1 ? "graphic" : "graphics"}. Undo brings the old ones back.`);
-  };
-
-  const run = async () => {
-    const controller = new AbortController();
-    abort.current = controller;
-    setBusy(true);
-    setError(null);
-    try {
-      const { plan, model, notes: said } = await requestPlan({ transcript: words, director: directorRequest(), brief: { notes: [standing, direction ? notesFor(direction) : "", notes].filter((n) => n.trim()).join("\n").slice(0, 2000), density: amount } }, controller.signal);
-      apply(plan, { director: "model", model }, said);
-    } catch (cause) {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "The director could not finish. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="thin-scroll h-full min-h-0 space-y-4 overflow-y-auto p-3">
@@ -95,9 +56,9 @@ export function DirectorPanel() {
         ) : null}
       </Field>
       <Field label="How many graphics">
-        <Segmented label="How many graphics" value={amount} onChange={setAmount} options={[{ value: "light", label: "A few" }, { value: "balanced", label: "Balanced" }, { value: "rich", label: "Many" }]} />
+        <Segmented label="How many graphics" value={amount} onChange={(next) => useDirect.setState({ amount: next })} options={[{ value: "light", label: "A few" }, { value: "balanced", label: "Balanced" }, { value: "rich", label: "Many" }]} />
       </Field>
-      <Switch label="Place transitions too" checked={transitions} onChange={setTransitions} />
+      <Switch label="Place transitions too" checked={transitions} onChange={(next) => useDirect.setState({ transitions: next })} />
       <p className="text-xs text-pretty text-muted-foreground">
         Replaces everything on the layer “{layerName}”{transitions ? ", and the transitions" : ""}. Your cuts, captions and sound stay{own > 0 ? `, and so do the ${own} ${own === 1 ? "graphic" : "graphics"} on your other layers` : ""}.
       </p>
@@ -106,11 +67,11 @@ export function DirectorPanel() {
 
       <div className="flex flex-wrap gap-2">
         {director.connected ? (
-          <Button onClick={() => void run()} disabled={busy}>{busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}{busy ? "Directing" : "Direct again"}</Button>
+          <Button onClick={() => void directAgain(amount)} disabled={busy}>{busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}{busy ? "Directing" : "Direct again"}</Button>
         ) : (
           <Button onClick={() => setUi({ dialog: "settings" })}>Connect a model</Button>
         )}
-        {busy ? <Button variant="outline" onClick={() => abort.current?.abort()}>Cancel</Button> : <Button variant="outline" onClick={() => apply(directWithRules(words, undefined, amount), { director: "rules" })}>Use built-in rules</Button>}
+        {busy ? <Button variant="outline" onClick={cancelDirecting}>Cancel</Button> : <Button variant="outline" onClick={() => placePlan(directWithRules(words, undefined, amount), { director: "rules" })}>Use built-in rules</Button>}
       </div>
     </div>
   );

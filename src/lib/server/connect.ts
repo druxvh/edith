@@ -145,7 +145,7 @@ export async function checkService(id: ServiceId, given: string | undefined): Pr
         throw new ProviderError(answer.status === 403 ? "MapTiler rejected the key. If it is limited to a website, allow localhost as well." : statusMessage(name, answer.status));
       }
       case "mapillary": {
-        const answer = await ask(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(key)}&fields=id&limit=1&bbox=2.2940,48.8580,2.2950,48.8590`);
+        const answer = await ask("https://graph.mapillary.com/images?fields=id&limit=1&bbox=2.2940,48.8580,2.2950,48.8590", { Authorization: `OAuth ${key}` });
         if (answer.ok) return "Connected. Street photos can be searched.";
         throw new ProviderError(answer.status === 400 || answer.status === 401 || answer.status === 403 ? "Mapillary rejected the token. Take the client token, not the secret." : statusMessage(name, answer.status));
       }

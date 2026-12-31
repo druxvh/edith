@@ -118,21 +118,24 @@ export class MapView {
    * Fetches the ground of views that are still to come, so that it is there when the camera is. To learn which tiles
    * they need, the map looks at all of them between two frames, where nobody sees it.
    * Resolves once the ground of the views that `matter` has come.
+   * While it is `hidden`, something else is playing, so it looks at one view a frame and leaves time for that.
    */
-  async scout(matter: MapCamera[], others: MapCamera[]): Promise<void> {
+  async scout(matter: MapCamera[], others: MapCamera[], hidden: () => boolean = () => false): Promise<void> {
     if (!(await this.ready) || !this.map) return;
     const list = new Set<string>();
-    const look = (views: MapCamera[]) => {
-      for (const { lng, lat, zoom, pitch, bearing, elevation = 0 } of views) {
-        if (list.size >= MOST) break;
-        this.map?.jumpTo({ center: [lng, lat], zoom, pitch, bearing, elevation });
-        this.map?.redraw();
-      }
-      return list.size;
+    const look = ({ lng, lat, zoom, pitch, bearing, elevation = 0 }: MapCamera) => {
+      if (list.size >= MOST) return;
+      this.map?.jumpTo({ center: [lng, lat], zoom, pitch, bearing, elevation });
+      this.map?.redraw();
     };
     this.heard = (address) => { if (!fetched.has(address)) list.add(address); };
-    const first = look(matter);
-    look(others);
+    let first = 0;
+    for (const [i, view] of [...matter, ...others].entries()) {
+      if (hidden()) { this.show(this.camera); await new Promise((resolve) => requestAnimationFrame(resolve)); }
+      if (this.gone) return;
+      look(view);
+      if (i === matter.length - 1) first = list.size;
+    }
     this.heard = null;
     this.show(this.camera);
     const queue = [...list].slice(0, MOST);

@@ -1,9 +1,9 @@
 import "server-only";
-import { createReadStream } from "node:fs";
-import { Readable } from "node:stream";
 import { z } from "zod";
 import type { TranscriptWord } from "../../types/timeline";
 import { isFillerWord } from "../fillers";
+import { compressed, WAIT_MS } from "./cloud-listen";
+import { patientFetch } from "./patient";
 
 const ENDPOINT = "https://api.deepgram.com/v1/listen";
 /**
@@ -46,15 +46,17 @@ export class DeepgramError extends Error {
   }
 }
 
-export async function transcribeFile(file: string, contentType: string, apiKey: string): Promise<TranscriptWord[]> {
-  const response = await fetch(`${ENDPOINT}?${QUERY}`, {
+/** Takes the sound of a recording, and sends it in a tenth of the space. */
+export async function transcribeFile(wav: string, apiKey: string, signal?: AbortSignal): Promise<TranscriptWord[]> {
+  const response = await patientFetch(`${ENDPOINT}?${QUERY}`, {
     method: "POST",
-    headers: { Authorization: `Token ${apiKey}`, "Content-Type": contentType },
-    body: Readable.toWeb(createReadStream(file)) as unknown as ReadableStream,
-    // Required by fetch when the body is a stream; missing from the DOM types.
-    duplex: "half",
-    signal: AbortSignal.timeout(180_000),
-  } as RequestInit);
+    headers: { Authorization: `Token ${apiKey}`, "Content-Type": "audio/mp4" },
+    body: new Uint8Array(await compressed(wav, signal)),
+    signal: AbortSignal.any([AbortSignal.timeout(WAIT_MS), ...(signal ? [signal] : [])]),
+  }).catch((error: unknown) => {
+    if (signal?.aborted) throw error;
+    throw new DeepgramError("Could not reach Deepgram. Check your connection and try again.", 502);
+  });
 
   if (!response.ok) {
     console.error("Deepgram answered", response.status);

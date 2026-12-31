@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { isColour } from "../../lib/colour";
 import type { MapStop, Param, Placement, Stage } from "../../types/timeline";
 
 /**
@@ -98,6 +99,8 @@ export function resolveParam(spec: Field, value: Param | undefined): Param {
       return Array.isArray(value) && value.every((item) => typeof item === "object" && "value" in item) ? value.slice(0, spec.max) : spec.value;
     case "stops":
       return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "object" && "lng" in item) ? value.slice(0, spec.max) : spec.value;
+    case "color":
+      return typeof value === "string" && isColour(value) ? value : spec.value;
     default:
       return typeof value === "string" ? value : spec.value;
   }

@@ -18,8 +18,14 @@ async function keyFramesOf(file: string, signal?: AbortSignal): Promise<string> 
   const folder = path.join(DATA_DIR, "tmp");
   await ensureDir(folder);
   const copy = path.join(/* turbopackIgnore: true */ folder, `${randomUUID()}.mkv`);
-  await runMediaTool("ffmpeg", ["-y", "-v", "error", "-i", file, "-map", "0:v:0", "-c:v", "copy", "-bsf:v", "noise=drop=not(key)", copy], signal);
-  return copy;
+  try {
+    await runMediaTool("ffmpeg", ["-y", "-v", "error", "-i", file, "-map", "0:v:0", "-c:v", "copy", "-bsf:v", "noise=drop=not(key)", copy], signal);
+    return copy;
+  } catch (error) {
+    // Of a long recording this is a gigabyte, and nobody else knows its name.
+    await rm(copy, { force: true });
+    throw error;
+  }
 }
 
 /** `talking` says who speaks when, once that is known. It is worth a closer look then, because it settles who sits where. */

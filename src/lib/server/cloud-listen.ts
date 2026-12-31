@@ -13,18 +13,19 @@ import type { CloudEngine } from "../speech";
 import { explained, keyForId, logFailure, ProviderError } from "./connect";
 import { DATA_DIR, ensureDir } from "./media";
 import { runMediaTool } from "./media-tool";
+import { patientFetch } from "./patient";
 
 /** Has a recording listened to over the internet, with the words, their times and who said them. */
 
-const WAIT_MS = 15 * 60_000;
+export const WAIT_MS = 15 * 60_000;
 
 /** Speech in a tenth of the space, so that an hour is sent within moments. */
-async function compressed(wav: string, signal?: AbortSignal): Promise<Buffer> {
+export async function compressed(wav: string, signal?: AbortSignal): Promise<Buffer> {
   const folder = path.join(DATA_DIR, "tmp");
   await ensureDir(folder);
   const small = path.join(/* turbopackIgnore: true */ folder, `${randomUUID()}.m4a`);
   try {
-    await runMediaTool("ffmpeg", ["-y", "-v", "error", "-i", wav, "-c:a", "aac", "-b:a", "48k", small], signal);
+    await runMediaTool("ffmpeg", ["-y", "-v", "error", "-i", wav, "-c:a", "aac", "-b:a", "48k", "-f", "mp4", small], signal);
     return await readFile(small);
   } finally {
     await rm(small, { force: true });
@@ -55,7 +56,7 @@ export async function listenOnline(engine: Exclude<CloudEngine, "deepgram">, wav
     const audio = await compressed(wav, signal);
     if (engine === "elevenlabs") {
       const result = await transcribe({
-        model: createElevenLabs({ apiKey: key }).transcription("scribe_v3"),
+        model: createElevenLabs({ apiKey: key, fetch: patientFetch }).transcription("scribe_v3"),
         audio,
         abortSignal,
         providerOptions: { elevenlabs: { diarize: true, timestampsGranularity: "word", tagAudioEvents: false, numbersFormat: "digits", fileFormat: "other" } satisfies ElevenLabsTranscriptionModelOptions },
@@ -65,7 +66,7 @@ export async function listenOnline(engine: Exclude<CloudEngine, "deepgram">, wav
       return toWords(result.segments.map((s) => ({ text: s.text, start: s.startSecond, end: s.endSecond })));
     }
     const result = await transcribe({
-      model: createXai({ apiKey: key }).transcription("grok-voice-transcribe-2.0"),
+      model: createXai({ apiKey: key, fetch: patientFetch }).transcription("grok-voice-transcribe-2.0"),
       audio,
       abortSignal,
       providerOptions: { xai: { diarize: true, fillerWords: true } satisfies XaiTranscriptionModelOptions },

@@ -19,8 +19,11 @@ const HOP = 160;
 /** 16-bit mono samples of a WAV file, without copying the whole recording again. */
 function readWav(file) {
   const raw = readFileSync(file);
-  const data = raw.indexOf("data", 12, "latin1") + 8;
-  if (data < 20 || raw.readUInt32LE(24) !== RATE || raw.readUInt16LE(22) !== 1) throw new Error("Expected a 16 kHz mono WAV file");
+  // From part to part, the way the format says. The word "data" can be in a title as well.
+  let data = 12;
+  while (data + 8 <= raw.length && raw.toString("latin1", data, data + 4) !== "data") { const size = raw.readUInt32LE(data + 4); data += 8 + size + (size % 2); }
+  data += 8;
+  if (data > raw.length || raw.readUInt32LE(24) !== RATE || raw.readUInt16LE(22) !== 1) throw new Error("Expected a 16 kHz mono WAV file");
   const length = Math.floor((raw.length - data) / 2);
   return raw.byteOffset % 2 === data % 2 ? new Int16Array(raw.buffer, raw.byteOffset + data, length) : new Int16Array(raw.buffer.slice(raw.byteOffset + data, raw.byteOffset + data + length * 2));
 }

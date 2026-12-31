@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { z } from "zod";
 import { packPreset, unpackPreset } from "@/store/preset-file";
 import { EditDirectionSchema, type EditDirection } from "@/types/direction";
+import { mended } from "@/lib/mend";
+import { onOtherTab } from "@/store/other-tabs";
 
 /** Directions, kept in this browser. The stills on them are files the app has stored. */
 const KEY = "edith:directions:v1";
@@ -15,13 +17,14 @@ interface DirectionState {
 function load(): DirectionState {
   try {
     const stored = StoredSchema.parse(JSON.parse(localStorage.getItem(KEY) ?? "null"));
-    return { directions: stored.directions.flatMap((one) => { const parsed = EditDirectionSchema.safeParse(one); return parsed.success ? [parsed.data] : []; }) };
+    return { directions: stored.directions.flatMap((one) => { const direction = mended(EditDirectionSchema, one); return direction ? [direction] : []; }) };
   } catch {
     return { directions: [] };
   }
 }
 
 export const useDirections = create<DirectionState>()(() => (typeof window === "undefined" ? { directions: [] } : load()));
+onOtherTab([KEY], () => useDirections.setState(load()));
 
 function keep(next: DirectionState): boolean {
   try {

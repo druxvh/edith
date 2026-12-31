@@ -1,7 +1,10 @@
-import { zColor } from "@remotion/zod-types";
 import { z } from "zod";
 import { BriefSchema, DirectorRequestSchema } from "../lib/ai/providers";
 import { SpeechEngineSchema } from "../lib/speech";
+import { isColour } from "../lib/colour";
+
+export const NOT_A_COLOUR = "Not a colour";
+export const zColor = () => z.string().refine(isColour, NOT_A_COLOUR);
 
 /**
  * Single source of truth for everything Edith stores, renders or accepts from a model.
@@ -1091,7 +1094,8 @@ export const AiEditRequestSchema = z.object({
   graphics: z.boolean().default(true),
   /** Only these parts of the talk, in seconds of the recording, and a line from them to open with. */
   keep: z.object({ stretches: z.array(z.object({ start: z.number(), end: z.number() })).min(1).max(200), hook: z.object({ start: z.number(), end: z.number() }).nullable() }).optional(),
-  director: DirectorRequestSchema.optional(),
+  /** Who directs. Null for nobody, and then the built-in rules do. Left out, the server decides. */
+  director: DirectorRequestSchema.nullish(),
   brief: BriefSchema.default({ notes: "", density: "balanced" }),
 });
 export type AiEditRequest = z.input<typeof AiEditRequestSchema>;
@@ -1112,7 +1116,8 @@ export type AiEditResponse = z.infer<typeof AiEditResponseSchema>;
 /** Asks only for a plan, to direct an edit that is already open. */
 export const AiPlanRequestSchema = z.object({
   transcript: z.array(TranscriptWordSchema).min(1),
-  director: DirectorRequestSchema.optional(),
+  /** Who directs. Null for nobody, and then the built-in rules do. Left out, the server decides. */
+  director: DirectorRequestSchema.nullish(),
   brief: BriefSchema,
 });
 export type AiPlanRequest = z.input<typeof AiPlanRequestSchema>;

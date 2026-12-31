@@ -4,6 +4,7 @@ import { JobChoiceSchema, JobIdSchema, resolveJob, type JobChoice, type JobId, t
 import { BriefSchema, isProvider, KeyIdSchema, PROVIDERS, ProviderIdSchema, type DirectorRequest, type KeyId, type ServerStatus } from "@/lib/ai/providers";
 import { SpeechEngineSchema } from "@/lib/speech";
 import { MapKeysSchema, setMapKeys } from "@/remotion/maps/keys";
+import { onOtherTab } from "@/store/other-tabs";
 import { CutOptionsSchema } from "@/types/timeline";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70,6 +71,8 @@ export const useSettings = create<SettingsState>()(() => load());
 const giveMapKey = ({ keys }: Pick<SettingsState, "keys">) => setMapKeys(MapKeysSchema.safeParse({ maptiler: keys.maptiler }).data ?? {});
 if (inBrowser) { giveMapKey(useSettings.getState()); useSettings.subscribe(giveMapKey); }
 
+onOtherTab([SETTINGS_KEY, KEYS_KEY], () => useSettings.setState(({ server }) => ({ ...load(), server })));
+
 export function updateSettings(patch: Partial<Settings>): void {
   useSettings.setState(patch);
   save();
@@ -101,12 +104,20 @@ function save() {
 type Known = Pick<SettingsState, "jobs" | "keys" | "server">;
 export const hasKey = (id: KeyId, { keys, server }: Pick<SettingsState, "keys" | "server"> = useSettings.getState()): boolean => Boolean(keys[id]) || (server?.providers.includes(id) ?? false);
 /** Who does a job right now, with the reason why. */
-export const whoDoes = (job: JobId, state: Known = useSettings.getState()): Resolved | null => resolveJob(job, state.jobs, (id) => hasKey(id, state));
+export function whoDoes(job: JobId, state: Known = useSettings.getState()): Resolved | null {
+  const who = resolveJob(job, state.jobs, (id) => hasKey(id, state));
+  // A server that brings its own key also says which model to take with it.
+  const theirs = who?.how === "auto" && who.provider === "anthropic" && (job === "direct" || job === "chat") && !state.keys.anthropic;
+  return theirs && state.server ? { ...who, model: state.server.defaultModel } : who;
+}
 
-/** What to send with a request, or undefined to let the server decide. */
-export function requestFor(job: LanguageJob, state: SettingsState = useSettings.getState()): DirectorRequest | undefined {
+/**
+ * What to send with a request: who is to do it, or null for nobody, which is also what someone without a key is.
+ * Undefined as long as it is not known what the server can do by itself, and then the server decides.
+ */
+export function requestFor(job: LanguageJob, state: SettingsState = useSettings.getState()): DirectorRequest | null | undefined {
   const who = whoDoes(job, state);
-  if (!who || !isProvider(who.provider) || !who.model) return undefined;
+  if (!who || !isProvider(who.provider) || !who.model || (PROVIDERS[who.provider].needsKey && !hasKey(who.provider, state))) return state.server === null && state.jobs[job]?.provider !== "none" ? undefined : null;
   const { provider, model } = who;
   return {
     provider,
@@ -115,6 +126,6 @@ export function requestFor(job: LanguageJob, state: SettingsState = useSettings.
     ...(PROVIDERS[provider].local && state.baseUrls[provider] && { baseUrl: state.baseUrls[provider] }),
   };
 }
-export const directorRequest = (): DirectorRequest | undefined => requestFor("direct");
+export const directorRequest = (): DirectorRequest | null | undefined => requestFor("direct");
 
 export const keyFor = (id: KeyId): string | undefined => useSettings.getState().keys[id] || undefined;

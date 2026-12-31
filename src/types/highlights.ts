@@ -8,7 +8,7 @@ export const HighlightsRequestSchema = z.object({
   /** Length of the cut they are for. */
   seconds: z.number().min(10).max(3 * 3600),
   loudness: z.string().optional(),
-  director: DirectorRequestSchema.optional(),
+  director: DirectorRequestSchema.nullish(),
   notes: z.string().max(2000).optional(),
 });
 export type HighlightsRequest = z.input<typeof HighlightsRequestSchema>;

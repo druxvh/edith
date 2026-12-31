@@ -209,6 +209,8 @@ export function SliderRow({ label, value, onChange, min, max, step = 0.01, neutr
   const id = useId();
   const share = (n: number) => ((n - min) / (max - min)) * 100;
   const [from, to] = [share(neutral), share(value)].sort((a, b) => a - b);
+  /** The number beside the slider can be set more finely, but where only whole things are counted, half of one does not exist. */
+  const fitted = (n: number) => (Number.isInteger(step) && Number.isInteger(min) ? min + Math.round((n - min) / step) * step : n);
   return (
     <div className={cn("flex min-h-6 items-center gap-3", STACKS)}>
       <label htmlFor={id} className={LABEL}>{label}</label>
@@ -224,7 +226,7 @@ export function SliderRow({ label, value, onChange, min, max, step = 0.01, neutr
         className="edith-range min-w-0 flex-1"
         style={{ "--track": track ?? `linear-gradient(to right, #4b4b4b ${from}%, var(--value) ${from}% ${to}%, #4b4b4b ${to}%)` } as CSSProperties}
       />
-      <ScrubNumber label={`${label} amount`} value={value * scale} onChange={(n) => onChange(n / scale)} min={min * scale} max={max * scale} step={((max - min) * scale) / 200} precision={precision} suffix={suffix} className="w-12 text-right" />
+      <ScrubNumber label={`${label} amount`} value={value * scale} onChange={(n) => onChange(Math.min(max, fitted(n / scale)))} min={min * scale} max={max * scale} step={((max - min) * scale) / 200} precision={precision} suffix={suffix} className="w-12 text-right" />
     </div>
   );
 }

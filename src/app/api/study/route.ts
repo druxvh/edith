@@ -1,11 +1,12 @@
 import { ProviderError } from "@/lib/server/connect";
 import { apiError } from "@/lib/server/media";
+import { jsonOf, own } from "@/lib/server/own";
 import { study } from "@/lib/server/study";
 import { StudyRequestSchema, type StudyLine } from "@/types/direction";
 
 /** Studies videos and pictures someone likes. The answer comes in lines, so that what is found can be shown at once. */
-export async function POST(request: Request) {
-  const body = StudyRequestSchema.safeParse(await request.json().catch(() => null));
+export const POST = own(async (request: Request) => {
+  const body = StudyRequestSchema.safeParse(await jsonOf(request));
   if (!body.success) return apiError("Send { references }.", 400);
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -24,4 +25,4 @@ export async function POST(request: Request) {
     },
   });
   return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
-}
+});

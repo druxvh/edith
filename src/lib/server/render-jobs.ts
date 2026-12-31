@@ -7,7 +7,8 @@ import path from "node:path";
 import type { Param, RenderOptions, TimelineProject } from "../../types/timeline";
 import type { MapKeys } from "../../remotion/maps/keys";
 import { DRAWN_BY_CARD, PICTURE_PARAMS } from "../library/pictures";
-import { ensureDir, RENDER_DIR } from "./media";
+import { DATA_DIR, ensureDir, fileSize, RENDER_DIR, videoFile } from "./media";
+import { keepKeysOutOfTheLog } from "./quiet-log";
 
 export interface RenderJob {
   id: string;
@@ -26,26 +27,48 @@ const store = globalThis as typeof globalThis & {
   __edithBundle?: Promise<string>;
 };
 const jobs = (store.__edithJobs ??= new Map());
+keepKeysOutOfTheLog();
+
+const BUNDLES = path.join(DATA_DIR, "bundles");
+const production = process.env.NODE_ENV === "production";
+/** What the app was built from. Changes with every build, and with every export while the code is being worked on. */
+const versionOf = async (): Promise<string> => (production ? await readFile(path.join(/* turbopackIgnore: true */ process.cwd(), ".next", "BUILD_ID"), "utf8").then((id) => id.trim()).catch(() => randomUUID()) : randomUUID());
+
+/** Makes the page that draws videos. It lives beside the other data, because what is in the temporary folder is thrown away by the computer after some days. */
+async function makeBundle(): Promise<string> {
+  const { bundle } = await import("@remotion/bundler");
+  const [target, empty] = [path.join(/* turbopackIgnore: true */ BUNDLES, (await versionOf()).replace(/[^\w-]/g, "")), path.join(BUNDLES, "nothing")];
+  if (await there(path.join(target, "index.html"))) return target;
+  // Everything a video shows is loaded over HTTP. Told of no folder, Remotion would copy all of public/ into every bundle.
+  await ensureDir(empty);
+  const making = `${target}.part`;
+  await rm(making, { recursive: true, force: true });
+  await bundle({ entryPoint: path.join(process.cwd(), "src/remotion/index.ts"), outDir: making, publicDir: empty });
+  await rm(target, { recursive: true, force: true });
+  await rename(making, target);
+  await clearOldBundles(target);
+  return target;
+}
+/** Bundles of earlier versions. Another export may still be drawing with a new one, so those are left for now. */
+async function clearOldBundles(keep: string): Promise<void> {
+  for (const name of await readdir(BUNDLES).catch(() => [])) {
+    const dir = path.join(/* turbopackIgnore: true */ BUNDLES, name);
+    const found = await stat(dir).catch(() => null);
+    if (name !== "nothing" && dir !== keep && found && Date.now() - found.mtimeMs > 6 * 3_600_000) await rm(dir, { recursive: true, force: true });
+  }
+}
 
 /**
- * The Remotion bundle takes seconds to build, so production keeps one per process. In development
- * it is only shared while it is being made, and the next export sees the latest code. Two at once
- * would write the same cache and damage it, which makes every export after that start slowly.
+ * The bundle takes seconds to make, so production keeps one. In development it is only shared while it is being made,
+ * and the next export sees the latest code. Two at once would write the same cache and damage it, which makes every
+ * export after that start slowly.
  */
-function bundleComposition(): Promise<string> {
-  if (store.__edithBundle) return store.__edithBundle;
-  const forget = () => {
-    store.__edithBundle = undefined;
-  };
-  const pending = import("@remotion/bundler").then(({ bundle }) =>
-    bundle({
-      entryPoint: path.join(process.cwd(), "src/remotion/index.ts"),
-      // The composition loads media over HTTP; copying public/ into the bundle would be wasted work.
-      publicDir: null,
-    }),
-  );
-  store.__edithBundle = pending;
-  pending.then(process.env.NODE_ENV === "production" ? () => undefined : forget, forget);
+async function bundleComposition(): Promise<string> {
+  const known = await store.__edithBundle?.catch(() => null);
+  if (known && (await there(path.join(known, "index.html")))) return known;
+  const pending = (store.__edithBundle = makeBundle());
+  const forget = () => { if (store.__edithBundle === pending) store.__edithBundle = undefined; };
+  pending.then(production ? () => undefined : forget, forget);
   return pending;
 }
 
@@ -103,12 +126,16 @@ function scaleFor(project: TimelineProject, shortSide: number): number {
  * runs out of memory then loses one part, which is made again, and not everything it has done so far.
  */
 const PART_SECONDS = 30;
+/** Every part reads the recording into a copy of its own, so a very large one is not cut into as many. */
+const MOST_COPIED = 20e9;
+/** Seconds that a part of a video should last, for a recording of this many bytes. */
+export const partSeconds = (durationInSeconds: number, bytes: number): number => Math.max(PART_SECONDS, durationInSeconds / Math.max(1, Math.floor(MOST_COPIED / Math.max(1, bytes))));
 /** Fewer frames at once each time, because it is nearly always memory that a part has failed for. */
 const TRIES = [concurrency, Math.max(1, Math.floor(concurrency / 2)), 1];
 
 /** Where each part begins and ends, both frames included. All are the same length, and the last a little shorter, or the sound would not join up. */
-export function partsOf(durationInFrames: number, fps: number): [first: number, last: number][] {
-  const most = PART_SECONDS * fps;
+export function partsOf(durationInFrames: number, fps: number, seconds = PART_SECONDS): [first: number, last: number][] {
+  const most = seconds * fps;
   if (durationInFrames <= most * 1.5) return [[0, durationInFrames - 1]];
   const count = Math.ceil(durationInFrames / most);
   const length = Math.ceil(durationInFrames / count);
@@ -124,7 +151,7 @@ const PATIENCE_MS = 180_000;
  */
 async function partsDirFor(project: TimelineProject, options: RenderOptions, sharp: boolean): Promise<string> {
   // While the code is being worked on, parts made a moment ago may already be out of date.
-  const version = process.env.NODE_ENV === "production" ? await readFile(path.join(/* turbopackIgnore: true */ process.cwd(), ".next", "BUILD_ID"), "utf8").catch(() => randomUUID()) : randomUUID();
+  const version = await versionOf();
   return path.join(/* turbopackIgnore: true */ RENDER_DIR, `parts-${createHash("sha256").update(JSON.stringify([version, project, options, sharp])).digest("hex").slice(0, 24)}`);
 }
 const there = (file: string) => stat(file).then((found) => found.size > 0, () => false);
@@ -147,8 +174,8 @@ function stayAwake(): () => void {
   return () => void keeper.kill();
 }
 
-/** Whether something in a video needs the graphics card, such as a map. */
-const needsCard = (project: TimelineProject) => project.overlays.some((o) => o.type === "motion" && DRAWN_BY_CARD.has(o.props.kind));
+/** Whether something in a video, or in some frames of it, needs the graphics card, such as a map. */
+const needsCard = (project: TimelineProject, [first, last]: [number, number] = [0, Infinity]) => project.overlays.some((o) => o.type === "motion" && DRAWN_BY_CARD.has(o.props.kind) && o.startFrame <= last && o.startFrame + o.durationInFrames > first);
 const CARDS = ["angle", "angle-egl", "egl", "swangle", "swiftshader", "vulkan"] as const;
 /** How the browser reaches the graphics card. A server without one draws with the processor, which is slower and looks the same. */
 const chromium = (project: TimelineProject) => {
@@ -204,7 +231,8 @@ export function startRender(project: TimelineProject, origin: string, options: R
     if (cancelled()) return;
     job.status = "rendering";
     const { durationInFrames, fps } = composition;
-    const parts = partsOf(durationInFrames, fps);
+    const source = project.aRollSrc ? videoFile(project.aRollSrc) : null;
+    const parts = partsOf(durationInFrames, fps, partSeconds(durationInFrames / fps, (source && (await fileSize(source))) || 0));
     const whole = parts.length === 1;
     // Players take video of this size to be in the colours of HD. Without saying so, an orange came out as another orange.
     const settings = { serveUrl, composition, inputProps, colorSpace: "bt709" as const, timeoutInMilliseconds: PATIENCE_MS, ...chromium(project), onBrowserLog: ({ text }: { text: string }) => { if (text.includes("Part of the map did not arrive")) job.note = "Some of the map could not be loaded in time. Check the connection and export again if you can see it."; }, ...ENCODING[options.quality], offthreadVideoCacheSizeInBytes, scale: scaleFor(project, options.shortSide), cancelSignal };
@@ -224,7 +252,7 @@ export function startRender(project: TimelineProject, origin: string, options: R
         try {
           await renderMedia({
             ...settings,
-            concurrency: needsCard(project) ? Math.min(at, PAGES_WITH_MAPS) : at,
+            concurrency: needsCard(project, frameRange) ? Math.min(at, PAGES_WITH_MAPS) : at,
             // What each part needs so that its picture and its sound can be put behind the one before.
             ...(whole ? { codec: "h264", outputLocation: job.file } : { codec: "h264-ts", outputLocation: place(`new-${i}`, "ts"), separateAudioTo: place(`new-${i}`, "aac"), audioCodec: "aac", forSeamlessAacConcatenation: true, enforceAudioTrack: true, numberOfGifLoops: null, compositionStart: 0, frameRange }),
             onProgress: ({ progress }) => {

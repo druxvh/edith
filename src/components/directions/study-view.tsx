@@ -20,7 +20,7 @@ const kindOf = (file: File): "video" | "picture" | null => (/^video\//.test(file
 const WISHES: readonly [Part, string][] = [["rhythm", "Cuts and rhythm"], ["captions", "Captions"], ["feel", "Colours and type"], ["graphics", "Graphics"], ["sound", "Sound"]];
 
 /** Bring what you like, have it studied, and watch it happen. */
-export function StudyView({ files, onDone }: { files: File[]; onDone: (direction: EditDirection, problem?: string) => void }) {
+export function StudyView({ files, onDone, onUnsaved }: { files: File[]; onDone: (direction: EditDirection, problem?: string) => void; /** Told whether something would be lost by closing. */ onUnsaved: (value: boolean) => void }) {
   const take = (list: File[]): Taken[] => list.flatMap((file) => { const kind = kindOf(file); return kind ? [{ id: newId("reference"), kind, name: file.name.replace(/\.\w+$/, ""), file, preview: URL.createObjectURL(file) }] : []; });
   const [taken, setTaken] = useState<Taken[]>(() => take(files).slice(0, MAX_REFERENCES));
   const [link, setLink] = useState("");
@@ -37,6 +37,8 @@ export function StudyView({ files, onDone }: { files: File[]; onDone: (direction
   const canWatch = hasKey("google") && (requestFor("look")?.provider ?? "google") === "google";
 
   useEffect(() => () => abort.current?.abort(), []);
+  const some = taken.length > 0;
+  useEffect(() => onUnsaved(some), [some, onUnsaved]);
 
   const add = (list: File[]) => {
     const next = take(list);

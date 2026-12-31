@@ -15,7 +15,7 @@ import { sheetOf, watchPicture, watchVideo, type Watched } from "./watch";
 type Files = NonNullable<Question<unknown>["files"]>;
 
 /** Only Google's models watch video. Everybody else gets stills. */
-const watches = (request: DirectorRequest | undefined): boolean => request?.provider === "google";
+const watches = (request: DirectorRequest | null | undefined): boolean => request?.provider === "google";
 /** How much of a video goes along in small. */
 const SMALL_SECONDS = 180;
 /** A request with more than this in it is refused. */

@@ -12,6 +12,8 @@ import { overlayLabel } from "@/lib/library/names";
 import { cn } from "@/lib/utils";
 import { themeOf } from "@/remotion/theme-of";
 import { currentFrame, pausePlayback, seekTo, stepBy } from "@/store/playback-store";
+import { useProjectStore } from "@/store/project-store";
+import { setUi, useUiStore } from "@/store/ui-store";
 import type { TimelineProject } from "@/types/timeline";
 
 const HEIGHT = 46;
@@ -43,7 +45,8 @@ export function TimeStrip({ project }: { project: TimelineProject }) {
     track.current?.setAttribute("aria-valuetext", formatClock(frame / fps));
   }, [total, fps]);
 
-  const frameAt = (x: number) => { const box = track.current!.getBoundingClientRect(); return Math.round(clamp((x - box.left) / box.width, 0, 1) * total); };
+  /** Of the version that is on right now, which is another one as soon as "Before" is left. */
+  const frameAt = (x: number) => { const box = track.current!.getBoundingClientRect(); const { durationInFrames: long } = useUiStore.getState().peek ?? useProjectStore.getState().project!; return Math.round(clamp((x - box.left) / box.width, 0, 1) * long); };
   const mark = (a: number, b: number) => {
     const [from, to] = a < b ? [a, b] : [b, a];
     if (to - from >= fps * 0.2) pointAt({ kind: "range", from: Math.round((from / fps) * 10) / 10, to: Math.round((to / fps) * 10) / 10 });
@@ -57,7 +60,12 @@ export function TimeStrip({ project }: { project: TimelineProject }) {
     pausePlayback();
     element.setPointerCapture(event.pointerId);
     const move = (e: globalThis.PointerEvent) => {
-      if (last === null && Math.abs(e.clientX - start.x) < SLACK) return;
+      if (last === null) {
+        if (Math.abs(e.clientX - start.x) < SLACK) return;
+        // What is marked is for the next change, and that is made to the newest version.
+        setUi({ peek: null });
+        start.frame = frameAt(start.x);
+      }
       last = frameAt(e.clientX);
       setMarking({ from: Math.min(start.frame, last), to: Math.max(start.frame, last) });
       seekTo(Math.min(total - 1, last));
@@ -84,7 +92,7 @@ export function TimeStrip({ project }: { project: TimelineProject }) {
     if (event.key === "Home") return seekTo(0);
     if (event.key === "End") return seekTo(total - 1);
     // Held with Shift, the arrows mark a stretch from where the playhead was.
-    if (event.shiftKey) anchor.current ??= currentFrame();
+    if (event.shiftKey) { setUi({ peek: null }); anchor.current ??= currentFrame(); }
     else anchor.current = null;
     stepBy(by * fps * (event.shiftKey ? 0.5 : 1));
     if (anchor.current !== null) mark(anchor.current, currentFrame());
@@ -96,7 +104,7 @@ export function TimeStrip({ project }: { project: TimelineProject }) {
       <div className="relative h-4 text-[0.6875rem] leading-4 text-muted-foreground" aria-hidden={chapters.length === 0}>
         {chapters.map((c) => {
           const room = ((c.to - c.from) / total) * width;
-          return room > 34 ? <button key={c.id} type="button" title={`${c.title}, ${formatClock(c.from / fps)}. Click to point at it`} onClick={() => { seekTo(c.from); pointAt({ kind: "item", track: "chapter", id: c.id, label: c.title }); }} className="absolute truncate rounded-sm pr-1.5 text-left outline-none hover:text-white focus-visible:ring-1 focus-visible:ring-ring" style={{ left: share(c.from), maxWidth: room }}>{c.title}</button> : null;
+          return room > 34 ? <button key={c.id} type="button" title={`${c.title}, ${formatClock(c.from / fps)}. Click to point at it`} onClick={() => { setUi({ peek: null }); seekTo(c.from); pointAt({ kind: "item", track: "chapter", id: c.id, label: c.title }); }} className="absolute truncate rounded-sm pr-1.5 text-left outline-none hover:text-white focus-visible:ring-1 focus-visible:ring-ring" style={{ left: share(c.from), maxWidth: room }}>{c.title}</button> : null;
         })}
       </div>
       <div ref={measure}>

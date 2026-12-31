@@ -12,6 +12,8 @@ import { ConversationSchema, MAX_MESSAGES, type Conversation } from "@/types/cha
 import { HighlightsResponseSchema } from "@/types/highlights";
 import { VoiceExampleSchema } from "@/types/voices";
 import { AiEditResponseSchema, TimelineProjectSchema, TranscribeResponseSchema, TranscriptWordSchema, type TimelineProject } from "@/types/timeline";
+import { mended } from "@/lib/mend";
+import { onOtherTab } from "@/store/other-tabs";
 
 /** How the edit came to be. Shown to the user, never undoable, never rendered. */
 export const EditOriginSchema = z.object({
@@ -158,8 +160,12 @@ export function travel(steps: number): void {
 export const undo = () => travel(-1);
 export const redo = () => travel(1);
 
+/** When the open edit was last read or written here, to notice that another tab has written it since. */
+let ours = 0;
+
 export function openProject(project: TimelineProject, origin: EditOrigin | null, chat: Conversation = NO_CHAT) {
   lastEdit = null;
+  ours = Date.now();
   useProjectStore.setState({ project, action: OPENED, change: null, origin, chat, savedAt: null, opening: false });
   useProjectStore.temporal.getState().clear();
 }
@@ -262,6 +268,7 @@ export function saveProject(thumb?: string): void {
   const { project, origin, chat } = useProjectStore.getState();
   if (!project) return;
   const now = Date.now();
+  ours = now;
   try {
     writeDoc(project.id, JSON.stringify({ project, origin, ...(chat !== NO_CHAT && { chat }) }), () => {
       const entries = listProjects();
@@ -278,10 +285,8 @@ export function saveProject(thumb?: string): void {
 }
 
 type Doc = z.infer<typeof DocSchema>;
-const readDoc = (raw: unknown): Doc | null => {
-  const saved = DocSchema.safeParse(raw);
-  return saved.success ? saved.data : null;
-};
+/** What was saved, with a number that is out of place put right. An edit is never lost over one. */
+const readDoc = (raw: unknown): Doc | null => mended(DocSchema, raw);
 export const readProject = (id: string): Doc | null => readDoc(parseStored(docKey(id)));
 
 /** The same for any edit, wherever it is kept. */
@@ -307,6 +312,25 @@ export async function copyProject(id: string): Promise<void> {
   const entries = listProjects();
   writeIndex([entryFor(project, Date.now(), entries.find((entry) => entry.id === id)?.thumb), ...entries]);
 }
+
+/**
+ * The same edit can be open in two tabs. The one that is not being worked in takes over what the other has saved, so
+ * that it never writes an older version over it. What was changed here and not saved yet comes first.
+ */
+onOtherTab([INDEX_KEY], () => {
+  const { project, savedAt } = useProjectStore.getState();
+  if (!project) return;
+  const entry = listProjects().find((e) => e.id === project.id);
+  if (!entry || entry.updatedAt <= ours) return;
+  const changed = savedAt === null && useProjectStore.temporal.getState().pastStates.length > 0;
+  if (changed) return;
+  void loadProject(project.id).then((saved) => {
+    const now = useProjectStore.getState();
+    if (!saved || now.project !== project) return;
+    openProject(saved.project, saved.origin, saved.chat);
+    useProjectStore.setState({ savedAt: entry.updatedAt });
+  });
+});
 
 /** Saves shortly after edits settle, and immediately when the page is hidden. */
 export function startAutosave(): () => void {

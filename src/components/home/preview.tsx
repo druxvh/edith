@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/bench/fields";
 import { PresetThumb } from "@/components/library/preset-thumb";
 import { RecipeThumb } from "@/components/library/thumbs";
+import { Holding } from "@/components/monitor/holding";
 import { sampleProject } from "@/data/sample-project";
 import { useElementSize } from "@/hooks/use-element-size";
 import { RECIPES } from "@/lib/library/recipes";
@@ -75,6 +76,7 @@ export function EditPreview({ project, still, poster, className, label }: { proj
       {ready ? (
         <div ref={picture} className="group/play absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden rounded-xl bg-black" style={{ width: Math.floor(width * fit), height: Math.floor(height * fit) }}>
           <Player ref={player} component={MainComposition} inputProps={inputProps} durationInFrames={durationInFrames} fps={fps} compositionWidth={width} compositionHeight={height} initialFrame={Math.min(still, durationInFrames - 1)} loop clickToPlay={false} style={{ width: "100%", height: "100%" }} />
+          <Holding player={player} />
           {/* eslint-disable-next-line @next/next/no-img-element -- a still of this app's own, shown for a moment */}
           {poster && !arrived && !started ? <img src={poster} alt="" className="absolute inset-0 size-full object-cover" /> : null}
           <button type="button" onClick={toggle} aria-label={playing ? `Pause ${label}` : `Play ${label}`} className="absolute inset-0 flex items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">

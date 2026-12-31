@@ -232,7 +232,7 @@ function checkFlashing(project: TimelineProject, found: Finding[], passed: strin
 /** Settings that are words but are never shown. */
 const NOT_SHOWN = new Set(["design", "layout", "font", "align", "background", "side", "mark", "arrow", "shape", "fit", "kind", "src", "imageSrc", "accentWord", "prefix", "suffix"]);
 /** Repeats of one phrase, or letters that are there to look at. Nobody reads them to the end. */
-const DRESSING = new Set(["text_rows", "turning_badge", "voice_visualiser", "news_bar", "code_window", "comment_stream", "post_stack", "headline_cuts", "phrase_match", "topic_bar", "logo_bug", "peeking_eyes", "letter_field"]);
+const DRESSING = new Set(["text_rows", "turning_badge", "voice_visualiser", "news_bar", "code_window", "comment_stream", "post_stack", "headline_cuts", "phrase_match", "topic_bar", "logo_bug", "peeking_eyes", "letter_field", "map_journey"]);
 /** Pages of which only a few words are meant to be read, and the settings that hold those. A word that keeps changing is watched. */
 const POINTS_AT: Record<string, readonly string[]> = { read_along: ["read"], web_search: ["query"], word_swap: ["before", "after"] };
 
@@ -268,6 +268,10 @@ export const readingTime = (words: number): number => 0.7 + words * 0.27;
 function checkGraphics(project: TimelineProject, found: Finding[], passed: string[]): void {
   const { fps } = project;
   const shown = project.overlays.filter((o) => { const layer = layerById(project, o.layer); return layer && isLayerOn(project, layer); });
+  for (const o of shown) {
+    if (o.type !== "motion" || o.props.kind !== "look_around" || o.props.params.photo) continue;
+    found.push({ id: `stand-in-${o.id}`, level: "problem", title: "A 360° view still has no photo", detail: "The drawn town in it only stands in until you choose one.", frame: o.startFrame, ref: { track: "overlay", id: o.id } });
+  }
   let hurried = false;
   const read = new Set<string>();
   for (const overlay of [...shown].sort((a, b) => a.startFrame - b.startFrame)) {

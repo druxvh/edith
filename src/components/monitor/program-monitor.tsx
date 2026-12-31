@@ -1,12 +1,13 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { Camera, ChevronFirst, ChevronLast, Crop, EyeOff, Frame, Grid3x3, Loader2, Maximize, MoreHorizontal, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type SyntheticEvent } from "react";
+import { Camera, ChevronFirst, ChevronLast, Crop, EyeOff, Frame, Grid3x3, Maximize, MoreHorizontal, Pause, Play, StepBack, StepForward, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { IconButton } from "@/components/bench/icon-button";
 import { exportStill } from "@/components/export/still";
 import { heldItem } from "@/components/library/drag";
 import { dragCaptions, dragOnCanvas, NO_GUIDES, type Guides } from "@/components/monitor/canvas-drag";
+import { FootageNotice, useFootage } from "@/components/monitor/footage";
 import { Holding } from "@/components/monitor/holding";
 import { HoverBox, TransformBox } from "@/components/monitor/transform-box";
 import { addFile, addGraphic, applyFix, applyLook, applyMotion, applyMove, applyStage, applyTransition, jumpToEdit, nudgeOnCanvas, reveal } from "@/components/studio/actions";
@@ -50,7 +51,7 @@ export function ProgramMonitor() {
   const player = useRef<PlayerRef>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const [stage, stageSize] = useElementSize<HTMLDivElement>();
-  const [footage, setFootage] = useState<"loading" | "ready" | "failed">(project.aRollSrc ? "loading" : "ready");
+  const [footage, told] = useFootage(project.aRollSrc);
   const [guides, setGuides] = useState<Guides>(NO_GUIDES);
   const [editing, setEditing] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -236,10 +237,7 @@ export function ProgramMonitor() {
                 }}
                 onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
                 onDrop={drop}
-                // Media events do not bubble, but they can be caught on the way down. The player also
-                // holds silent audio tags and card images, so only the video counts.
-                onLoadedDataCapture={(event: SyntheticEvent) => event.target instanceof HTMLVideoElement && setFootage("ready")}
-                onErrorCapture={(event: SyntheticEvent) => event.target instanceof HTMLVideoElement && !(event.target as HTMLElement).closest("[data-hit]") && setFootage("failed")}
+                {...told}
               >
                 <Player
                   ref={player}
@@ -267,17 +265,7 @@ export function ProgramMonitor() {
                     <span className="absolute top-1/2 left-1/2 h-px w-3 -translate-1/2 bg-white/60" />
                   </div>
                 ) : null}
-                {footage === "loading" ? (
-                  <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2.5 bg-black/80 text-white">
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                    Loading the clip
-                  </div>
-                ) : null}
-                {footage === "failed" ? (
-                  <p role="alert" className="pointer-events-none absolute inset-x-3 top-3 rounded-md bg-black/85 px-3 py-2 text-center text-xs text-pretty text-white ring-1 ring-white/20">
-                    The original clip could not be loaded, so only the graphics will play. Add it again from Home to make a new edit.
-                  </p>
-                ) : null}
+                <FootageNotice footage={footage} />
               </div>
               {hovered && !reframing ? <HoverBox key={hovered.id} id={hovered.id} name={shorten(overlayLabel(hovered))} canvas={canvas} scale={scale} /> : null}
               {overlay && !reframing ? <TransformBox key={overlay.id} overlay={overlay} canvas={canvas} scale={scale} onGuides={setGuides} editing={editing === overlay.id} onEditing={(on) => setEditing(on ? overlay.id : null)} /> : null}

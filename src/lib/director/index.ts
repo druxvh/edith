@@ -38,9 +38,9 @@ function withoutModel(transcript: TranscriptWord[], title: string | undefined, d
  */
 export async function directEdit(
   transcript: TranscriptWord[],
-  options: { title?: string; request?: DirectorRequest; brief: Brief; /** Fail loudly instead of falling back to rules. */ strict?: boolean; signal?: AbortSignal },
+  options: { title?: string; request?: DirectorRequest | null; brief: Brief; /** Fail loudly instead of falling back to rules. */ strict?: boolean; signal?: AbortSignal },
 ): Promise<Direction> {
-  const request = options.request ?? directorFromEnv();
+  const request = options.request === null ? null : (options.request ?? directorFromEnv());
   if (!request || transcript.length === 0) {
     if (options.strict) throw new ProviderError("Choose a model in Settings first.");
     return withoutModel(transcript, options.title, options.brief.density, []);

@@ -111,6 +111,13 @@ describe("the check of the video", () => {
     fixes({ ...p, overlays: [{ ...base, style: { surface: "#FFFFFF", text: "#EFEFEF" } }] }, "faint-");
   });
 
+  it("notices a 360° view that is still waiting for its photo", () => {
+    const sample = project();
+    const view = (photo: string) => ({ ...sample, overlays: [...sample.overlays, { id: "view", type: "motion", layer: sample.layers[0].id, startFrame: 0, durationInFrames: 200, placement: "center", props: { kind: "look_around", params: { photo } } } as OverlayBlock] });
+    expect(checkVideo(view("")).findings.some((f) => f.id === "stand-in-view")).toBe(true);
+    expect(checkVideo(view("/api/media/x.jpg")).findings.some((f) => f.id === "stand-in-view")).toBe(false);
+  });
+
   it("asks loud music to make way for the voice", () => {
     const p = project();
     const layer = p.layers.find((l) => l.kind === "sound")?.id ?? "music";

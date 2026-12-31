@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { useBufferState, useDelayRender, useRemotionEnvironment } from "remotion";
+import { useDelayRender, useRemotionEnvironment } from "remotion";
 import { QuietContext } from "./RealMap";
+import { useWaitFor } from "./waiting";
 
 /** Which way someone looks who stands in the middle of a 360° photo. */
 export interface Gaze {
@@ -94,22 +95,18 @@ function read(src: string): Promise<ImageBitmap> {
   return asked;
 }
 
-/** Keeps a player waiting. Where there is no player, as in the studio, there is nobody to keep waiting. */
-export function hold(delayPlayback: () => { unblock: () => void }): { unblock: () => void } | null {
-  try { return delayPlayback(); } catch { return null; }
-}
-
 export function Panorama({ src, gaze, covers = 360, size, colors, style }: { src: string; gaze: Gaze; /** How far round the photo goes, in degrees. */ covers?: number; size: { width: number; height: number }; /** For the drawn town that stands in until there is a photo: ground, sky, light. */ colors: [string, string, string]; style?: CSSProperties }) {
   const quiet = useContext(QuietContext);
   const { isRendering } = useRemotionEnvironment();
   const { delayRender, continueRender, cancelRender } = useDelayRender();
-  const { delayPlayback } = useBufferState();
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const scene = useRef<Scene | null>(null);
   /** Counts up with every new canvas, which knows nothing of the photo yet. */
   const [alive, setAlive] = useState(0);
   const [photo, setPhoto] = useState<{ src: string; ratio: number; on: number } | null>(null);
+  /** A photo that could not be read, which nobody should go on waiting for. */
+  const [lost, setLost] = useState<string | null>(null);
   const fine = isRendering ? 1.5 * window.devicePixelRatio : quiet ? 0.25 : 1;
 
   useLayoutEffect(() => {
@@ -129,8 +126,7 @@ export function Panorama({ src, gaze, covers = 360, size, colors, style }: { src
     if (!src || alive === 0) return;
     let live = true;
     const handle = isRendering ? delayRender("Loading a 360° photo", { timeoutInMilliseconds: 120_000 }) : null;
-    const held = isRendering ? null : hold(delayPlayback);
-    const done = () => { if (handle !== null) continueRender(handle); held?.unblock(); };
+    const done = () => { if (handle !== null) continueRender(handle); };
     read(src).then((picture) => {
       const made = scene.current;
       if (!live || !made) return;
@@ -144,13 +140,14 @@ export function Panorama({ src, gaze, covers = 360, size, colors, style }: { src
       const sharper = gl.getExtension("EXT_texture_filter_anisotropic");
       if (sharper) gl.texParameterf(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 8);
       setPhoto({ src, ratio: picture.width / picture.height, on: alive });
-    }).catch((error: unknown) => { if (isRendering) cancelRender(error instanceof Error ? error : new Error("The 360° photo could not be read.")); }).finally(done);
+    }).catch((error: unknown) => { if (isRendering) cancelRender(error instanceof Error ? error : new Error("The 360° photo could not be read.")); else if (live) setLost(src); }).finally(done);
     return () => { live = false; done(); };
-  }, [src, alive, isRendering, delayRender, continueRender, cancelRender, delayPlayback]);
+  }, [src, alive, isRendering, delayRender, continueRender, cancelRender]);
 
   const [low, high, paint] = colors;
   const { turn, tilt, fov, planet, lean = 0, nod = 0 } = gaze;
   const has = Boolean(src) && photo?.src === src && photo.on === alive;
+  useWaitFor(Boolean(src) && !has && lost !== src && !quiet);
   const [across, down] = [Math.max(2, Math.round(size.width * fine)), Math.max(2, Math.round(size.height * fine))];
   useLayoutEffect(() => {
     const made = scene.current;

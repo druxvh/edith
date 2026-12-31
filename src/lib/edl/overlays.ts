@@ -3,7 +3,7 @@ import { clipKeys, removeKey, setKey, shiftKeys, valueAt } from "./animate";
 import { byStart, MIN_BLOCK_FRAMES, nearestRoom, nearestStart, overlaps, trimBounds, type Edge } from "./blocks";
 import { addLayer, depthOf, DIRECTOR_LAYER, isBrandLayer, isLayerOn, isLocked, layerById, layersOf, roleOfType, videoLayer } from "./layers";
 import { clamp } from "./time";
-import { coversByItself } from "./visibility";
+import { coversByItself, isTalkedOver } from "./visibility";
 
 /**
  * Manual edits to graphics, as pure functions from project to project. Unlike the AI sanitizer
@@ -64,11 +64,15 @@ const defaultPlacement = (type: OverlayType) => (type === "lower_third" ? "left"
  *
  * A logo or a bar that a template keeps on is not in the way: a graphic goes behind it, so that it stays
  * in sight. Only what fills the whole picture goes in front, or the logo would be on it as well.
+ *
+ * A map or a 360° view stands in for the footage while the talk goes on, so it goes under the captions.
  */
 function layerInFront(project: TimelineProject, block: NewOverlay, from: number, to: number): { layer: string | null; index?: number } {
   const role = roleOfType(block.type);
   const covers = coversByItself(block);
-  const inFrontOfVideo = layersOf(project, "graphics").filter((layer) => depthOf(project, layer.id) < depthOf(project, videoLayer(project).id));
+  const captions = project.layers.findIndex((layer) => layer.kind === "captions");
+  const under = isTalkedOver(block) && captions !== -1;
+  const inFrontOfVideo = layersOf(project, "graphics").filter((layer) => depthOf(project, layer.id) < depthOf(project, videoLayer(project).id) && (!under || depthOf(project, layer.id) > captions));
   // Effects hide nothing, so what is added goes behind them and they work on it as well.
   const frontmost = inFrontOfVideo.findIndex((layer) => onLayer(project, layer.id).some((o) => o.type !== "adjustment" && (covers || !(o.lasts && o.template)) && overlaps(o, from, to)));
   const open = inFrontOfVideo
@@ -76,6 +80,7 @@ function layerInFront(project: TimelineProject, block: NewOverlay, from: number,
     // The director's layer is replaced when it directs again, so hand-placed work stays off it.
     .filter((layer) => !layer.locked && isLayerOn(project, layer) && layer.id !== DIRECTOR_LAYER && !isBrandLayer(layer) && layer.name !== (covers ? undefined : FULL_SCREEN) && (!layer.role || layer.role === role));
   const layer = (open.findLast((l) => role && l.role === role) ?? open.at(-1))?.id ?? null;
+  if (under) return { layer, index: captions + 1 };
   const branded = inFrontOfVideo.slice(0, Math.max(0, frontmost)).some(isBrandLayer);
   return { layer, index: branded && !covers ? depthOf(project, inFrontOfVideo[frontmost].id) : undefined };
 }
@@ -111,7 +116,7 @@ export function addOverlay(project: TimelineProject, block: NewOverlay | Overlay
   if (open) return place(project, open, spot);
 
   const newLayer = options.newLayer ?? `layer-${id}`;
-  const grown = addLayer(project, "graphics", newLayer, { index, ...(project.layers.some(isBrandLayer) && coversByItself(template) && { name: FULL_SCREEN }) });
+  const grown = addLayer(project, "graphics", newLayer, { index, ...(isTalkedOver(template) ? { name: "Maps" } : project.layers.some(isBrandLayer) && coversByItself(template) && { name: FULL_SCREEN }) });
   if (grown !== project) return place(grown, newLayer, spot);
   // Out of layers. Better a little early or late than not at all.
   for (const layer of layersOf(project, "graphics")) {

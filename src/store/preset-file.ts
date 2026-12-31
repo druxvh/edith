@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { uploadFile } from "@/lib/client/api";
+import { mended } from "@/lib/mend";
 
 /** Presets as files, to keep them or to hand them to someone else. Pictures and sounds of the app travel inside. */
 const FileSchema = z.object({ edith: z.string(), version: z.literal(1), files: z.record(z.string(), z.string()) }).loose();
@@ -26,7 +27,7 @@ export async function packPreset(kind: string, value: unknown): Promise<Blob> {
 /** Reads such a file and stores what is in it. Null when it holds something else. */
 export async function unpackPreset<S extends z.ZodType>(kind: string, schema: S, file: Blob): Promise<z.output<S> | null> {
   const parsed = FileSchema.safeParse(await file.text().then(JSON.parse).catch(() => null));
-  if (!parsed.success || parsed.data.edith !== kind || !schema.safeParse(parsed.data[kind]).success) return null;
+  if (!parsed.success || parsed.data.edith !== kind || !mended(schema, parsed.data[kind])) return null;
   let text = JSON.stringify(parsed.data[kind]);
   for (const [address, data] of Object.entries(parsed.data.files)) {
     if (!data.startsWith("data:")) continue;
@@ -34,5 +35,5 @@ export async function unpackPreset<S extends z.ZodType>(kind: string, schema: S,
     const stored = await uploadFile(new File([blob], address.split("/").pop() ?? "file", { type: blob.type }));
     text = text.split(address).join(stored);
   }
-  return schema.parse(JSON.parse(text));
+  return mended(schema, JSON.parse(text));
 }

@@ -8,6 +8,7 @@ import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
 import { isStill } from "../lib/edl/segments";
 import { resolveTransitions } from "../lib/edl/transitions";
 import { quietsCaptions } from "../lib/edl/visibility";
+import { inkOnMap, type MapBase } from "./maps/style";
 import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
 import { buildClips } from "./clips";
 import { CanvasReset, canvasStyle } from "./canvas";
@@ -34,7 +35,7 @@ const NO_AUDIO: AudioBlock[] = [];
 
 /** A look with a light ground needs dark words where they stand on it instead of on the picture. */
 const LIGHT_GROUNDS = new Set(["look", "grid", "dots", "waves"]);
-function CaptionLayer({ captions, covering, style, speakers, cues, opens, light }: { captions: CaptionBlock[]; covering: OverlayBlock[]; style?: CaptionOverride; speakers?: Speaker[]; cues: Cue[]; opens: [number, number][]; light: boolean }) {
+function CaptionLayer({ captions, covering, maps, style, speakers, cues, opens, light }: { captions: CaptionBlock[]; covering: OverlayBlock[]; /** Maps that lie under the words for a while. */ maps: OverlayOf<"motion">[]; style?: CaptionOverride; speakers?: Speaker[]; cues: Cue[]; opens: [number, number][]; light: boolean }) {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
   const { palette } = useTheme();
@@ -44,7 +45,9 @@ function CaptionLayer({ captions, covering, style, speakers, cues, opens, light 
   /** Whether the usual place of the captions is outside the picture in a layout. */
   const line = style?.position ?? (height > width ? 0.85 : 0.9);
   const below = (stage: Cue["stage"]) => { const { x, y, w, h } = stagePose(stage, width, height); return line > y + h || line < y || x > 0.5 || x + w < 0.5; };
-  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, to) => (isScrap(covering, from, to, frame, fps) ? null : placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height, below))} />;
+  const onMap = (from: number, to: number) => { const map = maps.find((o) => (from + to) / 2 >= o.startFrame && (from + to) / 2 < o.startFrame + o.durationInFrames); return map && inkOnMap((map.props.params.map as MapBase | undefined) ?? "satellite", palette); };
+  const place = (from: number, to: number) => { const ink = onMap(from, to); return ink ? { beside: { from: 0, to: 1, ink } } : placeAt(cues, from, to, light ? palette.text : undefined, opens, width > height, below); };
+  return <KineticCaptions captions={captions} override={style} speakers={speakers} placeAt={(from, to) => (isScrap(covering, from, to, frame, fps) ? null : place(from, to))} />;
 }
 
 /** The same footage, soft and enlarged, filling what the picture leaves empty. */
@@ -101,6 +104,7 @@ export function MainComposition({ project }: MainCompositionProps) {
     return new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id && !riding.has(o))]));
   }, [layers, visible, riders]);
   const covering = useMemo(() => visible.filter(quietsCaptions), [visible]);
+  const maps = useMemo(() => visible.filter((o): o is OverlayOf<"motion"> => o.type === "motion" && o.props.kind === "map_journey"), [visible]);
   const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
   const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
   const { markers, durationInFrames } = project;
@@ -149,7 +153,7 @@ export function MainComposition({ project }: MainCompositionProps) {
           })}
           {layers.map((layer, depth) =>
             layer.kind === "captions" && on.has(layer.id) ? (
-              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><LayerEffects effects={layer.effects}><CaptionLayer captions={captions} covering={covering} style={project.captionStyle} speakers={project.speakers} cues={halves} opens={opens} light={LIGHT_GROUNDS.has(backdrop) && lightness(theme.palette.background) > 0.55} /></LayerEffects></AbsoluteFill>
+              <AbsoluteFill key={layer.id} style={layerStyle(layer, depth)}><LayerEffects effects={layer.effects}><CaptionLayer captions={captions} covering={covering} maps={maps} style={project.captionStyle} speakers={project.speakers} cues={halves} opens={opens} light={LIGHT_GROUNDS.has(backdrop) && lightness(theme.palette.background) > 0.55} /></LayerEffects></AbsoluteFill>
             ) : null,
           )}
           <MemoSoundTrack audio={audible} captions={captions} layers={layers} voiceMuted={voiceMuted} chapters={starts} />

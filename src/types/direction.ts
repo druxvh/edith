@@ -158,7 +158,7 @@ export const linkOf = (id: string): string => `https://www.youtube.com/watch?v=$
 export const StudyRequestSchema = z.object({
   references: z.array(z.object({ id: z.string().min(1).max(80), kind: z.enum(REFERENCE_KINDS), name: z.string().max(160), src: z.string().max(300) })).min(1).max(MAX_REFERENCES),
   /** Who looks at them. Left out, they are only measured. */
-  look: DirectorRequestSchema.optional(),
+  look: DirectorRequestSchema.nullish(),
   /** What they are after. Everything when left out. */
   parts: z.array(PartSchema).min(1).optional(),
 });

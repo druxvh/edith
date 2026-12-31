@@ -2,13 +2,14 @@
 
 import { create } from "zustand";
 import { pictureMaker, voiceMaker } from "@/components/settings/makers";
+import type { DirectorRequest } from "@/lib/ai/providers";
 import { applyChange, isRefusal, type Done, type Env } from "@/lib/chat/apply";
 import { Unusable } from "@/lib/chat/settings";
 import { describeProject, stamp } from "@/lib/chat/context";
 import { nameOf, namesOf } from "@/lib/chat/moments";
 import { readChange } from "@/lib/chat/read";
 import { EXAMPLES, understand } from "@/lib/chat/rules";
-import { converse, findPlaces, makePicture, makeSound } from "@/lib/client/api";
+import { converse, findPlaces, makePicture, makeSound, serverStatus } from "@/lib/client/api";
 import { footageOf } from "@/lib/client/footage";
 import { followDirection } from "@/lib/direction/apply";
 import type { Still } from "@/lib/direction/stills";
@@ -23,7 +24,7 @@ import { say } from "@/store/announcer";
 import { currentFrame, pausePlayback, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
 import { editProject, undo, updateChat, updateOrigin, useProjectStore } from "@/store/project-store";
 import { directionById, useDirections } from "@/store/direction-store";
-import { hasKey, requestFor, useSettings } from "@/store/settings-store";
+import { requestFor, useSettings } from "@/store/settings-store";
 import { useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
 import type { Change, Mention, Message, Step } from "@/types/chat";
@@ -57,8 +58,27 @@ export const versionBefore = (id: string): TimelineProject | undefined => before
 let running: AbortController | null = null;
 export function stop(): void { running?.abort(); }
 
-/** Whether there is a model to talk to. Without one, the built-in rules answer. */
-export const hasModel = (): boolean => requestFor("chat") !== undefined || hasKey("anthropic");
+/**
+ * Leaves the open edit. An answer that is still being written stops, because its changes would land in whichever edit
+ * comes next, and what was being said or pointed at stays behind.
+ */
+export function leaveChat(): void {
+  const { busy } = useChat.getState();
+  if (busy) patch(busy, (m) => ({ ...m, text: m.text || "Stopped, because you left this edit." }));
+  stop();
+  running = null;
+  before.clear();
+  useChat.setState({ busy: null, doing: "", fresh: [], pointing: [], draft: "" });
+}
+
+/** Who answers, or null for the built-in rules. Right after the page has opened, the server has to be asked first what it can do by itself. */
+async function answering(): Promise<DirectorRequest | null> {
+  const known = requestFor("chat");
+  if (known !== undefined) return known;
+  const server = await serverStatus().catch(() => null);
+  if (server) useSettings.setState({ server });
+  return requestFor("chat") ?? null;
+}
 
 /* ------------------------------------------------------------------ */
 /* Pointing                                                            */
@@ -204,20 +224,25 @@ export async function send(text: string, mentions: Mention[] = useChat.getState(
   const { project: base, chat } = useProjectStore.getState();
   if (!request || !base || useChat.getState().busy) return;
   pausePlayback();
+  // Whatever happens now happens to the newest version, so that is what has to be on screen.
+  setUi({ peek: null });
   const controller = new AbortController();
   const { signal } = controller;
   running = controller;
   const [asked, id] = [newId("said"), newId("answer")];
-  const director = requestFor("chat");
-  const model = hasModel() ? (director?.model ?? useSettings.getState().server?.defaultModel ?? null) : null;
   const label = `Asked Edith: “${shorten(request, 48)}”`;
   add({ id: asked, by: "person", text: request, ...(mentions.length > 0 && { mentions }), at: Date.now() });
-  add({ id, by: "edith", text: "", model, at: Date.now() });
+  add({ id, by: "edith", text: "", at: Date.now() });
   before.set(id, base);
-  useChat.setState({ busy: id, doing: model ? "Reading the video" : "Thinking", fresh: [], pointing: [], draft: "" });
+  // A suggestion that was clicked is no reason to throw away what is being written.
+  useChat.setState((s) => ({ busy: id, doing: "Thinking", fresh: [], pointing: [], draft: s.draft.trim() === request ? "" : s.draft }));
 
   try {
-    if (model === null) await byRules(id, request, mentions, label, signal);
+    const director = await answering();
+    signal.throwIfAborted();
+    patch(id, (m) => ({ ...m, model: director?.model ?? null }));
+    if (director) useChat.setState({ doing: "Reading the video" });
+    if (!director) await byRules(id, request, mentions, label, signal);
     else await byModel(id, request, mentions, label, { history: historyFor(chat.messages), director }, signal);
     showResult(id);
     const steps = useProjectStore.getState().chat.messages.find((m) => m.id === id)?.steps?.filter((s) => !s.problem).length ?? 0;
@@ -226,8 +251,9 @@ export async function send(text: string, mentions: Mention[] = useChat.getState(
     if (signal.aborted) patch(id, (m) => ({ ...m, text: m.text || "Stopped." }));
     else patch(id, (m) => ({ ...m, error: error instanceof Error ? error.message : "That did not work. Try again." }));
   } finally {
+    // By now another edit may be open, with an answer of its own on the way.
     if (running === controller) running = null;
-    useChat.setState({ busy: null, doing: "" });
+    if (useChat.getState().busy === id) useChat.setState({ busy: null, doing: "" });
     setTimeout(() => useChat.getState().busy === null && useChat.setState({ fresh: [] }), 6000);
   }
 }
@@ -263,10 +289,10 @@ async function byRules(id: string, request: string, mentions: Mention[], label: 
   patch(id, (m) => ({ ...m, text: problems.length > 0 && !(m.steps?.length) ? problems[0] : understood.say, ideas: understood.ideas }));
 }
 
-async function byModel(id: string, request: string, mentions: Mention[], label: string, { history, director }: { history: { by: "person" | "edith"; text: string }[]; director: ReturnType<typeof requestFor> }, signal: AbortSignal): Promise<void> {
+async function byModel(id: string, request: string, mentions: Mention[], label: string, { history, director }: { history: { by: "person" | "edith"; text: string }[]; director: DirectorRequest }, signal: AbortSignal): Promise<void> {
   const { chat } = useProjectStore.getState();
   const can = { picture: pictureMaker() !== null, say: voiceMaker() !== null };
-  const local = director?.provider === "ollama" || director?.provider === "custom";
+  const local = director.provider === "ollama" || director.provider === "custom";
   const failed: { change: unknown; problem: string }[] = [];
 
   /** One round of asking. The second one is only about what went wrong in the first. */
@@ -284,7 +310,7 @@ async function byModel(id: string, request: string, mentions: Mention[], label: 
         await pause(220, signal);
       }).catch((error: unknown) => { problem ??= error; });
     };
-    await converse({ context, history: first ? history : [...history, { by: "person", text: request }], message, can, templates: useTemplates.getState().templates.map((t) => t.name), directions: directionsFor().map((d) => d.name), careful: useChat.getState().careful, ...(director && { director }) }, (line) => {
+    await converse({ context, history: first ? history : [...history, { by: "person", text: request }], message, can, templates: useTemplates.getState().templates.map((t) => t.name), directions: directionsFor().map((d) => d.name), careful: useChat.getState().careful, director }, (line) => {
       switch (line.type) {
         case "thinking": useChat.setState({ doing: "Thinking it through" }); break;
         case "saying": if (first) patch(id, (m) => ({ ...m, text: line.text })); break;
@@ -301,14 +327,14 @@ async function byModel(id: string, request: string, mentions: Mention[], label: 
   };
 
   await round(request, true);
-  if (failed.length > 0 && director?.provider !== "ollama") {
+  if (failed.length > 0 && director.provider !== "ollama") {
     const wrong = failed.splice(0);
+    const made = () => (useProjectStore.getState().chat.messages.find((m) => m.id === id)?.steps ?? []).filter((s) => !s.problem).length;
+    const had = made();
     useChat.setState({ doing: "Putting something right" });
     await round(`These changes could not be made:\n${wrong.map(({ change, problem }) => `${JSON.stringify(change).slice(0, 500)}\nbecause: ${problem}`).join("\n")}\nThe others were made, and the video above shows them. Write only the lines that put this right, or a "say" on its own if it cannot be done.`, false).catch((error: unknown) => { if (signal.aborted) throw error; });
-    // What was put right needs no apology. What was not is said plainly.
-    const made = useProjectStore.getState().chat.messages.find((m) => m.id === id)?.steps?.length ?? 0;
-    if (failed.length === 0 && made > 0) return;
-    if (failed.length === 0) failed.push(...wrong);
+    // What was put right needs no apology. What was not is said plainly, also when the second try had nothing to offer.
+    if (made() === had && failed.length === 0) failed.push(...wrong);
   }
   for (const { problem } of failed.slice(0, 6)) step(id, { label: "One change was not made", problem });
 }

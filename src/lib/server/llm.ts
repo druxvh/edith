@@ -10,6 +10,7 @@ import { readJson, toPlan, type ParsedPlan } from "../director/parse-plan";
 import { AiMomentsSchema, type AiMoments } from "../highlights/ask-schema";
 import { AiEditPlanSchema } from "../../types/timeline";
 import { endpointOf, explain, getJson, keyOf, localModelsAllowed, logFailure, ProviderError, requireKey, serverStatus, statusMessage } from "./connect";
+import { patientFetch } from "./patient";
 
 export { ProviderError, localModelsAllowed, serverStatus };
 
@@ -81,6 +82,8 @@ export function modelFor(request: DirectorRequest): LanguageModel {
         name: request.provider,
         baseURL: endpointOf(request),
         apiKey: info.needsKey ? requireKey(request) : keyOf(request),
+        // A server at home may need its time.
+        ...(info.local && { fetch: patientFetch }),
       })(request.model);
   }
 }
@@ -91,7 +94,7 @@ interface OllamaTurn { role: string; content: string; images?: string[] }
 async function* ollamaPieces(request: DirectorRequest, messages: OllamaTurn[], format: unknown, signal: AbortSignal): AsyncGenerator<string> {
   // A picture takes about as much room as a page of text.
   const needed = Math.ceil(messages.reduce((sum, m) => sum + m.content.length, 0) / 3) + messages.reduce((sum, m) => sum + (m.images?.length ?? 0), 0) * 1_400 + 5_000;
-  const response = await fetch(`${endpointOf(request)}/api/chat`, {
+  const response = await patientFetch(`${endpointOf(request)}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     redirect: "error",

@@ -1,12 +1,14 @@
 import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { IDENTITY, transformAt } from "../../lib/edl/edit";
+import { isTalkedOver } from "../../lib/edl/visibility";
 import type { OverlayBlock, Param, Placement } from "../../types/timeline";
 import { EffectDefs, useGraphicEffects } from "../effects/stack";
 import { motionStyles } from "../fx/motion";
 import { graphicDef, graphicParams } from "../graphics";
 import { BlockStartProvider, useVoiceAt } from "../graphics/kit";
 import { isFillGraphic } from "../graphics/layout";
+import { AHEAD_SECONDS } from "../maps/waiting";
 import { BlockMotionProvider, joinStyles, type BlockMotion } from "../motion";
 import { StyledTheme, UnitScale, useCanvas } from "../theme";
 import { AnimatedBarChart } from "./AnimatedBarChart";
@@ -182,7 +184,7 @@ export const MemoOverlayFrame = memo(OverlayFrame);
 export function OverlayLayer({ overlays }: { overlays: OverlayBlock[] }) {
   const { fps } = useVideoConfig();
   return overlays.map((overlay) => (
-    <Sequence key={overlay.id} from={overlay.startFrame} durationInFrames={overlay.durationInFrames} name={overlay.type} premountFor={fps}>
+    <Sequence key={overlay.id} from={overlay.startFrame} durationInFrames={overlay.durationInFrames} name={overlay.type} premountFor={fps * (isTalkedOver(overlay) ? AHEAD_SECONDS : 1)}>
       <MemoOverlayFrame overlay={overlay} />
     </Sequence>
   ));

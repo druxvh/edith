@@ -21,6 +21,7 @@ import { useDirections } from "@/store/direction-store";
 import { useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
 import type { Pace } from "@/types/timeline";
+import type { DENSITIES } from "@/lib/ai/providers";
 
 export type Stage = "upload" | "model" | "transcribe" | "choose" | "direct" | "open";
 export interface Job {
@@ -41,6 +42,8 @@ export interface EditSettings {
   template: string | null;
   /** The direction it is edited in, or null for none. */
   direction: string | null;
+  /** How many graphics, when that is to be something else than the direction asks for. */
+  amount: "none" | (typeof DENSITIES)[number] | null;
 }
 
 /** Lengths worth offering for a recording: only ones that are clearly shorter. */
@@ -64,6 +67,8 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
   const templates = useTemplates((s) => s.templates);
   const directions = useDirections((s) => s.directions);
   const direction = directions.find((d) => d.id === settings.direction);
+  /** How many graphics the direction asks for, unless that part of it is switched off. */
+  const asked = direction?.parts.includes("graphics") ? direction.manual.graphics.amount : null;
   const lengths = lengthsFor(clip.durationInSeconds);
   const ids = { title: useId(), notes: useId() };
   return (
@@ -79,7 +84,7 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
           <Field label="Name" htmlFor={ids.title}><Input id={ids.title} value={settings.title} maxLength={80} placeholder="Untitled edit" onChange={(event) => onSettings({ title: event.target.value })} /></Field>
           <SelectRow label="Template" value={settings.template ?? "none"} options={[{ value: "none", label: "None" }, ...templates.map((t) => ({ value: t.id, label: t.name })), { value: "new", label: "Make a new one…" }]} onChange={(value) => (value === "new" ? newTemplate() : onSettings({ template: value === "none" ? null : value }))} />
           <div>
-            <SelectRow label="Direction" value={direction?.id ?? "none"} options={[{ value: "none", label: "None" }, ...directions.map((d) => ({ value: d.id, label: d.name })), { value: "new", label: "Study a reference…" }]} onChange={(value) => (value === "new" ? studyFiles() : onSettings({ direction: value === "none" ? null : value }))} />
+            <SelectRow label="Direction" value={direction?.id ?? "none"} options={[{ value: "none", label: "None" }, ...directions.map((d) => ({ value: d.id, label: d.name })), { value: "new", label: "Study a reference…" }]} onChange={(value) => (value === "new" ? studyFiles() : onSettings({ direction: value === "none" ? null : value, amount: null }))} />
             {direction ? <p className="mt-1.5 line-clamp-3 text-xs text-pretty text-muted-foreground">{direction.summary}</p> : null}
           </div>
           {lengths.length > 0 ? (
@@ -92,12 +97,12 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
             <Segmented label="Shape of the video" value={settings.aspect} onChange={(aspect) => onSettings({ aspect })} options={(Object.keys(ASPECTS) as AspectRatio[]).map((value) => ({ value, label: value }))} />
           </Field>
           {clip.kind === "upload" ? <Listener /> : null}
-          <Field label="Graphics" hint={direction ? "As many as the direction asks for." : undefined}>
+          <Field label="Graphics" hint={asked !== null && settings.amount === null ? "As many as the direction asks for." : undefined}>
             <Segmented
               label="Graphics"
-              value={direction ? direction.manual.graphics.amount : settings.graphics ? brief.density : "none"}
+              value={settings.amount ?? asked ?? (settings.graphics ? brief.density : "none")}
               onChange={(value) => {
-                if (direction) return;
+                if (asked !== null) return onSettings({ amount: value });
                 onSettings({ graphics: value !== "none" });
                 if (value !== "none") updateSettings({ brief: { ...brief, density: value } });
               }}
@@ -112,7 +117,7 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
           ) : null}
           <Switch label="Cut long pauses" checked={cut.pauses} onChange={(pauses) => updateSettings({ cut: { ...cut, pauses } })} />
           <Switch label="Cut filler words" checked={cut.fillers} onChange={(fillers) => updateSettings({ cut: { ...cut, fillers } })} />
-          {(cut.pauses || cut.fillers) && !direction ? <PaceField /> : null}
+          {(cut.pauses || cut.fillers) && !direction?.parts.includes("rhythm") ? <PaceField /> : null}
         </fieldset>
       </div>
       <div className="shrink-0 border-t p-4">

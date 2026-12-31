@@ -14,13 +14,15 @@ import { useElementSize } from "@/hooks/use-element-size";
 import { chapterList } from "@/lib/edl/chapters";
 import { formatClock, formatTimecode } from "@/lib/edl/time";
 import { toSrt, toTranscript, toVtt } from "@/lib/edl/srt";
+import { shorten } from "@/lib/library/names";
 import { MainComposition } from "@/remotion/MainComposition";
 import { mapKeys } from "@/remotion/maps/keys";
 import { getPreset } from "@/remotion/presets";
 import { currentFrame, seekTo } from "@/store/playback-store";
+import { markOf, setExport, useExport } from "@/store/export-store";
 import { useProjectStore } from "@/store/project-store";
 import { setUi } from "@/store/ui-store";
-import type { RenderOptions, TimelineProject } from "@/types/timeline";
+import type { RenderOptions } from "@/types/timeline";
 
 const StatusSchema = z.object({
   status: z.enum(["preparing", "rendering", "done", "error", "cancelled"]),
@@ -28,20 +30,6 @@ const StatusSchema = z.object({
   error: z.string().nullish(),
   note: z.string().nullish(),
 });
-interface Render {
-  id: string;
-  /** The exact project being rendered, to tell when the file has fallen behind the edit. */
-  project: TimelineProject;
-  options: RenderOptions;
-  startedAt: number;
-  status: z.infer<typeof StatusSchema>["status"];
-  progress: number;
-  /** Seconds to go, once there is enough progress to guess from. */
-  left: number | null;
-  /** Something to know about the finished video. */
-  note?: string | null;
-}
-
 const POLL_MS = 600;
 const SIZES: { value: RenderOptions["shortSide"]; label: string }[] = [
   { value: 720, label: "720p" },
@@ -52,76 +40,79 @@ const SIZES: { value: RenderOptions["shortSide"]; label: string }[] = [
 /** Rough bytes per pixel per frame for each quality, from renders of the sample clip. */
 const DENSITY = { draft: 0.0028, standard: 0.0058, high: 0.0105 } as const;
 
-/** Kept outside the component so leaving Export for a moment does not lose a running render. */
-let running: Render | null = null;
-
 export function ExportView() {
   const project = useProjectStore((state) => state.project)!;
-  const [render, setRenderState] = useState<Render | null>(running);
+  const made = useExport((state) => state.render);
+  /** The one of this edit. Another one that is on its way only means waiting. */
+  const render = made?.edit === project.id ? made : null;
+  const other = made && !render && (made.status === "preparing" || made.status === "rendering") ? made : null;
   const [options, setOptions] = useState<RenderOptions>({ shortSide: 1080, quality: "standard" });
   const [error, setError] = useState<string | null>(null);
   const [frame, setFrame] = useState(currentFrame);
   const [stage, size] = useElementSize<HTMLDivElement>();
   const inputProps = useMemo(() => ({ project }), [project]);
-  const setRender = (next: Render | null | ((current: Render | null) => Render | null)) =>
-    setRenderState((current) => (running = typeof next === "function" ? next(current) : next));
-
   const { width, height, fps, durationInFrames } = project;
   const chapters = useMemo(() => chapterList(project), [project]);
   const active = render?.status === "preparing" || render?.status === "rendering";
-  const id = render?.id;
+  const watched = made?.status === "preparing" || made?.status === "rendering" ? made.id : undefined;
   const factor = options.shortSide / Math.min(width, height);
   const output = { width: Math.round(width * factor), height: Math.round(height * factor) };
   const megabytes = (output.width * output.height * durationInFrames * DENSITY[options.quality]) / 1e6;
   const fit = size ? Math.min(size.width / width, size.height / height) : 0;
 
   useEffect(() => {
-    if (!id || !active) return;
+    if (!watched) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let missed = 0;
+    const over = (message: string | null) => { setExport((now) => (now?.id === watched ? null : now)); setError(message); };
     const poll = async () => {
-      try {
-        const response = await fetch(`/api/render/${id}`);
-        if (stopped) return;
-        if (!response.ok) throw new Error("The server lost track of this export. Start it again.");
-        const status = StatusSchema.parse(await response.json());
-        if (stopped) return;
-        if (status.status === "error") throw new Error(status.error ?? "The render failed.");
-        setRender((current) => (current?.id === id ? { ...current, status: status.status, progress: status.progress, note: status.note, left: status.progress > 0.08 ? ((Date.now() - current.startedAt) / 1000 / status.progress) * (1 - status.progress) : null } : current));
-        timer = setTimeout(poll, POLL_MS);
-      } catch (cause) {
-        if (stopped) return;
-        setRender(null);
-        setError(cause instanceof Error ? cause.message : "The export stopped.");
+      const response = await fetch(`/api/render/${watched}`).catch(() => null);
+      if (stopped) return;
+      // One that was started before this page was loaded may be long gone. Nobody has to hear about that.
+      if (response?.status === 404) return over(useExport.getState().render?.found ? null : "The server lost track of this export. Start it again.");
+      const status = response?.ok ? StatusSchema.safeParse(await response.json().catch(() => null)).data : undefined;
+      if (stopped) return;
+      if (!status) {
+        // The export goes on without anyone asking, so a question that got lost is asked again.
+        missed += 1;
+        timer = setTimeout(poll, Math.min(8000, POLL_MS * 2 ** missed));
+        return;
       }
+      missed = 0;
+      if (status.status === "error") return over(status.error ?? "The render failed.");
+      setExport((now) => (now?.id === watched ? { ...now, found: false, status: status.status, progress: status.progress, note: status.note, left: status.progress > 0.08 ? ((Date.now() - now.startedAt) / 1000 / status.progress) * (1 - status.progress) : null } : now));
+      timer = setTimeout(poll, POLL_MS);
     };
     void poll();
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [id, active]);
+  }, [watched]);
 
   const start = async () => {
     setError(null);
-    setRender({ id: "", project, options, startedAt: Date.now(), status: "preparing", progress: 0, left: null });
+    const begun = { edit: project.id, title: project.title, mark: markOf(project), options, startedAt: Date.now(), status: "preparing" as const, progress: 0, left: null };
+    setExport({ id: "", ...begun });
     try {
       const response = await fetch("/api/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, options, maps: mapKeys() }) });
       const body = await response.json();
       if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error : "The export could not start.");
-      setRender({ id: z.string().parse(body.id), project, options, startedAt: Date.now(), status: "preparing", progress: 0, left: null });
+      setExport({ id: z.string().parse(body.id), ...begun });
     } catch (cause) {
-      setRender(null);
+      setExport(null);
       setError(cause instanceof Error ? cause.message : "The export could not start.");
     }
   };
   const cancel = () => {
-    if (render?.id) void fetch(`/api/render/${render.id}`, { method: "DELETE" });
-    setRender(null);
+    if (made?.id) void fetch(`/api/render/${made.id}`, { method: "DELETE" });
+    setExport(null);
   };
 
   const done = render?.status === "done";
-  const stale = done && (render.project !== project || render.options.shortSide !== options.shortSide || render.options.quality !== options.quality);
+  const mark = useMemo(() => (done ? markOf(project) : ""), [done, project]);
+  const stale = done && (render.mark !== mark || render.options.shortSide !== options.shortSide || render.options.quality !== options.quality);
   const percent = Math.round((render?.progress ?? 0) * 100);
   const left = render?.left;
   const href = render ? `/api/render/${render.id}/file?name=${encodeURIComponent(project.title)}` : "";
@@ -144,7 +135,12 @@ export function ExportView() {
               <dt className="text-muted-foreground">Size</dt><dd className="tabular">About {megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB</dd>
             </dl>
 
-            {active ? (
+            {other ? (
+              <div className="rounded-lg bg-white/5 p-3" role="status">
+                <p className="text-pretty">“{shorten(other.title, 40)}” is being exported, {Math.round(other.progress * 100)}% done. There is one at a time.</p>
+                <Button variant="outline" size="sm" className="mt-2.5" onClick={cancel}>Stop that one</Button>
+              </div>
+            ) : active ? (
               <div aria-live="polite">
                 <div role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Render progress" className="h-1.5 overflow-hidden rounded-full bg-black">
                   <div className="h-full rounded-full bg-value transition-[width] duration-500" style={{ width: `${percent}%` }} />

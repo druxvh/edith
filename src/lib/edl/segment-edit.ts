@@ -3,7 +3,7 @@ import { MAX_SPEED, MIN_SPEED } from "../../types/timeline";
 import { clipKeys, scaleKeys, shiftKeys } from "./animate";
 import { splitSegments } from "./applyPlan";
 import { byStart, settleLayers, type Edge } from "./blocks";
-import { buildCaptions } from "./captions";
+import { buildCaptions, speakersIn, weaveCaptions } from "./captions";
 import { patchSegment } from "./overlays";
 import { keepLasting } from "./lasting";
 import { DEFAULT_FOCUS, follower, isStill, makeStill, packSegments, segmentAt, segmentEnd, sourceEnd, sourceSpan, sourceToTimeline, speedOf, timelineToSource, totalDuration } from "./segments";
@@ -397,17 +397,6 @@ export function restoreSource(project: TimelineProject, words: TranscriptWord[],
     return !word.isFiller && holes.some((hole) => at >= hole.from && at < hole.to);
   });
   if (revived.length === 0) return next;
-  const taken = new Set(next.captions.map((c) => c.id));
-  const added = buildCaptions(revived, next.aRollSegments, fps)
-    .map((caption) => ({ ...caption, id: `cap-r${from}-${caption.id}` }))
-    .filter((caption) => !taken.has(caption.id));
-  const captions = [...next.captions, ...added].sort(byStart);
-  return {
-    ...next,
-    captions: captions.flatMap((caption, i) => {
-      const ceiling = captions[i + 1]?.startFrame ?? next.durationInFrames;
-      const durationInFrames = Math.min(caption.durationInFrames, ceiling - caption.startFrame);
-      return durationInFrames > 0 ? [{ ...caption, durationInFrames, words: caption.words.map((w) => ({ ...w, to: Math.max(w.from + 1, Math.min(w.to, durationInFrames)) })) }] : [];
-    }),
-  };
+  const back = buildCaptions(revived, next.aRollSegments, fps, speakersIn(words).length > 0).map((caption) => ({ ...caption, id: `cap-r${from}-${caption.id}` }));
+  return { ...next, captions: weaveCaptions(next.captions, back, fps, next.durationInFrames) };
 }

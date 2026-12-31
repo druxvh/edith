@@ -44,7 +44,7 @@ import type { HighlightsResponse } from "@/types/highlights";
 
 const shapeOf = ({ width, height }: Clip): AspectRatio => (height > width * 1.4 ? "9:16" : height > width ? "4:5" : height === width ? "1:1" : "16:9");
 const recipeOf = (style: Style) => RECIPES.find((r) => r.id === style.recipe);
-const blank: EditSettings = { title: "", aspect: "16:9", graphics: true, notes: "", length: null, template: null, direction: null };
+const blank: EditSettings = { title: "", aspect: "16:9", graphics: true, notes: "", length: null, template: null, direction: null, amount: null };
 /** Past this many seconds nobody wants the whole of it as a first cut. */
 const LONG = 45 * 60;
 
@@ -151,7 +151,8 @@ export function Home({ demos }: { demos: string[] }) {
       );
       const director = directorRequest();
       const notes = [brief.notes, settings.notes, direction ? notesFor(direction) : ""].filter((n) => n.trim()).join("\n").slice(0, 2000);
-      const amount = direction?.manual.graphics.amount ?? (settings.graphics ? brief.density : "none");
+      // Parts of a direction that are switched off leave things as they would be without it.
+      const amount = settings.amount ?? (direction?.parts.includes("graphics") ? direction.manual.graphics.amount : settings.graphics ? brief.density : "none");
       let keep: Parameters<typeof requestEdit>[0]["keep"];
       let parts: HighlightsResponse | undefined;
       const about: string[] = [];
@@ -175,7 +176,7 @@ export function Home({ demos }: { demos: string[] }) {
           loudness,
           sourceAspect: clip.width / clip.height,
           subject,
-          cut: direction ? { ...cut, pace: direction.manual.pace } : cut,
+          cut: direction?.parts.includes("rhythm") ? { ...cut, pace: direction.manual.pace } : cut,
           keep,
           graphics: amount !== "none",
           director,
@@ -198,8 +199,10 @@ export function Home({ demos }: { demos: string[] }) {
     }
   };
 
+  /** Windows over this page tell it of their files too, through React, although they lie somewhere else. Those are not for here. */
+  const forHere = (event: DragEvent) => event.dataTransfer.types.includes("Files") && event.currentTarget.contains(event.target as Node);
   const drag = (change: number) => (event: DragEvent) => {
-    if (!event.dataTransfer.types.includes("Files")) return;
+    if (!forHere(event)) return;
     event.preventDefault();
     depth.current += change;
     setOver(depth.current > 0);
@@ -216,6 +219,7 @@ export function Home({ demos }: { demos: string[] }) {
         event.preventDefault();
         depth.current = 0;
         setOver(false);
+        if (!forHere(event)) return;
         const file = event.dataTransfer.files[0];
         if (file && !job) void addFile(file);
       }}
@@ -235,7 +239,7 @@ export function Home({ demos }: { demos: string[] }) {
         }}
       />
       {clip ? (
-        <Setup clip={clip} style={style} onStyle={(next) => { setSettings((s) => ({ ...s, direction: null })); chooseStyle(next); }} aspect={settings.aspect} template={settings.template} direction={settings.direction} footage={footage}>
+        <Setup clip={clip} style={style} onStyle={(next) => { setSettings((s) => ({ ...s, direction: null, amount: null })); chooseStyle(next); }} aspect={settings.aspect} template={settings.template} direction={settings.direction} footage={footage}>
           <NewEditPanel clip={clip} settings={settings} job={job} picker={<StylePicker value={style} onChange={chooseStyle} />} onSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))} onBack={() => setClip(null)} onCreate={() => void create()} onCancel={() => { abort.current?.abort(); setJob(null); }} />
         </Setup>
       ) : (
@@ -244,7 +248,7 @@ export function Home({ demos }: { demos: string[] }) {
       {over ? <div className="pointer-events-none fixed inset-2 z-50 flex items-center justify-center rounded-2xl border-2 border-white bg-black/75 text-xl font-semibold text-white">Drop to start an edit</div> : null}
       <SettingsDialog />
       <TemplateDialog />
-      <DirectionDialog useLabel={clip ? "Save and use here" : "Save and start an edit"} onUse={(direction) => { setSettings((s) => ({ ...s, direction: direction.id })); if (!clip) input.current?.click(); }} />
+      <DirectionDialog useLabel={clip ? "Save and use here" : "Save and start an edit"} onUse={(direction) => { setSettings((s) => ({ ...s, direction: direction.id, amount: null })); if (!clip) input.current?.click(); }} />
     </div>
   );
 }

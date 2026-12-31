@@ -59,6 +59,9 @@ export function coversFrame(overlay: OverlayBlock): boolean {
 
 /** Pictures of places that the talk goes on over. They hide the speaker, but not the captions of what is being said. */
 const TALKED_OVER = new Set(["map_journey", "look_around"]);
+/** Whether something new is a picture that the talk goes on over, and belongs under the captions. */
+export const isTalkedOver = (block: { type: OverlayBlock["type"]; props: unknown }): boolean => block.type === "motion" && TALKED_OVER.has((block.props as { kind: string }).kind);
+
 /** How far through a map it has come down to its first place, and a 360° view has unfolded, with its title there. */
 function arrival({ stops, opening, ending }: Record<string, Param>): number {
   if (!Array.isArray(stops) || stops.length === 0) return 0.45;

@@ -6,9 +6,11 @@ import { followHere } from "@/components/directions/actions";
 import { Board, BoardFooter } from "@/components/directions/board";
 import { StudyView } from "@/components/directions/study-view";
 import { useJob } from "@/components/settings/model-status";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { rememberedOf } from "@/lib/direction/words";
 import { saveDirection } from "@/store/direction-store";
-import { useProjectStore } from "@/store/project-store";
+import { updateChat, useProjectStore } from "@/store/project-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 import type { EditDirection } from "@/types/direction";
 
@@ -40,19 +42,33 @@ function Inside({ start, asking, onStay, onUnsaved, onClose, onUse, useLabel }: 
   const { connected } = useJob("chat");
   if (!direction) {
     return (
+      <>
       <StudyView
         files={"study" in start ? start.study : []}
+        onUnsaved={onUnsaved}
         onDone={(found, problem) => {
           setDirection(found);
           onUnsaved(true);
           if (problem) toast.warning("It was measured, but not read", { description: problem });
         }}
       />
+      {asking ? (
+        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-panel px-4 py-3">
+          <p className="min-w-0 flex-1 text-pretty">Close this? What you have chosen here is not kept.</p>
+          <Button variant="outline" size="sm" onClick={onStay}>Stay here</Button>
+          <Button variant="destructive" size="sm" onClick={onClose}>Close</Button>
+        </div>
+      ) : null}
+      </>
     );
   }
   const save = (): EditDirection | null => {
     const named = { ...direction, name: direction.name.trim() || "My direction", updatedAt: Date.now() };
-    if (saveDirection(named)) return named;
+    if (saveDirection(named)) {
+      // The open edit may follow it, and the chat should go by what it says now.
+      if (useProjectStore.getState().chat.direction?.id === named.id) updateChat((chat) => ({ ...chat, direction: rememberedOf(named) }));
+      return named;
+    }
     toast.error("The browser has no room left for this direction. Delete an old edit and try again.");
     return null;
   };

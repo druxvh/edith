@@ -141,29 +141,55 @@ function contentTypeOf(file: File): string {
   return { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg" }[extension ?? ""] ?? "";
 }
 
+/** Larger files go up in slices of this many bytes, so that a connection that breaks costs one slice and not all of them. */
+const SLICE = 64 * 1024 * 1024;
+/** Seconds to wait before trying again. After the last one it is over. */
+const AGAIN = [1, 3, 8];
+
+class Unreachable extends Error {}
+interface Sent { status: number; answer: { src?: unknown; error?: unknown; at?: unknown } | null }
 /** XMLHttpRequest, because fetch still cannot report upload progress. */
-export function uploadFile(
-  file: File,
-  options: { signal?: AbortSignal; onProgress?: (fraction: number) => void } = {},
-): Promise<string> {
-  return new Promise((resolve, reject) => {
+const post = (body: Blob, headers: Record<string, string>, signal: AbortSignal | undefined, onSent: (bytes: number) => void): Promise<Sent> =>
+  new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const request = new XMLHttpRequest();
     request.open("POST", "/api/upload");
-    request.setRequestHeader("Content-Type", contentTypeOf(file));
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
     request.responseType = "json";
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);
-    };
-    request.onload = () => {
-      const { response } = request;
-      if (request.status === 201 && typeof response?.src === "string") resolve(response.src);
-      else reject(new Error(typeof response?.error === "string" ? response.error : "The upload failed. Try again."));
-    };
-    request.onerror = () => reject(new Error(UNREACHABLE));
-    request.onabort = () => reject(new DOMException("Cancelled", "AbortError"));
-    options.signal?.addEventListener("abort", () => request.abort(), { once: true });
-    request.send(file);
+    request.upload.onprogress = (event) => onSent(event.loaded);
+    const stop = () => request.abort();
+    signal?.addEventListener("abort", stop, { once: true });
+    const over = (then: () => void) => () => { signal?.removeEventListener("abort", stop); then(); };
+    request.onload = over(() => resolve({ status: request.status, answer: request.response }));
+    request.onerror = over(() => reject(new Unreachable(UNREACHABLE)));
+    request.onabort = over(() => reject(new DOMException("Cancelled", "AbortError")));
+    request.send(body);
   });
+const srcOf = ({ status, answer }: Sent): string => {
+  if (status === 201 && typeof answer?.src === "string") return answer.src;
+  throw new Error(typeof answer?.error === "string" ? answer.error : "The upload failed. Try again.");
+};
+
+export async function uploadFile(file: File, { signal, onProgress }: { signal?: AbortSignal; onProgress?: (fraction: number) => void } = {}): Promise<string> {
+  const type = { "Content-Type": contentTypeOf(file) };
+  const tell = (bytes: number) => file.size > 0 && onProgress?.(Math.min(1, bytes / file.size));
+  if (file.size <= SLICE * 2) return srcOf(await post(file, type, signal, tell));
+  const id = crypto.randomUUID();
+  let [at, failed] = [0, 0];
+  for (;;) {
+    try {
+      const sent = await post(file.slice(at, at + SLICE), { ...type, "X-Upload-Id": id, "X-Upload-From": String(at), "X-Upload-Size": String(file.size) }, signal, (bytes) => tell(at + bytes));
+      if (sent.status === 201) return srcOf(sent);
+      // It says how much has come through, which is less than was sent when something got lost on the way.
+      if ((sent.status !== 202 && sent.status !== 409) || typeof sent.answer?.at !== "number" || (sent.status === 409 && failed >= AGAIN.length)) return srcOf(sent);
+      failed = sent.status === 202 ? 0 : failed + 1;
+      at = sent.answer.at;
+    } catch (error) {
+      if (!(error instanceof Unreachable) || failed >= AGAIN.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, AGAIN[failed++] * 1000));
+      signal?.throwIfAborted();
+    }
+  }
 }
 
 export interface VideoInfo {

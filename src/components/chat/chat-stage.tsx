@@ -7,6 +7,7 @@ import { IconButton } from "@/components/bench/icon-button";
 import { Segmented } from "@/components/bench/fields";
 import { TimeStrip } from "@/components/chat/time-strip";
 import { pointAt, versionBefore } from "@/components/chat/use-chat";
+import { FootageNotice, useFootage } from "@/components/monitor/footage";
 import { Holding } from "@/components/monitor/holding";
 import { HoverBox } from "@/components/monitor/transform-box";
 import { useElementSize } from "@/hooks/use-element-size";
@@ -33,6 +34,7 @@ export function ChatStage() {
   const earlier = last ? versionBefore(last) : undefined;
   const player = useRef<PlayerRef>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const [footage, told] = useFootage(current.aRollSrc);
   const [stage, size] = useElementSize<HTMLDivElement>();
   const inputProps = useMemo(() => ({ project }), [project]);
   const { width, height, durationInFrames, fps } = project;
@@ -72,6 +74,7 @@ export function ChatStage() {
               onClick={click}
               onPointerMove={(event: PointerEvent) => event.buttons === 0 && !peek && setHover(at(event.clientX, event.clientY))}
               onPointerLeave={() => setHover(null)}
+              {...told}
             >
               <Player
                 ref={player}
@@ -88,7 +91,8 @@ export function ChatStage() {
                 errorFallback={({ error }) => <div className="flex size-full items-center justify-center p-8 text-center text-muted-foreground">The preview stopped: {error.message}</div>}
                 style={{ width: "100%", height: "100%" }}
               />
-              <Holding player={player} />
+              {footage === "loading" ? null : <Holding player={player} />}
+              <FootageNotice footage={footage} />
             </div>
             {hovered && !peek ? <HoverBox key={hovered.id} id={hovered.id} name={`Point at ${shorten(overlayLabel(hovered))}`} canvas={canvas} scale={scale} /> : null}
             {peek ? <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/80 px-2.5 py-1 text-xs text-white ring-1 ring-white/25">Before the last answer</span> : null}
@@ -131,7 +135,7 @@ function Bar({ player }: { player: React.RefObject<PlayerRef | null> }) {
       </button>
       <span className="font-mono text-[0.78125rem] whitespace-nowrap tabular"><span ref={clock} data-testid="timecode" className="text-value">0:00</span><span className="text-muted-foreground"> / {formatClock(durationInFrames / fps)}</span></span>
       <span ref={title} className="min-w-0 flex-1 truncate text-muted-foreground" />
-      <IconButton label="Point at this moment" onClick={() => pointAt({ kind: "moment", at: Math.round((currentFrame() / fps) * 10) / 10 })}><AtSign /></IconButton>
+      <IconButton label="Point at this moment" onClick={() => { setUi({ peek: null }); pointAt({ kind: "moment", at: Math.round((currentFrame() / fps) * 10) / 10 }); }}><AtSign /></IconButton>
       <IconButton label={muted ? "Turn sound on" : "Turn sound off"} onClick={() => { if (muted) player.current?.unmute(); else player.current?.mute(); setMuted(!muted); }}>{muted ? <VolumeX /> : <Volume2 />}</IconButton>
       <IconButton label="Full screen" onClick={() => player.current?.requestFullscreen()}><Maximize /></IconButton>
     </div>

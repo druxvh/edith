@@ -47,6 +47,8 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
   useEffect(() => { now.current = { stop, stops, relief, onView, style }; });
   /** Whoever moves the map right now: someone's hand, or this component on its way to a place. */
   const byHand = useRef(false);
+  /** Where a flight of this component is going, for as long as it is on its way. */
+  const heading = useRef<MapCamera | null>(null);
 
   useEffect(() => {
     if (!box.current) return;
@@ -63,7 +65,7 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
       map.on("move", (event) => { if (event.originalEvent) byHand.current = true; show(); });
       // Hills arrive after the ground, and lift the places with them.
       map.on("idle", () => { if (now.current.relief > 0) show(); });
-      map.on("moveend", () => { if (byHand.current) now.current.onView(read()); byHand.current = false; });
+      map.on("moveend", () => { heading.current = null; if (byHand.current) now.current.onView(read()); byHand.current = false; });
       made.pickOut(1, 0.45);
     }).catch(() => setFailed(true));
     return () => { made.remove(); view.current = null; };
@@ -84,9 +86,10 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
       if (same(here, { lng, lat, zoom, pitch, bearing })) return;
       const near = Math.abs(here.lng - lng) + Math.abs(here.lat - lat) < 20 / 2 ** Math.min(zoom, here.zoom);
       const target = { center: [lng, lat] as [number, number], zoom, pitch, bearing };
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) map.jumpTo(target);
-      else if (near) map.easeTo({ ...target, duration: 350 });
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return void map.jumpTo(target);
+      if (near) map.easeTo({ ...target, duration: 350 });
       else map.flyTo({ ...target, duration: 1500 });
+      heading.current = { lng, lat, zoom, pitch, bearing };
     });
     return () => { live = false; };
   }, [active, lng, lat, zoom, pitch, bearing]);
@@ -94,9 +97,13 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
   const nudge = (patch: (camera: MapCamera) => Partial<MapCamera>) => {
     const map = view.current?.library;
     if (!map || !camera) return;
-    const next = patch(camera);
+    // On the way to a place, what is asked for is that place a little closer, not wherever the map is passing by.
+    const going = heading.current;
+    const from = going ?? camera;
+    map.stop();
+    const next = { ...from, ...patch(from) };
     byHand.current = true;
-    map.easeTo({ zoom: next.zoom ?? camera.zoom, pitch: Math.max(0, Math.min(80, next.pitch ?? camera.pitch)), bearing: next.bearing ?? camera.bearing, duration: 220 });
+    map.easeTo({ center: [next.lng, next.lat], zoom: next.zoom, pitch: Math.max(0, Math.min(80, next.pitch)), bearing: next.bearing, duration: going ? 700 : 220 });
   };
 
   /** Takes a pin by the hand. Until it has really been moved, this is a click on it. */

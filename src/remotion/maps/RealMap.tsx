@@ -1,17 +1,16 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { useBufferState, useDelayRender, useRemotionEnvironment } from "remotion";
+import { useDelayRender, useRemotionEnvironment } from "remotion";
 import { viewsAhead, type JourneyPlan, type MapCamera } from "./camera";
 import { loadCountries, pickCountries } from "./countries";
 import { mapKeys, onMapKeys, type MapKeys } from "./keys";
 import { mapStyle, type MapLook } from "./style";
 import { MapView } from "./view";
+import { useEarly, useWaitFor } from "./waiting";
 
 /** Where many small pictures of graphics are shown, none of them starts a map of its own. */
 export const QuietContext = createContext(false);
 export const QuietMaps = QuietContext.Provider;
 const NONE: MapKeys = {};
-/** Longest time that playing waits for the ground of a journey. */
-const HOLD_MS = 6000;
 
 /** The ground of a map graphic: real streets, coasts, mountains and buildings, seen by a camera that is worked out elsewhere. */
 export function RealMap({ look, camera, areas = [], areaColor, strength = 1, journey, style }: { look: Omit<MapLook, "areas" | "maptiler">; camera: MapCamera; /** Names of countries that stand out. */ areas?: readonly string[]; areaColor: string; strength?: number; /** Where the camera will go, so that the ground can be fetched ahead of it. */ journey?: JourneyPlan; style?: CSSProperties }) {
@@ -19,10 +18,15 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
   const keys = useSyncExternalStore(onMapKeys, mapKeys, () => NONE);
   const { isRendering, isPlayer } = useRemotionEnvironment();
   const { delayRender, continueRender, cancelRender } = useDelayRender();
-  const { delayPlayback } = useBufferState();
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<MapView | null>(null);
   const [failed, setFailed] = useState(false);
+  /** Things under way that the map cannot be shown well without. */
+  const [lacks, setLacks] = useState(0);
+  useWaitFor(lacks > 0);
+  const early = useEarly();
+  const hidden = useRef(early);
+  useLayoutEffect(() => { hidden.current = early; }, [early]);
   const [shapes, setShapes] = useState<GeoJSON.FeatureCollection | null>(null);
   const wanted = areas.join("\n");
 
@@ -48,15 +52,16 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
     const made = new MapView(box.current, first.current.dress, first.current.camera, { pixelRatio: fine, maxCanvasSize: [8192, 8192] });
     view.current = made;
     const handle = isRendering ? delayRender("Starting the map", { timeoutInMilliseconds: 120_000 }) : null;
-    const held = isRendering ? null : delayPlayback();
-    const done = () => { if (handle !== null) continueRender(handle); held?.unblock(); };
+    let lacking = true;
+    setLacks((n) => n + 1);
+    const done = () => { if (handle !== null) continueRender(handle); if (lacking) setLacks((n) => n - 1); lacking = false; };
     made.ready.catch((error: unknown) => {
       // An export without its map would be worse than none. While editing, the rest can still be seen.
       if (isRendering) cancelRender(error instanceof Error ? error : new Error("The map could not be drawn."));
       else setFailed(true);
     }).finally(done);
     return () => { made.remove(); view.current = null; done(); };
-  }, [quiet, isRendering, base, delayRender, continueRender, cancelRender, delayPlayback]);
+  }, [quiet, isRendering, base, delayRender, continueRender, cancelRender]);
 
   useLayoutEffect(() => { view.current?.dress(dress); }, [dress]);
 
@@ -77,14 +82,13 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
   useEffect(() => {
     const current = view.current;
     if (!isPlayer || quiet || !journey || journey.stops.length === 0 || !current) return;
-    const held = delayPlayback();
-    let over = false;
-    const done = () => { over = true; clearTimeout(enough); clearTimeout(begin); held.unblock(); };
-    const enough = setTimeout(done, HOLD_MS);
+    let lacking = true;
+    setLacks((n) => n + 1);
+    const done = () => { clearTimeout(begin); if (lacking) setLacks((n) => n - 1); lacking = false; };
     // Someone who drags a slider changes the journey many times a second.
-    const begin = setTimeout(() => { scouted.current = true; const { stays, ways } = viewsAhead(journey); void current.scout(stays, ways).finally(() => { if (!over) done(); }); }, scouted.current ? 700 : 0);
+    const begin = setTimeout(() => { scouted.current = true; const { stays, ways } = viewsAhead(journey); void current.scout(stays, ways, () => hidden.current).finally(done); }, scouted.current ? 700 : 0);
     return done;
-  }, [isPlayer, quiet, journey, base, globe, relief, maptiler, delayPlayback]);
+  }, [isPlayer, quiet, journey, base, globe, relief, maptiler]);
 
   // What the map is made of is written on it, for tests and for anyone who wants to know.
   return (

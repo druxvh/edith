@@ -1,13 +1,15 @@
 import { open, rm } from "node:fs/promises";
 import { apiError, fileSize, videoFile } from "@/lib/server/media";
+import { jsonOf, own } from "@/lib/server/own";
 import { extractSound } from "@/lib/server/speech/listen";
+import { soundStart } from "@/lib/server/speech/wav";
 import { findSubject } from "@/lib/server/subject";
 import { tellApart, VOICE_RATE, type ReadSound } from "@/lib/voices";
 import { VoicesRequestSchema, type VoicesResponse } from "@/types/voices";
 
 /** Finds the rest of what each person says, on this computer, from a few sentences someone has labelled. */
-export async function POST(request: Request) {
-  const body = VoicesRequestSchema.safeParse(await request.json().catch(() => null));
+export const POST = own(async (request: Request) => {
+  const body = VoicesRequestSchema.safeParse(await jsonOf(request));
   if (!body.success) return apiError("Send { src, durationInSeconds, examples, stretches }.", 400);
   const { src, durationInSeconds, examples, stretches } = body.data;
   if (new Set(examples.map((e) => e.speaker)).size < 2) return apiError("Say who is talking for at least two people first.", 400);
@@ -20,7 +22,7 @@ export async function POST(request: Request) {
   try {
     const head = Buffer.alloc(4096);
     await handle.read(head, 0, head.length, 0);
-    const start = head.indexOf("data", 12, "latin1") + 8;
+    const start = soundStart(head) ?? 44;
     // Read where it is needed, so hours of sound never have to fit in memory.
     const read: ReadSound = async (from, to) => {
       request.signal.throwIfAborted();
@@ -40,4 +42,4 @@ export async function POST(request: Request) {
     await handle.close();
     await rm(wav, { force: true });
   }
-}
+});

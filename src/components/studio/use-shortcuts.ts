@@ -105,7 +105,11 @@ export function useShortcuts(): void {
         return;
       }
       if (target instanceof Element && ownsKeys(target, key)) return;
+      // A window that lies over the editor has the keys to itself, wherever in it the focus happens to be.
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
       const { mode } = useUiStore.getState();
+      // Letters go into the message there, see the composer.
+      if (mode === "chat" && key.length === 1 && key !== " " && !event.metaKey && !event.ctrlKey && !event.altKey) return;
       const combo = comboOf(event);
       const id = combo && map.get(combo);
       // While talking there is nothing selected and no tool in hand, so only moving about and going back make sense.

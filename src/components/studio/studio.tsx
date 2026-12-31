@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
 import { IconButton } from "@/components/bench/icon-button";
 import { ChatMode } from "@/components/chat/chat-mode";
+import { leaveChat } from "@/components/chat/use-chat";
 import { DirectorPanel } from "@/components/director/director-panel";
+import { leaveDirector } from "@/components/director/use-direct";
 import { ExportView } from "@/components/export/export-view";
 import { LayersPanel } from "@/components/layers/layers-panel";
 import { LibraryPanel } from "@/components/library/library-panel";
@@ -86,6 +88,8 @@ function Bench({ projectId }: { projectId: string }) {
     if (window.location.hash.slice(1) !== projectId) window.history.replaceState(window.history.state, "", `#${projectId}`);
     const stop = startAutosave();
     return () => {
+      leaveChat();
+      leaveDirector();
       stop();
       resetUi();
       seekTo(0);

@@ -3,6 +3,7 @@ import { chatSystemPrompt } from "@/lib/chat/guide";
 import { AnswerReader } from "@/lib/chat/read";
 import { converse, directorFromEnv, ProviderError } from "@/lib/server/llm";
 import { apiError } from "@/lib/server/media";
+import { jsonOf, own } from "@/lib/server/own";
 import { CHANGES, ChatRequestSchema, type ChatLine } from "@/types/chat";
 
 /** Holds a model at home to the form of an answer. Bigger ones keep to it by themselves, and can then be read line by line. */
@@ -18,11 +19,11 @@ const FORM = {
 };
 
 /** One turn of the conversation about the open video. The answer comes in lines, so changes can be made while the rest is still being written. */
-export async function POST(request: Request) {
-  const body = ChatRequestSchema.safeParse(await request.json().catch(() => null));
+export const POST = own(async (request: Request) => {
+  const body = ChatRequestSchema.safeParse(await jsonOf(request));
   if (!body.success) return apiError(`That request was not complete: ${body.error.issues[0]?.path.join(".") || "no JSON"}.`, 400);
   const { context, history, message, can, templates, directions, careful } = body.data;
-  const director = body.data.director ?? directorFromEnv();
+  const director = body.data.director === null ? null : (body.data.director ?? directorFromEnv());
   if (!director) return apiError("Connect a model in Settings first.", 409);
 
   const home = PROVIDERS[director.provider].api === "ollama";
@@ -62,4 +63,4 @@ export async function POST(request: Request) {
     },
   });
   return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
-}
+});

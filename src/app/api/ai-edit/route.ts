@@ -6,11 +6,12 @@ import { tightenTranscript, totalDuration } from "@/lib/edl/segments";
 import { FPS } from "@/lib/edl/time";
 import { clipsFor } from "@/lib/highlights/cut";
 import { apiError } from "@/lib/server/media";
+import { jsonOf, own } from "@/lib/server/own";
 import { AiEditRequestSchema, type AiEditResponse } from "@/types/timeline";
 
 /** Transcript in, sanitized project out: trim, direct, assemble, then enforce pacing. */
-export async function POST(request: Request) {
-  const body = AiEditRequestSchema.safeParse(await request.json().catch(() => null));
+export const POST = own(async (request: Request) => {
+  const body = AiEditRequestSchema.safeParse(await jsonOf(request));
   if (!body.success) return apiError("Send { transcript, activePresetId, durationInFrames }.", 400);
   const { transcript, activePresetId, durationInFrames, aRollSrc, title, trim, cut, graphics, keep, director, brief, loudness, sourceAspect, subject } = body.data;
 
@@ -46,4 +47,4 @@ export async function POST(request: Request) {
     console.error("AI edit failed", error instanceof Error ? error.message : error);
     return apiError("The edit could not be built. Try again.", 500);
   }
-}
+});

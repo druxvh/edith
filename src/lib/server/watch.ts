@@ -8,6 +8,7 @@ import { measureShots, TINY, TINY_BYTES, type Stretch } from "../direction/shots
 import { barsOf, groundOf, isFlat, LetterFinder, mostVaried, paintedColours, paletteOf, shrink, toneOf, withoutBars, type Still } from "../direction/stills";
 import { DATA_DIR, ensureDir, MEDIA_ROUTE, UPLOAD_DIR } from "./media";
 import { eachPiece, runMediaTool } from "./media-tool";
+import { NO_TAGS, soundStart } from "./speech/wav";
 
 /** A longer video is looked at in three places: how it opens, how it goes on, and how it ends. */
 const SEEN_SECONDS = 180;
@@ -57,9 +58,9 @@ async function hear(file: string, stretches: [number, number][], signal?: AbortS
   const step = rate / 20;
   const levels: number[] = [];
   for (const [from, length] of stretches) {
-    const pcm = await runMediaTool("ffmpeg", ["-v", "error", "-ss", String(from), "-t", String(length), "-i", file, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", String(rate), "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"], signal);
-    const start = pcm.indexOf("data") + 8;
-    if (start < 8) return undefined;
+    const pcm = await runMediaTool("ffmpeg", ["-v", "error", "-ss", String(from), "-t", String(length), "-i", file, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", String(rate), "-c:a", "pcm_s16le", ...NO_TAGS, "-f", "wav", "pipe:1"], signal);
+    const start = soundStart(pcm);
+    if (start === null) return undefined;
     const samples = new Int16Array(pcm.buffer.slice(pcm.byteOffset + start, pcm.byteOffset + start + ((pcm.length - start) >> 1) * 2));
     for (let i = 0; i + step <= samples.length; i += step) {
       let sum = 0;

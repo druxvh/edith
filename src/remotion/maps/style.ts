@@ -204,3 +204,10 @@ export function mapStyle(look: MapLook): StyleSpecification {
     },
   };
 }
+
+/** Colour for words that stand on a map with a pale ground, where white ones would not be read. Undefined on dark ones. */
+export function inkOnMap(base: MapBase, palette: { background: string; text: string }): string | undefined {
+  const { background, text } = coloursFor(palette, "#FF7A3D");
+  if (groundColours({ base, accent: "#FF7A3D", background, text }).dark) return undefined;
+  return isLight(text) ? "#15130F" : text;
+}

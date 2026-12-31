@@ -39,7 +39,12 @@ export function MapStudio() {
   const street = block?.props.kind === "look_around";
   return (
     <Dialog open={block !== undefined} onOpenChange={(open) => { if (!open) closeStudio(); }}>
-      <DialogContent className="flex h-[min(820px,calc(100dvh-1.5rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(82rem,calc(100%-1.5rem))]" onOpenAutoFocus={(event) => event.preventDefault()}>
+      <DialogContent className="flex h-[min(820px,calc(100dvh-1.5rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(82rem,calc(100%-1.5rem))]" 
+        // Whoever opens this wants to name a place. On a phone that would bring up the keyboard over half of the map.
+        onOpenAutoFocus={(event) => { event.preventDefault(); const studio = event.currentTarget as HTMLElement; (window.matchMedia("(pointer: fine)").matches ? (studio.querySelector<HTMLElement>('[role="combobox"]') ?? studio) : studio).focus(); }}
+        // The first Escape clears what was typed into the search.
+        onEscapeKeyDown={(event) => { const field = event.target; if (field instanceof HTMLInputElement && field.getAttribute("role") === "combobox" && field.value) event.preventDefault(); }}
+      >
         <DialogTitle className="flex h-11 shrink-0 items-center border-b px-4 text-sm font-semibold">{street ? "Look around" : "Map studio"}</DialogTitle>
         <DialogDescription className="sr-only">{street ? "Choose a 360° photo, and where the view begins and ends" : "Choose places, and how the camera sees each of them"}</DialogDescription>
         {block && !street ? <Journey key={block.id} id={block.id} /> : null}
@@ -88,8 +93,17 @@ function Journey({ id }: { id: string }) {
     setStops(next.map((s, i) => (i >= Math.min(index, to) && i <= Math.max(index, to) + 1 ? { ...s, path: undefined } : s)), `move:${Date.now()}`, "Changed the order of places");
     setActive(to);
   };
+  /** Puts a road that was found between the two places it was asked for. By then they may have been renamed, or be somewhere else. */
+  const lay = (path: string, from: MapStop, to: MapStop) => {
+    const block = mapBlock(useProjectStore.getState().project, id);
+    const now = block ? (graphicParams("map_journey", block.props.params).stops as MapStop[]) : [];
+    const same = (a: MapStop, b: MapStop) => a.lng === b.lng && a.lat === b.lat;
+    const at = now.findIndex((s, i) => i > 0 && same(s, to) && same(now[i - 1], from));
+    if (at === -1) return void toast("One of the places has moved since, so the road was left out.");
+    setMap(id, { line: "ground", stops: now.map((s, i) => (i === at ? { ...s, path } : s)) }, { field: "road", label: "Put a road on the map" });
+  };
   const tidy = ({ lng, lat }: { lng: number; lat: number }) => ({ lng: Number(Math.max(-180, Math.min(180, lng)).toFixed(5)), lat: Number(Math.max(-85, Math.min(85, lat)).toFixed(5)) });
-  const seen = ({ lng, lat, zoom, pitch, bearing }: MapCamera) => change(active, { view: angleBetween({ lng, lat }, stops[active]) < 2e-7 * 2 ** Math.max(0, 16 - zoom) ? undefined : tidy({ lng, lat }), zoom: Number(Math.min(20, zoom).toFixed(2)), pitch: Number(Math.min(80, pitch).toFixed(1)), bearing: Number(bearing.toFixed(1)) }, "view", `Set how ${stops[active].name || "the place"} is seen`);
+  const seen = ({ lng, lat, zoom, pitch, bearing }: MapCamera) => change(active, { view: angleBetween({ lng, lat }, stops[active]) < 2e-7 * 2 ** Math.max(0, 16 - zoom) ? undefined : tidy({ lng, lat }), zoom: Number(Math.max(0, Math.min(20, zoom)).toFixed(2)), pitch: Number(Math.min(80, pitch).toFixed(1)), bearing: Number(Math.max(-360, Math.min(360, bearing)).toFixed(1)) }, "view", `Set how ${stops[active].name || "the place"} is seen`);
 
   const [planned, long] = [plannedSeconds(block.props.params), block.durationInFrames / project.fps];
   return (
@@ -122,7 +136,7 @@ function Journey({ id }: { id: string }) {
             {PAGES.map((name) => <button key={name} type="button" aria-current={name === page} onClick={() => setPage(name)} className={cn("h-7 flex-1 rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring", name === page ? "bg-white/12 text-white" : "text-muted-foreground hover:bg-white/6 hover:text-foreground")}>{name === "Place" ? (stops[active].name || "Place") : name}</button>)}
           </nav>
           <div key={page} className="thin-scroll @container min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {page === "Place" ? <PlacePage key={active} stop={stops[active]} before={stops[active - 1]} index={active} count={stops.length} line={String(params.line)} opening={String(params.opening)} onChange={(patch, field) => change(active, patch, field)} onRoad={(patch) => { setMap(id, { line: "ground", stops: stops.map((s, i) => (i === active ? { ...s, ...patch } : s)) }, { field: "road", label: "Put a road on the map" }); }} onMove={(by) => move(active, by)} onRemove={() => remove(active)} /> : null}
+            {page === "Place" ? <PlacePage key={active} stop={stops[active]} before={stops[active - 1]} index={active} count={stops.length} line={String(params.line)} opening={String(params.opening)} onChange={(patch, field) => change(active, patch, field)} onRoad={lay} onMove={(by) => move(active, by)} onRemove={() => remove(active)} /> : null}
             {page === "Map" ? <MapPage params={params} look={look} set={set} /> : null}
             {page === "Signs" ? <SignsPage params={params} set={set} /> : null}
           </div>
@@ -163,7 +177,7 @@ export function Played({ project, id }: { project: TimelineProject; id: string }
 const Note = ({ children }: { children: React.ReactNode }) => <p className="text-xs text-pretty text-muted-foreground">{children}</p>;
 const Heading = ({ children }: { children: React.ReactNode }) => <h3 className="pt-1.5 font-semibold text-white first:pt-0">{children}</h3>;
 
-function PlacePage({ stop, before, index, count, line, opening, onChange, onRoad, onMove, onRemove }: { stop: MapStop; before: MapStop | undefined; index: number; count: number; line: string; opening: string; onChange: (patch: Partial<MapStop>, field: string) => void; onRoad: (patch: Partial<MapStop>) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
+function PlacePage({ stop, before, index, count, line, opening, onChange, onRoad, onMove, onRemove }: { stop: MapStop; before: MapStop | undefined; index: number; count: number; line: string; opening: string; onChange: (patch: Partial<MapStop>, field: string) => void; onRoad: (path: string, from: MapStop, to: MapStop) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
   const [road, setRoad] = useState<"car" | "foot" | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const find = async (by: "car" | "foot") => {
@@ -173,7 +187,7 @@ function PlacePage({ stop, before, index, count, line, opening, onChange, onRoad
       const { path, metres, seconds } = await findRoute(before, stop, by);
       const hours = Math.floor(seconds / 3600);
       setTold(`${metres < 10_000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 1000)} km`}, ${hours > 0 ? `${hours} h ` : ""}${Math.round((seconds % 3600) / 60)} min`);
-      onRoad({ path });
+      onRoad(path, before, stop);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The road could not be found.");
     } finally {

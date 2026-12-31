@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { z } from "zod";
 import { packPreset, unpackPreset } from "@/store/preset-file";
 import { BrandTemplateSchema, type BrandTemplate } from "@/types/template";
+import { mended } from "@/lib/mend";
+import { onOtherTab } from "@/store/other-tabs";
 
 /** Brand templates, kept in this browser. Their pictures and sounds are files the app has stored. */
 const KEY = "edith:templates:v1";
@@ -18,7 +20,7 @@ function load(): TemplateState {
   try {
     const stored = StoredSchema.parse(JSON.parse(localStorage.getItem(KEY) ?? "null"));
     // One that cannot be read any more must not take the others with it.
-    const templates = stored.templates.flatMap((one) => { const parsed = BrandTemplateSchema.safeParse(one); return parsed.success ? [parsed.data] : []; });
+    const templates = stored.templates.flatMap((one) => { const template = mended(BrandTemplateSchema, one); return template ? [template] : []; });
     return { templates, standard: templates.some((t) => t.id === stored.standard) ? stored.standard : null };
   } catch {
     return { templates: [], standard: null };
@@ -26,6 +28,7 @@ function load(): TemplateState {
 }
 
 export const useTemplates = create<TemplateState>()(() => (typeof window === "undefined" ? { templates: [], standard: null } : load()));
+onOtherTab([KEY], () => useTemplates.setState(load()));
 
 function keep(next: TemplateState): boolean {
   try {

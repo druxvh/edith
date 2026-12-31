@@ -55,7 +55,7 @@ function StepRow({ step }: { step: Step }) {
 }
 
 /** What was done, with the way back. */
-function Steps({ message, last }: { message: Message; last: boolean }) {
+function Steps({ message }: { message: Message }) {
   const steps = message.steps ?? [];
   const busy = useChat((s) => s.busy === message.id);
   const before = versionBefore(message.id);
@@ -70,7 +70,7 @@ function Steps({ message, last }: { message: Message; last: boolean }) {
       <ul>{steps.map((step, i) => <StepRow key={i} step={step} />)}</ul>
       {!busy && changed && project ? (
         <div className="mt-1 flex flex-wrap items-center gap-1 border-t border-white/7 pt-1.5 pb-0.5">
-          {back > 0 ? <Button variant="ghost" size="xs" onClick={() => { setUi({ peek: null }); travel(-back); }}><RotateCcw aria-hidden="true" />{last || back === 1 ? "Take back" : "Go back to before this"}</Button> : null}
+          {back > 0 ? <Button variant="ghost" size="xs" onClick={() => { setUi({ peek: null }); travel(-back); }}><RotateCcw aria-hidden="true" />{back === 1 ? "Take back" : "Go back to before this"}</Button> : null}
           <Button variant="ghost" size="xs" title="Opens the editor with every tool" onClick={() => {
             const near = firstShown && project.overlays.find((o) => Math.abs(o.startFrame / project.fps - firstShown.at!) < 0.1);
             setUi({ mode: "edit", peek: null });
@@ -112,7 +112,7 @@ export const ChatMessage = memo(function ChatMessage({ message, last }: { messag
     <li className="pt-4 text-[0.875rem] leading-relaxed">
       <div className="mb-1.5 flex items-baseline gap-2"><Signature />{message.model === null ? <span className="text-xs text-muted-foreground">built-in rules</span> : null}</div>
       {message.text ? <p className="text-pretty whitespace-pre-wrap text-foreground"><RichText text={message.text} /></p> : null}
-      <Steps message={message} last={last} />
+      <Steps message={message} />
       {busy ? <div className={message.text || message.steps ? "mt-2" : ""}><Working doing={doing} /></div> : null}
       {message.error ? (
         <div role="alert" className="mt-2 rounded-xl bg-destructive/12 p-3 text-pretty text-[#ffb0aa]">

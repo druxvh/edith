@@ -46,7 +46,10 @@ function Recorder() {
   /** Undoes whatever is under way: timers, the microphone, the hushed preview. */
   const end = useRef<(() => void) | null>(null);
   const finish = useRef<(() => void) | null>(null);
+  const taking = useRef(false);
   const close = useCallback(() => {
+    // Nobody closes this to throw away what they are just saying. The first time ends the take and keeps it.
+    if (taking.current) return finish.current?.();
     end.current?.();
     setUi({ recorder: false });
   }, []);
@@ -111,6 +114,7 @@ function Recorder() {
     let unfollow = () => {};
     let timer = 0;
     const release = () => {
+      taking.current = false;
       live = false;
       clearTimeout(timer);
       unfollow();
@@ -138,6 +142,7 @@ function Recorder() {
       })();
     };
     const begin = () => {
+      taking.current = true;
       setStep("recording");
       // The speakers would be recorded along with the voice.
       louder = hushPlayback();
