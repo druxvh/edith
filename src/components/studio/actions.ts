@@ -445,7 +445,6 @@ export function keepOn(track: "overlay" | "audio", id: string, lasts: Lasts | un
   if (project() === before) full();
 }
 
-/** Closer on one clip, wider on the next, so that cuts in the same shot look meant. */
 /** What counts as a cut that is not worth making, in seconds: what it saves, and the piece it leaves. */
 export const CALM = { saves: 0.6, least: 1.6 };
 /** Turns soft passes between shots on or off for the whole video. */
@@ -456,12 +455,14 @@ export function setSmooth(on: boolean): void {
 export function calmDown(): void {
   const before = project();
   if (!before) return;
+  const count = edit.needlessCuts(before, CALM).length;
+  if (count === 0) return void toast("There are no small cuts to take back.");
   editProject((p) => edit.calmCuts(p, useProjectStore.getState().origin?.words ?? [], CALM), { label: "Took small cuts back out" });
   const after = project()!;
-  const fewer = before.aRollSegments.length - after.aRollSegments.length;
-  toast(after === before ? "There are no small cuts to take back." : `Took back ${fewer} small ${fewer === 1 ? "cut" : "cuts"}. The video is ${((after.durationInFrames - before.durationInFrames) / after.fps).toFixed(1)} seconds longer.`);
+  toast(`Took back ${count} small ${count === 1 ? "cut" : "cuts"}. The video is ${((after.durationInFrames - before.durationInFrames) / after.fps).toFixed(1)} seconds longer.`);
 }
 
+/** Closer on one clip, wider on the next, so that cuts in the same shot look meant. */
 export function alternateFraming(zoom = 1.14): void {
   editProject((p) => edit.alternateFraming(p, zoom), { label: "Went closer on every other clip" });
 }
