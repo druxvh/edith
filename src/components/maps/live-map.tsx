@@ -2,10 +2,10 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ChevronDown, ChevronUp, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 import { useElementSize } from "@/hooks/use-element-size";
 import { cn } from "@/lib/utils";
-import { between, project, type MapCamera } from "@/remotion/maps/camera";
+import { between, cameraOf, project, type MapCamera } from "@/remotion/maps/camera";
 import { loadCountries, pickCountries } from "@/remotion/maps/countries";
 import { mapKeys, onMapKeys } from "@/remotion/maps/keys";
 import { unpackLine } from "@/remotion/maps/line";
@@ -15,8 +15,11 @@ import type { MapStop } from "@/types/timeline";
 
 const same = (a: MapCamera, b: MapCamera) => Math.abs(a.lng - b.lng) < 1e-5 && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.zoom - b.zoom) < 0.005 && Math.abs(a.pitch - b.pitch) < 0.05 && Math.abs((((a.bearing - b.bearing) % 360) + 540) % 360 - 180) < 0.05;
 
+/** Pixels a pin is moved before that counts as moving it. */
+const LOOSE = 4;
+
 /** A map to move with the hand. It flies to the chosen place, and tells how that place is looked at whenever someone moves it. */
-export function LiveMap({ look, stops, active, areas, areaColor, line, color, onActive, onView, children }: { look: Omit<MapLook, "areas" | "maptiler">; stops: MapStop[]; active: number; areas: string[]; areaColor: string; line: string; color: string; onActive: (index: number) => void; onView: (camera: MapCamera) => void; children?: ReactNode }) {
+export function LiveMap({ look, stops, active, areas, areaColor, line, color, onActive, onView, onPlace, children }: { look: Omit<MapLook, "areas" | "maptiler">; stops: MapStop[]; active: number; areas: string[]; areaColor: string; line: string; color: string; onActive: (index: number) => void; onView: (camera: MapCamera) => void; /** A pin was put somewhere else. The view is given for the place that is on, because the camera is not to follow it. */ onPlace: (index: number, place: { lng: number; lat: number }, view: { lng: number; lat: number } | undefined) => void; children?: ReactNode }) {
   const [measure, size] = useElementSize<HTMLDivElement>();
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<MapView | null>(null);
@@ -48,7 +51,7 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
   useEffect(() => {
     if (!box.current) return;
     const { stop: first, style: dress } = now.current;
-    const start: MapCamera = first ?? { lng: 20, lat: 20, zoom: 1.6, pitch: 0, bearing: 0 };
+    const start: MapCamera = first ? cameraOf(first) : { lng: 20, lat: 20, zoom: 1.6, pitch: 0, bearing: 0 };
     const made = new MapView(box.current, dress, start, { interactive: true, fadeDuration: 180, centerClampedToGround: true, dragRotate: true, touchPitch: true, pixelRatio: Math.min(2, window.devicePixelRatio) });
     view.current = made;
     made.ready.then((ready) => {
@@ -69,7 +72,7 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
   useEffect(() => { const made = view.current; made?.dress(style); void made?.ready.then(() => { made.library?.once("styledata", () => made.pickOut(1, 0.45)); made.pickOut(1, 0.45); }); }, [style]);
 
   // Goes to the chosen place, unless the map is there already because that is where someone has just moved it.
-  const [lng, lat, zoom, pitch, bearing] = [stop?.lng, stop?.lat, stop?.zoom, stop?.pitch, stop?.bearing];
+  const { lng, lat, zoom, pitch, bearing } = (stop ? cameraOf(stop) : {}) as Partial<MapCamera>;
   useEffect(() => {
     if (lng === undefined || lat === undefined || zoom === undefined || pitch === undefined || bearing === undefined) return;
     let live = true;
@@ -96,6 +99,32 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
     map.easeTo({ zoom: next.zoom ?? camera.zoom, pitch: Math.max(0, Math.min(80, next.pitch ?? camera.pitch)), bearing: next.bearing ?? camera.bearing, duration: 220 });
   };
 
+  /** Takes a pin by the hand. Until it has really been moved, this is a click on it. */
+  const [held, setHeld] = useState<number | null>(null);
+  const take = (event: PointerEvent<HTMLButtonElement>, index: number) => {
+    const map = view.current?.library;
+    if (event.button !== 0 || !map) return;
+    event.preventDefault();
+    const target = event.currentTarget;
+    const from = { x: event.clientX, y: event.clientY };
+    const box = map.getContainer().getBoundingClientRect();
+    const { lng: eastward, lat: northward } = map.getCenter();
+    let moved = false;
+    target.setPointerCapture(event.pointerId);
+    const move = (e: globalThis.PointerEvent) => {
+      if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < LOOSE) return;
+      if (!moved) setHeld(index);
+      moved = true;
+      const at = map.unproject([e.clientX - box.left, e.clientY - box.top]);
+      // The camera stays where it is, whichever place it is that moves.
+      onPlace(index, at, index === active ? { lng: ((eastward + 540) % 360) - 180, lat: northward } : undefined);
+    };
+    const stop = () => { target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", stop); target.removeEventListener("pointercancel", stop); setHeld(null); if (!moved) onActive(index); };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", stop);
+    target.addEventListener("pointercancel", stop);
+  };
+
   const frame = size ?? { width: 1, height: 1 };
   const ways = useMemo(() => stops.map((to, i) => { if (i === 0) return []; const from = stops[i - 1]; return line === "ground" && to.path ? unpackLine(to.path) : Array.from({ length: 41 }, (_, k) => between(from, to, k / 40)); }), [stops, line]);
   return (
@@ -120,7 +149,7 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
             const spot = project(camera, frame, s, { globe, height: seen?.heights[i] ?? 0 });
             if (!spot.seen || spot.x < -20 || spot.y < -20 || spot.x > frame.width + 20 || spot.y > frame.height + 20) return null;
             return (
-              <button key={i} type="button" aria-pressed={i === active} aria-label={`Place ${i + 1}, ${s.name || "without a name"}`} title={s.name} onClick={() => onActive(i)} className={cn("absolute flex size-7 -translate-1/2 items-center justify-center rounded-full border-2 border-white text-xs font-semibold shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring", i === active ? "z-10 scale-115 bg-white text-black" : "bg-black/75 text-white hover:bg-black")} style={{ left: spot.x, top: spot.y }}>{i + 1}</button>
+              <button key={i} type="button" aria-pressed={i === active} aria-label={`Place ${i + 1}, ${s.name || "without a name"}`} title={s.name} onPointerDown={(event) => take(event, i)} onClick={(event) => event.detail === 0 && onActive(i)} className={cn("absolute flex size-7 -translate-1/2 cursor-grab touch-none items-center justify-center rounded-full border-2 border-white text-xs font-semibold shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring", i === active ? "z-10 scale-115 bg-white text-black" : "bg-black/75 text-white hover:bg-black", held === i && "z-20 scale-130 cursor-grabbing")} style={{ left: spot.x, top: spot.y }}>{i + 1}</button>
             );
           })}
         </>

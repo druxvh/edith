@@ -1,7 +1,7 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
-import { ArrowLeft, ArrowRight, Car, Footprints, Loader2, Move3d, Play, Plane, Plus, Route, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Car, Footprints, Loader2, Locate, Move3d, Play, Plane, Plus, Route, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { SliderRow, TextField } from "@/components/bench/fields";
@@ -18,12 +18,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useElementSize } from "@/hooks/use-element-size";
 import { findRoute } from "@/lib/client/api";
+import { shorten } from "@/lib/library/names";
 import { makeStop } from "@/lib/map/stops";
 import { cn } from "@/lib/utils";
 import { MainComposition } from "@/remotion/MainComposition";
 import { graphicDef, graphicParams } from "@/remotion/graphics";
 import { tone } from "@/remotion/graphics/kit";
-import { flightSeconds, type MapCamera } from "@/remotion/maps/camera";
+import { angleBetween, flightSeconds, type MapCamera } from "@/remotion/maps/camera";
 import { loadCountries } from "@/remotion/maps/countries";
 import { BASES, coloursFor, groundColours, plainHex, type MapBase, type MapLook } from "@/remotion/maps/style";
 import { themeOf } from "@/remotion/theme-of";
@@ -87,7 +88,8 @@ function Journey({ id }: { id: string }) {
     setStops(next.map((s, i) => (i >= Math.min(index, to) && i <= Math.max(index, to) + 1 ? { ...s, path: undefined } : s)), `move:${Date.now()}`, "Changed the order of places");
     setActive(to);
   };
-  const seen = ({ lng, lat, zoom, pitch, bearing }: MapCamera) => change(active, { lng: Number(lng.toFixed(5)), lat: Number(Math.max(-85, Math.min(85, lat)).toFixed(5)), zoom: Number(Math.min(20, zoom).toFixed(2)), pitch: Number(Math.min(80, pitch).toFixed(1)), bearing: Number(bearing.toFixed(1)) }, "view", `Set how ${stops[active].name || "the place"} is seen`);
+  const tidy = ({ lng, lat }: { lng: number; lat: number }) => ({ lng: Number(Math.max(-180, Math.min(180, lng)).toFixed(5)), lat: Number(Math.max(-85, Math.min(85, lat)).toFixed(5)) });
+  const seen = ({ lng, lat, zoom, pitch, bearing }: MapCamera) => change(active, { view: angleBetween({ lng, lat }, stops[active]) < 2e-7 * 2 ** Math.max(0, 16 - zoom) ? undefined : tidy({ lng, lat }), zoom: Number(Math.min(20, zoom).toFixed(2)), pitch: Number(Math.min(80, pitch).toFixed(1)), bearing: Number(bearing.toFixed(1)) }, "view", `Set how ${stops[active].name || "the place"} is seen`);
 
   const [planned, long] = [plannedSeconds(block.props.params), block.durationInFrames / project.fps];
   return (
@@ -96,9 +98,9 @@ function Journey({ id }: { id: string }) {
         <section aria-label="The journey" className="flex min-h-0 min-w-0 flex-col gap-2 bg-black/35 p-2.5 max-md:h-[52%] max-md:shrink-0 md:flex-1">
           <div className="relative min-h-0 flex-1">
             {playing ? <Played project={project} id={id} /> : (
-              <LiveMap look={look} stops={stops} active={active} areas={(params.areas as string[]).filter((a) => a.trim())} areaColor={plainHex(tone(palette, String(params.areaColor)), "#FF7A3D")} line={String(params.line)} color={look.accent} onActive={(i) => { setActive(i); setPage("Place"); }} onView={seen}>
+              <LiveMap look={look} stops={stops} active={active} areas={(params.areas as string[]).filter((a) => a.trim())} areaColor={plainHex(tone(palette, String(params.areaColor)), "#FF7A3D")} line={String(params.line)} color={look.accent} onActive={(i) => { setActive(i); setPage("Place"); }} onView={seen} onPlace={(i, place, view) => setStops(stops.map((s, k) => (k === i ? { ...s, ...tidy(place), view: view && tidy(view), path: undefined } : k === i + 1 ? { ...s, path: undefined } : s)), `place:${i}`, `Moved ${stops[i].name || "a place"} on the map`)}>
                 <PlaceSearch placeholder="Add a place: a city, a street, a building" onPick={(place) => add(stopAt(place, active + 1, stops[active]))} className="absolute top-2.5 left-2.5 w-[min(22rem,calc(100%-1.25rem))]" />
-                <p className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2 rounded-lg bg-[#101012]/88 px-3 py-1.5 text-xs text-foreground shadow-lg ring-1 ring-white/12 max-lg:hidden"><Move3d className="size-3.5 text-muted-foreground" aria-hidden="true" />Move the map to set how {stops[active].name || "this place"} is seen</p>
+                <p className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-2 rounded-lg bg-[#101012]/88 px-3 py-1.5 text-xs text-foreground shadow-lg ring-1 ring-white/12 max-lg:hidden"><Move3d className="size-3.5 text-muted-foreground" aria-hidden="true" />Drag the map to frame {stops[active].name || "this place"}, or drag its number to put it somewhere else</p>
               </LiveMap>
             )}
           </div>
@@ -189,6 +191,7 @@ function PlacePage({ stop, before, index, count, line, opening, onChange, onRoad
       <SliderRow label="Closeness" value={stop.zoom} min={0.5} max={18} step={0.1} neutral={11.6} scale={1} precision={1} onChange={(zoom) => onChange({ zoom }, "zoom")} />
       <SliderRow label="Tilt" value={stop.pitch} min={0} max={80} step={1} neutral={48} scale={1} suffix="°" onChange={(pitch) => onChange({ pitch }, "pitch")} />
       <SliderRow label="Looks towards" value={((stop.bearing % 360) + 540) % 360 - 180} min={-180} max={180} step={1} neutral={0} scale={1} suffix="°" onChange={(bearing) => onChange({ bearing }, "bearing")} />
+      {stop.view ? <Button variant="secondary" size="sm" onClick={() => onChange({ view: undefined }, "centre")}><Locate aria-hidden="true" />Put {stop.name ? shorten(stop.name, 18) : "the place"} in the middle</Button> : null}
       {before ? (
         <>
           <Heading>The way there</Heading>

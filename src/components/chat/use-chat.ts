@@ -14,8 +14,9 @@ import { followDirection } from "@/lib/direction/apply";
 import type { Still } from "@/lib/direction/stills";
 import { rememberedOf } from "@/lib/direction/words";
 import { aspectOf } from "@/lib/edl/edit";
+import { bestFrame } from "@/lib/edl/visibility";
 import { shorten } from "@/lib/library/names";
-import { makeStop, stopFrom } from "@/lib/map/stops";
+import { stopFrom } from "@/lib/map/stops";
 import { applyTemplate, factsFor, removeTemplate } from "@/lib/template/apply";
 import { newId } from "@/lib/utils";
 import { say } from "@/store/announcer";
@@ -142,7 +143,7 @@ async function located(change: Change, signal: AbortSignal): Promise<Change> {
     if (name.trim().length < 2) return stop;
     const [place] = await findPlaces(name, signal);
     if (!place) throw new Unusable(`“${shorten(name, 40)}” is not on the map. Try it with its city or its country.`);
-    return { ...makeStop({ name: typeof stop === "string" ? place.name : name, lng: place.lng, lat: place.lat, zoom: place.zoom }, i), ...(typeof stop === "object" && Object.fromEntries(Object.entries(stop as object).filter(([, v]) => v !== undefined && v !== null))) };
+    return { name: typeof stop === "string" ? place.name : name, lng: place.lng, lat: place.lat, zoom: place.zoom, ...(typeof stop === "object" && Object.fromEntries(Object.entries(stop as object).filter(([, v]) => v !== undefined && v !== null))) };
   }));
   signal.throwIfAborted();
   return { ...change, settings: { ...change.settings, stops } };
@@ -193,7 +194,9 @@ function showResult(id: string): void {
   const project = useProjectStore.getState().project;
   if (!first || !project || usePlaybackStore.getState().playing) return;
   const [from, to] = [first.at! * project.fps, (first.until ?? first.at! + 2) * project.fps];
-  seekTo(Math.min(project.durationInFrames - 1, Math.round(from + Math.min(project.fps * 1.2, (to - from) / 2))));
+  // A new graphic is shown at its best moment, such as a map that has come down to its first place.
+  const drawn = project.overlays.find((o) => Math.abs(o.startFrame - from) < 2 && Math.abs(o.startFrame + o.durationInFrames - to) < 2);
+  seekTo(Math.min(project.durationInFrames - 1, (drawn && bestFrame(project, { track: "overlay", id: drawn.id })) ?? Math.round(from + Math.min(project.fps * 1.2, (to - from) / 2))));
 }
 
 export async function send(text: string, mentions: Mention[] = useChat.getState().pointing): Promise<void> {
@@ -235,8 +238,13 @@ async function byRules(id: string, request: string, mentions: Mention[], label: 
   const range = mentions.find((m) => m.kind === "range");
   const moment = mentions.find((m) => m.kind === "moment");
   const items = mentions.flatMap((m) => (m.kind === "item" ? [nameOf(env.names, m.track, m.id) ?? m.id] : []));
+  // What the answer before this one put into the video, for requests that say "it".
+  const { messages } = useProjectStore.getState().chat;
+  const earlier = before.get(messages.filter((m) => m.by === "edith" && m.id !== id).at(-1)?.id ?? "");
+  const known = new Set(earlier?.overlays.map((o) => o.id));
+  const last = earlier ? base.overlays.filter((o) => !known.has(o.id)).flatMap((o) => nameOf(env.names, "overlay", o.id) ?? []) : [];
   await pause(260, signal);
-  const understood = understand(request, base, { now: moment?.at ?? currentFrame() / base.fps, items, directions: useDirections.getState().directions, ...(range && { range: [range.from, range.to] }) });
+  const understood = understand(request, base, { last, now: moment?.at ?? currentFrame() / base.fps, items, directions: useDirections.getState().directions, ...(range && { range: [range.from, range.to] }) });
   if (!understood) {
     patch(id, (m) => ({ ...m, text: "I only follow plain requests on my own. Connect a model in Settings and you can say it any way you like.", ideas: EXAMPLES.slice(0, 3) }));
     return;

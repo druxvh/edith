@@ -223,7 +223,8 @@ export function overview(places: { lng: number; lat: number }[], size: Size, glo
 }
 const fromSpace = (stop: { lng: number; lat: number }, size: Size): MapCamera => ({ lng: stop.lng - 38, lat: clamp(stop.lat * 0.6, -35, 35), zoom: size.height > size.width ? 1.25 : 2.05, pitch: 0, bearing: 0 });
 
-const cameraOf = ({ lng, lat, zoom, pitch, bearing }: MapStop): MapCamera => ({ lng, lat, zoom, pitch, bearing });
+/** How a stop is looked at. */
+export const cameraOf = ({ lng, lat, view, zoom, pitch, bearing }: MapStop): MapCamera => ({ lng: view?.lng ?? lng, lat: view?.lat ?? lat, zoom, pitch, bearing });
 
 export interface JourneyMoment {
   camera: MapCamera;

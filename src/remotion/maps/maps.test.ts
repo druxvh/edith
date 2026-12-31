@@ -87,6 +87,18 @@ describe("the camera", () => {
     expect(late.stop).toBe(2);
     expect(journeyAt({ ...p, stops: [] }, 0.5, 2).stop).toBe(-1);
   });
+  it("looks beside a place when asked to, and leaves the place where it is", () => {
+    const beside = { ...paced[0], view: { lng: 72.9, lat: 18.93 } };
+    const p = plan({ stops: [beside, ...paced.slice(1)], drift: 0 });
+    const hold = legsOf(p).find((l) => l.kind === "hold")!;
+    const at = ((hold.from + hold.to) / 2) / lengthOf(p);
+    const { camera } = journeyAt(p, at, 6);
+    expect(camera).toMatchObject({ lng: 72.9, lat: 18.93 });
+    const spot = project(camera, WIDE, beside);
+    expect(spot.seen).toBe(true);
+    expect(Math.hypot(spot.x - 960, spot.y - 540)).toBeGreaterThan(200);
+    expect(stopsFrom([beside])![0].view).toEqual(beside.view);
+  });
   it("finds a view that holds every place", () => {
     for (const size of [WIDE, { width: 1080, height: 1920 }]) for (const pitch of [0, 42]) {
       const camera = overview([mumbai, dubai, london], size, true, pitch);

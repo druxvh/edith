@@ -53,7 +53,7 @@ cut {from, to}: takes a stretch out, with what is on it.
 keep_only {parts: [{from, to}]}: keeps only these. Use it for a shorter version: choose whole thoughts that make sense together, and let sentences end.
 bring_back {words}: puts back something that was cut, by its words.
 move {from, to, before}
-open_with {from, to}: a strong line from later, heard first. {nothing: true} takes it away.
+open_with {from, to}: a strong line from later, heard first. Without from and to, code picks the strongest. {nothing: true} takes it away.
 tighten {pauses, fillers, from, to}: cuts pauses longer than so many seconds, and with fillers true every um.
 calm {}: takes back tiny cuts and lets shots pass softly into each other. For a video that feels choppy.
 best_parts {seconds}: a quick automatic selection. Prefer keep_only, because you have read the talk.

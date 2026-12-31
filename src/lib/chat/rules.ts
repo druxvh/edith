@@ -1,12 +1,12 @@
 import { PRESETS } from "../../remotion/presets";
 import type { TimelineProject } from "../../types/timeline";
 import { chaptersOf } from "../edl/chapters";
-import { CAPTION_TEMPLATES, MUSIC } from "../library/animations";
+import { CAPTION_TEMPLATES, MUSIC, SOUNDS } from "../library/animations";
 import { RECIPES } from "../library/recipes";
 import { TRANSITION_KINDS } from "../../types/timeline";
 import { TRANSITION_NAMES } from "../library/transitions";
 import { spokenLines, stamp } from "./context";
-import { wordsIn } from "./moments";
+import { namesOf, wordsIn } from "./moments";
 
 /**
  * Understands plain requests without any model, so that talking to Edith works offline and for free. It knows
@@ -42,11 +42,13 @@ export interface Pointed {
   now: number;
   /** Things they pointed at, by their short names. */
   items: string[];
+  /** What the last answer made, for whoever speaks of "it". */
+  last?: string[];
   /** Directions they have saved. */
   directions?: { id: string; name: string }[];
 }
 
-export function understand(request: string, project: TimelineProject, { range, now, items, directions = [] }: Pointed): Understood | null {
+export function understand(request: string, project: TimelineProject, { range, now, items, last = [], directions = [] }: Pointed): Understood | null {
   const quotes = [...request.matchAll(QUOTED)].map((m) => m[1].trim());
   const text = ` ${request.toLowerCase().replace(QUOTED, " ").replace(/\s+/g, " ").trim()} `;
   const has = (pattern: RegExp) => pattern.test(text);
@@ -71,7 +73,7 @@ export function understand(request: string, project: TimelineProject, { range, n
   if (flies && (spot || way)) {
     const stops = (spot && !way ? [spot[1]] : /\bspace\b/i.test(way![1]) ? [way![2]] : [way![1], ...way![2].split(/\s*(?:,|\bthen\b|\band then\b|\bto\b)\s*/i)]).map(cleaned).filter((name) => name.length > 1).slice(0, 8);
     const ride = has(/\b(drive|car|road)\b/) ? "car" : has(/\btrain\b/) ? "train" : has(/\b(ship|boat|sail)\b/) ? "ship" : has(/\b(fly|flight|flies|plane)\b/) && stops.length > 1 ? "plane" : "none";
-    if (stops.length > 0) return answer(stops.length > 1 ? `A map goes from ${stops[0]} to ${stops.at(-1)}, starting at [${spoken(range ? range[0] : now)}]. Open it in the map studio to move the camera.` : `A map goes down to ${stops[0]}, starting at [${spoken(range ? range[0] : now)}]. Open it in the map studio to move the camera.`, [{ do: "add", what: "map_journey", at, settings: { stops, ride, ...(has(/\bglobe\b/) && { map: "brand" }), ...(has(/\bnight\b/) && { map: "night" }), ...(stops.length > 1 && { ending: "whole" }) } }], ["Use my own colours", "Make the captions bigger"]);
+    if (stops.length > 0) return answer(stops.length > 1 ? `A map goes from ${stops[0]} to ${stops.at(-1)}, starting at [${times[0] ?? spoken(range ? range[0] : now)}]. Open it in the map studio to move the camera.` : `A map goes down to ${stops[0]}, starting at [${times[0] ?? spoken(range ? range[0] : now)}]. Open it in the map studio to move the camera.`, [{ do: "add", what: "map_journey", at, settings: { stops, ride, ...(has(/\bglobe\b/) && { map: "brand" }), ...(has(/\bnight\b/) && { map: "night" }), ...(stops.length > 1 && { ending: "whole" }) } }], ["Make the cuts smooth", "Make the captions bigger"]);
   }
 
   /* Where is something said? */
@@ -86,8 +88,26 @@ export function understand(request: string, project: TimelineProject, { range, n
   /* Words that were misheard */
   if (quotes.length >= 2 && has(/\b(change|correct|fix|replace|should be|spell)\b/)) return answer(`Corrected everywhere it is said.`, [{ do: "fix_words", heard: quotes[0], right: quotes[1] }]);
 
-  /* Things that were pointed at */
+  /* Things that were pointed at, or were just made */
   if (removes && items.length > 0 && !stretch) return answer("Gone.", [{ do: "remove", ids: items }]);
+  const it = items.length > 0 ? items : has(/\b(it|that|this|them)\b/) ? last : [];
+  const names = namesOf(project);
+  const drawn = it.flatMap((id) => { const ref = names.get(id); const overlay = ref?.track === "overlay" ? project.overlays.find((o) => o.id === ref.id) : undefined; return overlay ? [{ id, overlay }] : []; });
+  if (drawn.length > 0 && !stretch && !has(/\b(captions?|subtitles?|music|video|picture)\b/)) {
+    if (has(/^\s*(?:please )?(?:remove|delete|lose|get rid of|take away)\s+(?:it|that|this|them)\s*$/)) return answer("Gone.", [{ do: "remove", ids: it }]);
+    const by = has(/\b(bigger|larger)\b/) ? 1.25 : has(/\bsmaller\b/) ? 0.8 : null;
+    if (by) return answer(by > 1 ? "It is bigger now." : "It is smaller now.", drawn.map(({ id, overlay }) => ({ do: "change", id, size: Math.min(4, Math.max(0.1, Math.round((overlay.transform?.scale ?? 1) * by * 100) / 100)) })), [by > 1 ? "Make it smaller" : "Make it bigger"]);
+    const [dx, dy] = [has(/\bleft\b/) ? -160 : has(/\bright\b/) ? 160 : 0, has(/\b(up|higher)\b/) ? -110 : has(/\b(down|lower)\b/) ? 110 : 0];
+    if ((dx || dy) && has(/\b(move|put|a bit|further|higher|lower)\b/)) return answer("Moved.", drawn.map(({ id, overlay }) => ({ do: "change", id, x: Math.max(-960, Math.min(960, (overlay.transform?.x ?? 0) + dx)), y: Math.max(-540, Math.min(540, (overlay.transform?.y ?? 0) + dy)) })), ["Make it bigger"]);
+    const length = has(/\blonger\b/) ? 1.5 : has(/\bshorter\b/) ? 0.66 : null;
+    if (length) return answer(length > 1 ? "It stays longer now." : "It leaves sooner now.", drawn.map(({ id, overlay }) => ({ do: "change", id, seconds: Math.max(0.5, Math.round((overlay.durationInFrames / project.fps) * length * 10) / 10) })));
+  }
+  if (has(/\b(sound|sound effect|sfx)\b/) && !removes && !has(/\b(music|background sound|voice|louder|quieter)\b/)) {
+    const sound = find(SOUNDS, text) ?? SOUNDS.find((s) => s.id === "whoosh")!;
+    const start = drawn[0] ? spoken(drawn[0].overlay.startFrame / project.fps) : (times[0] ?? spoken(range ? range[0] : now));
+    return answer(`“${sound.name}” plays at [${start}].`, [{ do: "sound", sound: sound.name, at: start }]);
+  }
+  if (has(/\b(open|start|begin)s?\b.*\b(best|strong(?:est)?|good) (?:line|part|moment|hook)\b|\b(?:better|stronger|good) (?:hook|opening)\b/)) return answer("The strongest line comes first now, and the talk follows.", [{ do: "open_with" }], ["Make it vertical", "Bigger captions"]);
 
   /* Pace */
   if (has(/\b(ums?|uhs?|fillers?|filler words?|hesitations?)\b/)) return answer("I took the filler words out.", [{ do: "tighten", fillers: true, ...(stretch ?? {}) }], ["Shorten the pauses", "Make the cuts smooth"]);
@@ -132,6 +152,7 @@ export function understand(request: string, project: TimelineProject, { range, n
   if (has(/\b(landscape|widescreen|16:9|horizontal)\b/)) return answer("It is wide again.", [{ do: "shape", shape: "16:9" }]);
 
   /* Captions */
+  if (has(/\b(key|important|main) ?words?\b/) && has(/\b(highlight|pick|picked|mark|emphasi[sz]e|bigger|big|stand out)\b/)) return answer("The words that matter stand out in the captions now.", [{ do: "captions", style: "key-words-big" }], ["Bigger captions"]);
   if (has(/\b(captions?|subtitles?|subs)\b/)) {
     if (removes || has(/\b(off|hide)\b/)) return answer("Captions are off.", [{ do: "captions", on: false }]);
     const style = find(CAPTION_TEMPLATES.filter((c) => c.id !== "look"), text);

@@ -338,16 +338,21 @@ export function choose(moments: Pick<Moment, "seconds" | "score">[], vectors: Ve
 const HOOK_LEAST = 2.4;
 const HOOK_MOST = 11;
 /** One line from what was picked that makes someone want to hear the rest, and does not need it to be understood. */
-function hookFrom(sentences: Sentence[], moments: Moment[], picked: number[]): Selection["hook"] {
-  if (picked.length < 2) return null;
-  const inside = sentences.filter((s) => picked.slice(1).some((i) => s.from >= moments[i].from && s.to <= moments[i].to));
+function strongest(sentences: Sentence[]): { line: NonNullable<Selection["hook"]>; value: number } | null {
   let best: { s: Sentence; value: number } | null = null;
-  for (const s of inside) {
+  for (const s of sentences) {
     const seconds = s.end - s.start;
     const length = s.to - s.from + 1;
     if (seconds < HOOK_LEAST || seconds > HOOK_MOST || length < 7 || LEANS.test(s.text) || HOUSEKEEPING.test(s.text) || HEDGES.test(s.text.toLowerCase())) continue;
     const value = strength(s.text) * 0.5 + count(s.text, TELLING) * 1.1 + count(s.text, PARTICULAR) * 0.7 + (QUESTION.test(s.text) ? 0.6 : 0) + Math.min(5, s.terms.length) * 0.16 - Math.abs(seconds - 5.5) * 0.09;
     if (!best || value > best.value) best = { s, value };
   }
-  return best && best.value > 1.4 ? { from: best.s.from, to: best.s.to, start: best.s.start, end: best.s.end, text: best.s.text } : null;
+  return best && { line: { from: best.s.from, to: best.s.to, start: best.s.start, end: best.s.end, text: best.s.text }, value: best.value };
 }
+function hookFrom(sentences: Sentence[], moments: Moment[], picked: number[]): Selection["hook"] {
+  if (picked.length < 2) return null;
+  const best = strongest(sentences.filter((s) => picked.slice(1).some((i) => s.from >= moments[i].from && s.to <= moments[i].to)));
+  return best && best.value > 1.4 ? best.line : null;
+}
+/** The line to open with when someone asks for one. The best there is, even in a talk where none would be chosen unasked. */
+export const bestLine = (words: TranscriptWord[]): Selection["hook"] => strongest(sentencesOf(words).slice(1))?.line ?? null;

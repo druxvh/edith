@@ -11,7 +11,7 @@ import { clamp, formatClock, secondsToFrames } from "../edl/time";
 import { DEFAULT_TRANSITION_FRAMES } from "../edl/transitions";
 import { coversByItself } from "../edl/visibility";
 import { keepStretches, openWith } from "../highlights/cut";
-import { findHighlights } from "../highlights/find";
+import { bestLine, findHighlights } from "../highlights/find";
 import { CAPTION_TEMPLATES, LOOK_NAMES, MOVE_NAMES, MUSIC, SOUNDS } from "../library/animations";
 import { EFFECT_TEMPLATES } from "../library/effects";
 import { overlayLabel, shorten } from "../library/names";
@@ -234,7 +234,13 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     return { project: next, label: `Moved ${between(project, [from, to])} to ${clock(next, placed.startFrame)}`, span: [placed.startFrame, placed.startFrame + to - from] };
   },
   open_with(project, change, env) {
-    if (change.nothing || (change.from === undefined && change.to === undefined)) return { project: openWith(project, env.words, null), label: "Took the opening line away", span: [0, project.fps * 3] };
+    if (change.nothing) return { project: openWith(project, env.words, null), label: "Took the opening line away", span: [0, project.fps * 3] };
+    if (change.from === undefined && change.to === undefined) {
+      const hook = bestLine(env.words);
+      const next = hook ? openWith(project, env.words, hook) : project;
+      if (!hook || next === project) throw new Unusable("No line of this talk is strong enough to stand alone. Mark one and ask to open with it.");
+      return { project: next, label: `Opens with “${shorten(hook.text, 60)}”`, span: [0, Math.min(next.durationInFrames, Math.round((hook.end - hook.start) * project.fps))] };
+    }
     const [from, to] = rangeOf(ground(project, env), change.from ?? "start", change.to ?? change.from ?? "end");
     const seconds = (frame: number) => timelineToSource(project.aRollSegments, frame) / project.fps;
     const next = openWith(project, env.words, { start: seconds(from), end: seconds(to - 1) + 1 / project.fps });

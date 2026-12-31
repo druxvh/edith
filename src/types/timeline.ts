@@ -323,6 +323,8 @@ export const MapStopSchema = z.object({
   note: z.string().max(120).optional(),
   lng: z.number().min(-180).max(180),
   lat: z.number().min(-85).max(85),
+  /** Where the camera looks, when the place itself is not to be in the middle. */
+  view: z.object({ lng: z.number().min(-180).max(180), lat: z.number().min(-85).max(85) }).optional(),
   /** 0 is the whole world, 10 a city, 16 a street. */
   zoom: z.number().min(0).max(20),
   /** Degrees from straight down. */

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { talkProject } from "../../test/talk-project";
 import { TALK } from "../../test/talk";
@@ -61,6 +63,27 @@ describe("plain requests, without a model", () => {
     expect(ask("where do they mention giraffes?")!.say).toContain("do not hear");
   });
 
+  it("only suggests what it can do itself", () => {
+    // Every idea the rules offer, whatever leads to it. Some speak of "it", which is what was just made or pointed at.
+    const ideas = [...readFileSync(path.join(import.meta.dirname, "rules.ts"), "utf8").matchAll(/\], (\["[^\]]*"\])\)/g)].flatMap((m) => JSON.parse(m[1]) as string[]);
+    expect(ideas.length).toBeGreaterThan(10);
+    const graphic = [...namesOf(project)].find(([, ref]) => ref.track === "overlay")![0];
+    expect(ideas.filter((idea) => ask(idea) === null && ask(idea, { last: [graphic] }) === null && ask(idea, { range: [10, 20] }) === null)).toEqual([]);
+  });
+
+  it("knows what “it” is: what was pointed at, or what was just made", () => {
+    const [name, { id }] = [...namesOf(project)].find(([, ref]) => ref.track === "overlay")!;
+    const overlay = project.overlays.find((o) => o.id === id)!;
+    expect(does("make it bigger", { last: [name] })).toMatchObject({ do: "change", id: name, size: expect.closeTo((overlay.transform?.scale ?? 1) * 1.25, 1) });
+    expect(does("move this a bit up", { items: [name] })).toMatchObject({ do: "change", id: name, y: (overlay.transform?.y ?? 0) - 110 });
+    expect(does("keep it on longer", { last: [name] })).toMatchObject({ do: "change", id: name });
+    expect(does("delete that", { last: [name] })).toEqual({ do: "remove", ids: [name] });
+    expect(does("add a ding sound to it", { last: [name] })).toMatchObject({ do: "sound", sound: "Ding" });
+    expect(does("make it vertical", { last: [name] })).toMatchObject({ do: "shape" });
+    expect(does("make it a 60 second version", { last: [name] })).toMatchObject({ do: "best_parts" });
+    expect(does("make it bigger")).toBeUndefined();
+  });
+
   it("does not guess", () => {
     for (const text of ["hello", "what do you think of the ending?", "make it feel like a memory of summer", "is it any good"]) expect(ask(text), text).toBeNull();
   });
@@ -69,7 +92,7 @@ describe("plain requests, without a model", () => {
     // Nothing has been cut out of this one yet, so that there is something left to cut.
     const loose = { ...calmCuts(project, TALK, { saves: 2, least: 1 }), flow: undefined };
     const env = { base: loose, words: TALK, now: 360, names: namesOf(loose), newId: (p: string) => `${p}-${Math.round(performance.now() * 1000)}`, templates: [], directions: [], removeTemplate };
-    for (const text of [...EXAMPLES, "cut 0:20 to 0:31", `cut "${words}"`, "zoom in on 0:10 to 0:15", "fly from Mumbai to Dubai", "from space to Tokyo at 0:15", "hold the picture for 3 seconds", "make the picture warmer", 'title "Hello you" at 0:09', "speed up 0:10 to 0:20", "square", "louder voices", "remove the graphics", "soft wipe transition on every cut"]) {
+    for (const text of [...EXAMPLES, "cut 0:20 to 0:31", `cut "${words}"`, "zoom in on 0:10 to 0:15", "open with the best line", "highlight the key words", "add a pop sound at 0:12", "fly from Mumbai to Dubai", "from space to Tokyo at 0:15", "hold the picture for 3 seconds", "make the picture warmer", 'title "Hello you" at 0:09', "speed up 0:10 to 0:20", "square", "louder voices", "remove the graphics", "soft wipe transition on every cut"]) {
       const understood = ask(text)!;
       expect(understood, text).not.toBeNull();
       for (const raw of understood.changes) { const read = readChange(raw); expect("change" in read, `${text}: ${JSON.stringify(read)}`).toBe(true); if ("change" in read) expect(applyChange(loose, read.change, env).project, text).not.toBe(loose); }
