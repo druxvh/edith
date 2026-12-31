@@ -1,6 +1,6 @@
 "use client";
 
-import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Maximize2, MessagesSquare, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
+import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Loader2, Maximize2, MessagesSquare, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
@@ -10,6 +10,7 @@ import { leaveChat } from "@/components/chat/use-chat";
 import { DirectorPanel } from "@/components/director/director-panel";
 import { leaveDirector } from "@/components/director/use-direct";
 import { ExportView } from "@/components/export/export-view";
+import { WatchExport } from "@/components/export/watch-export";
 import { LayersPanel } from "@/components/layers/layers-panel";
 import { LibraryPanel } from "@/components/library/library-panel";
 import { ProgramMonitor } from "@/components/monitor/program-monitor";
@@ -34,6 +35,7 @@ import { TranscriptPanel } from "@/components/transcript/transcript-panel";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { useExport } from "@/store/export-store";
 import { attachWorkspace, isPanelShown, keepModel, neighbourOf, PANELS, showPanel, startingModel, togglePanel, useLayout, useSheet, type PanelId, type Size } from "@/store/layout-store";
 import { pausePlayback, seekTo } from "@/store/playback-store";
 import { editProject, isKeptElsewhere, listProjects, loadProject, openProject, readProject, redo, startAutosave, undo, useHistory, useProjectStore } from "@/store/project-store";
@@ -100,6 +102,7 @@ function Bench({ projectId }: { projectId: string }) {
     <div className="flex h-dvh flex-col overflow-hidden bg-app">
       {mode === "edit" && !phone ? <SkipLinks /> : null}
       <Announcer />
+      <WatchExport />
       <TopBar
         left={<TitleField />}
         right={
@@ -110,7 +113,7 @@ function Bench({ projectId }: { projectId: string }) {
               <>
                 <HistoryButtons />
                 {phone ? null : <LayoutMenu size={size} />}
-                <IconButton label="Find a command" shortcut="commands" onClick={() => setUi({ dialog: "commands" })}><Command /></IconButton>
+                {phone ? null : <IconButton label="Find a command" shortcut="commands" onClick={() => setUi({ dialog: "commands" })}><Command /></IconButton>}
               </>
             ) : null}
             <IconButton label="Settings" onClick={() => setUi({ dialog: "settings" })}><Settings /></IconButton>
@@ -123,7 +126,7 @@ function Bench({ projectId }: { projectId: string }) {
                 setUi({ mode: mode === "export" ? "edit" : "export" });
               }}
             >
-              {mode === "export" ? "Back to editing" : <><Film aria-hidden="true" />Export</>}
+              {mode === "export" ? "Back to editing" : <ExportLabel />}
             </Button>
           </>
         }
@@ -312,6 +315,13 @@ function PhoneBench() {
 /* ------------------------------------------------------------------ */
 
 /** Tools or words: two ways to work on the same video, and either can be left at any moment. */
+/** Shows how far an export has got, for as long as one is on its way. */
+function ExportLabel() {
+  const share = useExport(({ render }) => (render?.status === "preparing" || render?.status === "rendering" ? Math.round(render.progress * 100) : null));
+  if (share === null) return <><Film aria-hidden="true" />Export</>;
+  return <><Loader2 className="animate-spin" aria-hidden="true" /><span className="sr-only">Exporting,</span><span className="tabular">{share}%</span></>;
+}
+
 function ModeSwitch() {
   const mode = useUiStore((state) => state.mode);
   const modes = [["edit", "Edit", SlidersHorizontal], ["chat", "Chat", MessagesSquare]] as const;

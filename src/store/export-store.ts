@@ -38,7 +38,8 @@ function load(): Export | null {
     return null;
   }
 }
-export const useExport = create<{ render: Export | null }>(() => ({ render: load() }));
+export const useExport = create<{ render: Export | null; /** Why the last one did not work. */ problem: string | null }>(() => ({ render: load(), problem: null }));
+export const setExportProblem = (problem: string | null): void => useExport.setState({ problem });
 
 export function setExport(change: Export | null | ((now: Export | null) => Export | null)): void {
   const { render: before } = useExport.getState();
@@ -53,9 +54,11 @@ export function setExport(change: Export | null | ((now: Export | null) => Expor
   }
 }
 
-/** A short name for exactly this state of an edit. */
+/** The same things in the same order, however they were put together. */
+const inOrder = (_key: string, value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value);
+/** A short name for exactly this state of a video. How rows are folded and how high they are does not belong to it. */
 export function markOf(project: TimelineProject): string {
-  const text = JSON.stringify(project);
+  const text = JSON.stringify({ ...project, layers: project.layers.map((layer) => ({ ...layer, folded: undefined, height: undefined })) }, inOrder);
   let [a, b] = [0xdeadbeef, 0x41c6ce57];
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);

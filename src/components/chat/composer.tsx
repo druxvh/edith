@@ -121,7 +121,7 @@ export function Composer({ tools }: { tools?: React.ReactNode }) {
                 <button id={`${ids.list}-${i}`} type="button" role="option" aria-selected={i === choice} tabIndex={-1} ref={(element) => { if (i === choice) element?.scrollIntoView({ block: "nearest" }); }} onPointerMove={() => setActive(i)} onPointerDown={(event) => { event.preventDefault(); choose(t); }} className={cn("flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left", i === choice && "bg-white/12 text-white")}>
                   <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{t.label}</span>
-                  <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{t.detail}</span>
+                  <span className={cn("max-w-[45%] shrink-0 truncate text-xs", i === choice ? "text-foreground" : "text-muted-foreground")}>{t.detail}</span>
                 </button>
               </div>
             );
@@ -148,9 +148,8 @@ export function Composer({ tools }: { tools?: React.ReactNode }) {
           rows={1}
           maxLength={6000}
           placeholder={pointing.length > 0 ? "What should happen there?" : "Say what should change"}
-          role="combobox"
-          aria-expanded={menu !== null}
-          aria-controls={ids.list}
+          aria-haspopup="listbox"
+          aria-controls={menu ? ids.list : undefined}
           aria-autocomplete="list"
           aria-activedescendant={menu && found.length > 0 ? `${ids.list}-${choice}` : undefined}
           onChange={(event) => change(event.target.value, event.target.selectionStart)}

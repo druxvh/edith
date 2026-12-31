@@ -136,7 +136,7 @@ function Frames({ taken, spread, onDrop }: { taken: Taken[]; spread: boolean; on
   const middle = (cards.length - 1) / 2;
   const step = (taken.length > 0 ? Math.min(148, 400 / Math.max(1, cards.length - 1)) : 92) * (spread ? 1.16 : 1);
   return (
-    <ul className="relative h-32 w-full" aria-label={taken.length > 0 ? "Your references" : undefined} aria-hidden={taken.length === 0}>
+    <ul className="relative h-32 w-full max-sm:scale-85" aria-label={taken.length > 0 ? "Your references" : undefined} aria-hidden={taken.length === 0}>
       {cards.map((card, i) => (
         <li key={card?.id ?? i} className="group/print absolute top-1 left-1/2 h-[104px] w-[164px] transition-transform duration-300 ease-out hover:z-10" style={{ transform: `translateX(calc(-50% + ${(i - middle) * step}px)) translateY(${Math.abs(i - middle) * (card ? 3 : 8)}px) rotate(${(i - middle) * (spread ? 5 : card ? 2.5 : 6)}deg)` }}>
           <span className={cn("absolute inset-0 overflow-hidden rounded-lg", card ? "bg-field shadow-[0_10px_30px_rgba(0,0,0,0.55)] ring-1 ring-white/25" : "border border-white/22 bg-panel transition-colors", spread && !card && "border-white/70")}>

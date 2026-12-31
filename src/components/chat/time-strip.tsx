@@ -101,7 +101,7 @@ export function TimeStrip({ project }: { project: TimelineProject }) {
   const shown = marking ?? (range ? { from: range.from * fps, to: range.to * fps } : null);
   return (
     <div className="pt-1 pb-1.5">
-      <div className="relative h-4 text-[0.6875rem] leading-4 text-muted-foreground" aria-hidden={chapters.length === 0}>
+      <div className="relative h-6 text-[0.6875rem] leading-6 text-muted-foreground" aria-hidden={chapters.length === 0}>
         {chapters.map((c) => {
           const room = ((c.to - c.from) / total) * width;
           return room > 34 ? <button key={c.id} type="button" title={`${c.title}, ${formatClock(c.from / fps)}. Click to point at it`} onClick={() => { setUi({ peek: null }); seekTo(c.from); pointAt({ kind: "item", track: "chapter", id: c.id, label: c.title }); }} className="absolute truncate rounded-sm pr-1.5 text-left outline-none hover:text-white focus-visible:ring-1 focus-visible:ring-ring" style={{ left: share(c.from), maxWidth: room }}>{c.title}</button> : null;

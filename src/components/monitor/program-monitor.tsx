@@ -9,6 +9,7 @@ import { heldItem } from "@/components/library/drag";
 import { dragCaptions, dragOnCanvas, NO_GUIDES, type Guides } from "@/components/monitor/canvas-drag";
 import { FootageNotice, useFootage } from "@/components/monitor/footage";
 import { Holding } from "@/components/monitor/holding";
+import { useSeen } from "@/components/monitor/use-seen";
 import { HoverBox, TransformBox } from "@/components/monitor/transform-box";
 import { addFile, addGraphic, applyFix, applyLook, applyMotion, applyMove, applyStage, applyTransition, jumpToEdit, nudgeOnCanvas, reveal } from "@/components/studio/actions";
 import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
@@ -24,7 +25,7 @@ import { ASPECTS, aspectOf, framingAt, setAspect, setFraming, type AspectRatio, 
 import { isLocked, videoLayer } from "@/lib/edl/layers";
 import { segmentAt } from "@/lib/edl/segments";
 import { clamp, formatTimecode } from "@/lib/edl/time";
-import { coversFrame, visibilityOf, type Visibility } from "@/lib/edl/visibility";
+import { coversFrame } from "@/lib/edl/visibility";
 import { blockLabel, overlayLabel, shorten } from "@/lib/library/names";
 import { effectTemplate } from "@/lib/library/effects";
 import { TRANSITIONS } from "@/lib/library/transitions";
@@ -305,12 +306,8 @@ function SeenNotice() {
   const selection = useUiStore((state) => state.selection);
   const project = useProjectStore((state) => state.project)!;
   const playing = usePlaybackStore((state) => state.playing);
-  const [answer, setAnswer] = useState<Visibility>({ seen: true });
   const ref = selection && selection.track !== "layer" && selection.track !== "aroll" ? selection : null;
-  usePlayhead((frame) => {
-    const next: Visibility = ref ? visibilityOf(project, ref, frame) : { seen: true };
-    setAnswer((old) => (old.seen === next.seen && (old.seen || (!next.seen && old.reason === next.reason)) ? old : next));
-  }, [project, ref?.id, ref?.track]);
+  const answer = useSeen(ref);
   if (!ref || playing || answer.seen) return null;
   const { fix } = answer;
   return (

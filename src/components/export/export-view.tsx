@@ -2,12 +2,13 @@
 
 import { Thumbnail } from "@remotion/player";
 import { Braces, Captions, Check, CircleAlert, Copy, Download, FileText, Image as ImageIcon, ListOrdered, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Row, Segmented, SelectRow } from "@/components/bench/fields";
 import { Panel, PanelTitle } from "@/components/bench/panel";
 import { downloadBlob, exportStill, fileSlug } from "@/components/export/still";
+import { fileOf } from "@/components/export/watch-export";
 import { useCheck } from "@/components/studio/check-dialog";
 import { Button } from "@/components/ui/button";
 import { useElementSize } from "@/hooks/use-element-size";
@@ -19,18 +20,11 @@ import { MainComposition } from "@/remotion/MainComposition";
 import { mapKeys } from "@/remotion/maps/keys";
 import { getPreset } from "@/remotion/presets";
 import { currentFrame, seekTo } from "@/store/playback-store";
-import { markOf, setExport, useExport } from "@/store/export-store";
+import { markOf, setExport, setExportProblem, useExport } from "@/store/export-store";
 import { useProjectStore } from "@/store/project-store";
 import { setUi } from "@/store/ui-store";
 import type { RenderOptions } from "@/types/timeline";
 
-const StatusSchema = z.object({
-  status: z.enum(["preparing", "rendering", "done", "error", "cancelled"]),
-  progress: z.number(),
-  error: z.string().nullish(),
-  note: z.string().nullish(),
-});
-const POLL_MS = 600;
 const SIZES: { value: RenderOptions["shortSide"]; label: string }[] = [
   { value: 720, label: "720p" },
   { value: 1080, label: "1080p" },
@@ -47,52 +41,20 @@ export function ExportView() {
   const render = made?.edit === project.id ? made : null;
   const other = made && !render && (made.status === "preparing" || made.status === "rendering") ? made : null;
   const [options, setOptions] = useState<RenderOptions>({ shortSide: 1080, quality: "standard" });
-  const [error, setError] = useState<string | null>(null);
+  const error = useExport((state) => state.problem);
   const [frame, setFrame] = useState(currentFrame);
   const [stage, size] = useElementSize<HTMLDivElement>();
   const inputProps = useMemo(() => ({ project }), [project]);
   const { width, height, fps, durationInFrames } = project;
   const chapters = useMemo(() => chapterList(project), [project]);
   const active = render?.status === "preparing" || render?.status === "rendering";
-  const watched = made?.status === "preparing" || made?.status === "rendering" ? made.id : undefined;
   const factor = options.shortSide / Math.min(width, height);
   const output = { width: Math.round(width * factor), height: Math.round(height * factor) };
   const megabytes = (output.width * output.height * durationInFrames * DENSITY[options.quality]) / 1e6;
   const fit = size ? Math.min(size.width / width, size.height / height) : 0;
 
-  useEffect(() => {
-    if (!watched) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let missed = 0;
-    const over = (message: string | null) => { setExport((now) => (now?.id === watched ? null : now)); setError(message); };
-    const poll = async () => {
-      const response = await fetch(`/api/render/${watched}`).catch(() => null);
-      if (stopped) return;
-      // One that was started before this page was loaded may be long gone. Nobody has to hear about that.
-      if (response?.status === 404) return over(useExport.getState().render?.found ? null : "The server lost track of this export. Start it again.");
-      const status = response?.ok ? StatusSchema.safeParse(await response.json().catch(() => null)).data : undefined;
-      if (stopped) return;
-      if (!status) {
-        // The export goes on without anyone asking, so a question that got lost is asked again.
-        missed += 1;
-        timer = setTimeout(poll, Math.min(8000, POLL_MS * 2 ** missed));
-        return;
-      }
-      missed = 0;
-      if (status.status === "error") return over(status.error ?? "The render failed.");
-      setExport((now) => (now?.id === watched ? { ...now, found: false, status: status.status, progress: status.progress, note: status.note, left: status.progress > 0.08 ? ((Date.now() - now.startedAt) / 1000 / status.progress) * (1 - status.progress) : null } : now));
-      timer = setTimeout(poll, POLL_MS);
-    };
-    void poll();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [watched]);
-
   const start = async () => {
-    setError(null);
+    setExportProblem(null);
     const begun = { edit: project.id, title: project.title, mark: markOf(project), options, startedAt: Date.now(), status: "preparing" as const, progress: 0, left: null };
     setExport({ id: "", ...begun });
     try {
@@ -102,7 +64,7 @@ export function ExportView() {
       setExport({ id: z.string().parse(body.id), ...begun });
     } catch (cause) {
       setExport(null);
-      setError(cause instanceof Error ? cause.message : "The export could not start.");
+      setExportProblem(cause instanceof Error ? cause.message : "The export could not start.");
     }
   };
   const cancel = () => {
@@ -115,7 +77,7 @@ export function ExportView() {
   const stale = done && (render.mark !== mark || render.options.shortSide !== options.shortSide || render.options.quality !== options.quality);
   const percent = Math.round((render?.progress ?? 0) * 100);
   const left = render?.left;
-  const href = render ? `/api/render/${render.id}/file?name=${encodeURIComponent(project.title)}` : "";
+  const href = render ? fileOf(render) : "";
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[320px_minmax(0,1fr)] gap-1 px-1 pb-1 max-md:grid-cols-1 max-md:grid-rows-[minmax(220px,40vh)_auto] max-md:overflow-y-auto">

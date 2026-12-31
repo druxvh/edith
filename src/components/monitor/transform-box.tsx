@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { IconButton } from "@/components/bench/icon-button";
 import { isMapKind, openStudio } from "@/components/maps/actions";
 import { boxOf, dragOnCanvas, type Guides } from "@/components/monitor/canvas-drag";
+import { useSeen } from "@/components/monitor/use-seen";
 import { bringForward, deleteSelection, duplicateSelection, openLibrary, openPanel } from "@/components/studio/actions";
 import { usePlayhead } from "@/hooks/use-playhead";
 import { isBlockLocked, updateOverlay } from "@/lib/edl/edit";
@@ -70,6 +71,7 @@ export function TransformBox({ overlay, canvas, scale, onGuides, editing, onEdit
   const box = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const { id } = overlay;
+  const { seen } = useSeen({ track: "overlay", id });
 
   useBox(canvas, id, scale, (next) => {
     const element = box.current;
@@ -125,7 +127,8 @@ export function TransformBox({ overlay, canvas, scale, onGuides, editing, onEdit
           </>
         )}
       </div>
-      {locked || playing ? null : <QuickBar key={editing ? "text" : "bar"} ref={bar} overlay={overlay} editing={editing} onEditing={onEditing} />}
+      {/* While it is covered by something, a notice stands in the same place and offers what helps. */}
+      {locked || playing || !seen ? null : <QuickBar key={editing ? "text" : "bar"} ref={bar} overlay={overlay} editing={editing} onEditing={onEditing} />}
     </>
   );
 }

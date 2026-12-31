@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { toast } from "sonner";
 import { IconButton } from "@/components/bench/icon-button";
 import { readClip, sampleClip, type Clip } from "@/components/home/clip";
+import { WatchExport } from "@/components/export/watch-export";
 import { NewEditPanel, type EditSettings, type Job, type Stage } from "@/components/home/new-edit-panel";
 import { EditPreview, StylePicker, type Style } from "@/components/home/preview";
 import { RecentEdits } from "@/components/home/recent";
@@ -247,6 +248,7 @@ export function Home({ demos }: { demos: string[] }) {
       )}
       {over ? <div className="pointer-events-none fixed inset-2 z-50 flex items-center justify-center rounded-2xl border-2 border-white bg-black/75 text-xl font-semibold text-white">Drop to start an edit</div> : null}
       <SettingsDialog />
+      <WatchExport />
       <TemplateDialog />
       <DirectionDialog useLabel={clip ? "Save and use here" : "Save and start an edit"} onUse={(direction) => { setSettings((s) => ({ ...s, direction: direction.id, amount: null })); if (!clip) input.current?.click(); }} />
     </div>

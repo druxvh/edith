@@ -134,7 +134,7 @@ function LayersMenu({ narrow }: { narrow: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Layers: row size, folding and more" title="Row size, folding and more" onPointerDown={(event) => event.stopPropagation()} className={cn("flex h-5 min-w-0 items-center gap-1 rounded-[5px] outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring", narrow ? "px-0.5" : "px-1")}>
+        <button type="button" aria-label="Layers: row size, folding and more" title="Row size, folding and more" onPointerDown={(event) => event.stopPropagation()} className={cn("flex h-6 min-w-6 items-center gap-1 rounded-[5px] outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-ring", narrow ? "justify-center" : "px-1")}>
           {narrow ? <Rows3 className="size-3.5" aria-hidden="true" /> : <>Layers<ChevronDown className="size-3" aria-hidden="true" /></>}
         </button>
       </DropdownMenuTrigger>
