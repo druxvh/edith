@@ -52,6 +52,8 @@ export interface Done {
   label: string;
   /** Where to look, in frames of the new version. */
   span?: [number, number];
+  /** Id of the direction the video follows from now on. */
+  follows?: string;
 }
 
 const clock = (project: TimelineProject, frame: number) => formatClock(frame / project.fps);
@@ -546,7 +548,7 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
   },
   direction(project, change, env) {
     const direction = pick(env.directions, change.direction, "direction");
-    return { project: direction.apply(project), label: `In the direction of “${direction.name}”`, span: [0, Math.min(project.durationInFrames, project.fps * 5)] };
+    return { project: direction.apply(project), label: `In the direction of “${direction.name}”`, span: [0, Math.min(project.durationInFrames, project.fps * 5)], follows: direction.id };
   },
   picture(project, change, env) {
     if (!env.made) throw new Unusable("No model for pictures is connected.");

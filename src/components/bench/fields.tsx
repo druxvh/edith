@@ -288,11 +288,11 @@ export function TextField({ label, value, onChange, multiline, hint, maxLength =
   );
 }
 
-export function SelectRow<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+export function SelectRow<T extends string>({ label, value, options, onChange, placeholder }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; /** Shown while the value is empty. */ placeholder?: string }) {
   return (
     <Row label={label}>
       <Select value={value} onValueChange={(next) => onChange(next as T)}>
-        <SelectTrigger aria-label={label} className="w-full min-w-0"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label={label} className="w-full min-w-0"><SelectValue placeholder={placeholder} /></SelectTrigger>
         <SelectContent>
           {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
         </SelectContent>

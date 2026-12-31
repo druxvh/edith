@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { z } from "zod";
-import { uploadFile } from "@/lib/client/api";
+import { packPreset, unpackPreset } from "@/store/preset-file";
 import { BrandTemplateSchema, type BrandTemplate } from "@/types/template";
 
 /** Brand templates, kept in this browser. Their pictures and sounds are files the app has stored. */
@@ -51,39 +51,10 @@ export function removeTemplateById(id: string): void {
 }
 export const setStandardTemplate = (id: string | null): void => void keep({ ...useTemplates.getState(), standard: id });
 
-/* ------------------------------------------------------------------ */
-/* Files, to hand a template to someone else                            */
-/* ------------------------------------------------------------------ */
-
-const FileSchema = z.object({ edith: z.literal("template"), version: z.literal(1), template: BrandTemplateSchema, files: z.record(z.string(), z.string()) });
-const OWN_MEDIA = /\/api\/media\/[\w.-]+/g;
-
-/** Everything a template needs in one file, its logo and sounds included. */
-export async function templateFile(template: BrandTemplate): Promise<Blob> {
-  const files: Record<string, string> = {};
-  for (const address of new Set(JSON.stringify(template).match(OWN_MEDIA) ?? [])) {
-    const response = await fetch(address);
-    if (!response.ok) continue;
-    const blob = await response.blob();
-    files[address] = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error("A picture of the template could not be read."));
-      reader.readAsDataURL(blob);
-    });
-  }
-  return new Blob([JSON.stringify({ edith: "template", version: 1, template, files })], { type: "application/json" });
-}
-
+export const templateFile = (template: BrandTemplate): Promise<Blob> => packPreset("template", template);
 /** Reads such a file, stores what is in it, and gives the template an id of its own. */
 export async function readTemplateFile(file: Blob, id: string): Promise<BrandTemplate> {
-  const parsed = FileSchema.safeParse(await file.text().then(JSON.parse).catch(() => null));
-  if (!parsed.success) throw new Error("That is not a template from Edith.");
-  let text = JSON.stringify(parsed.data.template);
-  for (const [address, data] of Object.entries(parsed.data.files)) {
-    const blob = await (await fetch(data)).blob();
-    const stored = await uploadFile(new File([blob], address.split("/").pop() ?? "file", { type: blob.type }));
-    text = text.split(address).join(stored);
-  }
-  return { ...BrandTemplateSchema.parse(JSON.parse(text)), id, updatedAt: Date.now() };
+  const template = await unpackPreset("template", BrandTemplateSchema, file);
+  if (!template) throw new Error("That is not a template from Edith.");
+  return { ...template, id, updatedAt: Date.now() };
 }

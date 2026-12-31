@@ -1,6 +1,6 @@
 "use client";
 
-import { Cpu, Loader2, Settings2, Sparkles, TriangleAlert } from "lucide-react";
+import { Compass, Cpu, Loader2, Settings2, Sparkles, TriangleAlert } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, Segmented, Switch } from "@/components/bench/fields";
@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { requestPlan } from "@/lib/client/api";
 import { directWithRules } from "@/lib/director/rules";
+import { notesFor } from "@/lib/direction/words";
 import { redirectProject } from "@/lib/edl/applyPlan";
 import { DIRECTOR_LAYER, layerById } from "@/lib/edl/layers";
+import { useDirections } from "@/store/direction-store";
 import { editProject, updateOrigin, useProjectStore } from "@/store/project-store";
 import { directorRequest, useSettings } from "@/store/settings-store";
 import { select, setUi } from "@/store/ui-store";
@@ -26,10 +28,14 @@ export function DirectorPanel() {
   const own = useProjectStore((state) => state.project!.overlays.filter((o) => o.layer !== DIRECTOR_LAYER).length);
   const layerName = useProjectStore((state) => layerById(state.project!, DIRECTOR_LAYER)?.name ?? "AI graphics");
   const director = useDirector();
+  const followed = useProjectStore((state) => state.chat.direction);
+  const direction = useDirections((state) => state.directions.find((d) => d.id === followed?.id));
   const [notes, setNotes] = useState("");
   const density = useSettings((s) => s.brief.density);
   const standing = useSettings((s) => s.brief.notes);
-  const [amount, setAmount] = useState(density);
+  const wanted = direction && direction.manual.graphics.amount !== "none" ? direction.manual.graphics.amount : density;
+  const [chosen, setAmount] = useState<typeof density | null>(null);
+  const amount = chosen ?? wanted;
   const [transitions, setTransitions] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +64,7 @@ export function DirectorPanel() {
     setBusy(true);
     setError(null);
     try {
-      const { plan, model, notes: said } = await requestPlan({ transcript: words, director: directorRequest(), brief: { notes: [standing, notes].filter((n) => n.trim()).join("\n"), density: amount } }, controller.signal);
+      const { plan, model, notes: said } = await requestPlan({ transcript: words, director: directorRequest(), brief: { notes: [standing, direction ? notesFor(direction) : "", notes].filter((n) => n.trim()).join("\n").slice(0, 2000), density: amount } }, controller.signal);
       apply(plan, { director: "model", model }, said);
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "The director could not finish. Try again.");
@@ -77,6 +83,8 @@ export function DirectorPanel() {
         </span>
         <Settings2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
+
+      {followed ? <p className="flex items-start gap-2 text-xs text-pretty text-muted-foreground"><Compass className="mt-px size-3.5 shrink-0" aria-hidden="true" />{direction ? `Goes by the direction “${followed.name}”.` : `The direction “${followed.name}” was deleted, so only the chat still goes by it.`}</p> : null}
 
       <Field label="What should change?" htmlFor={id}>
         <Textarea id={id} rows={4} maxLength={1500} value={notes} disabled={!director.connected || busy} onChange={(event) => setNotes(event.target.value)} placeholder={director.connected ? "For example: fewer graphics in the first half, and a chart for the retention numbers" : "Connect a model to give it notes"} />

@@ -24,7 +24,8 @@ import { CARD_NAMES } from "./fx/card-transitions";
 import { ChaptersProvider, LevelsProvider } from "./graphics/kit";
 import { getPreset } from "./presets";
 import { stagePose } from "./stage";
-import { fetchFaces, lightness, themed } from "./theme-of";
+import { lightness } from "./readable";
+import { fetchFaces, themed } from "./theme-of";
 import { ThemeProvider, useTheme } from "./theme";
 
 export type MainCompositionProps = { project: TimelineProject };

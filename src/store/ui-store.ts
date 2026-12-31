@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { JobId } from "@/lib/ai/jobs";
 import type { BlockRef, EffectSeed } from "@/lib/edl/edit";
+import type { EditDirection } from "@/types/direction";
 import type { BrandTemplate } from "@/types/template";
 import type { AudioBlock, OverlayBlock, TimelineProject } from "@/types/timeline";
 
@@ -8,7 +9,7 @@ export type TrackId = BlockRef["track"];
 /** What the properties panel is about: something on the timeline, or a whole layer. */
 export type Selection = BlockRef | { track: "layer"; id: string } | null;
 export type Tool = "select" | "razor";
-export type LibrarySection = "templates" | "graphics" | "motion" | "effects" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
+export type LibrarySection = "templates" | "directions" | "graphics" | "motion" | "effects" | "transitions" | "animations" | "colour" | "camera" | "layouts" | "captions" | "sounds" | "looks" | "recipes";
 /** Copied blocks keep their distances, measured from the first one. */
 export interface Clipboard {
   overlays: OverlayBlock[];
@@ -63,6 +64,8 @@ interface UiState {
   marker: string | null;
   /** The brand template that is open for editing. A new one is only kept once it is saved. */
   template: BrandTemplate | null;
+  /** The direction that is open on the board, or references waiting to be studied for a new one. */
+  direction: { open: EditDirection } | { study: File[] } | null;
 }
 
 const initial: UiState = {
@@ -92,6 +95,7 @@ const initial: UiState = {
   renaming: null,
   marker: null,
   template: null,
+  direction: null,
 };
 export const useUiStore = create<UiState>()(() => initial);
 

@@ -88,6 +88,11 @@ A setting you leave out keeps its default. Colours are #RRGGBB, or accent, secon
 ${PLAIN}
 ${graphicsCatalogue(few)}
 
+WHEN THE VIDEO FOLLOWS A DIRECTION
+- Its look, colours, captions, joins, camera and music are set already, by the change "direction" or before you were asked. Do not set them again.
+- What is left is judgement, and it is yours: how the video opens, what is cut, which graphics stand where, in the kinds, the number and the layouts the direction names, how chapters begin, how it ends. Go by its steps and rules, for the whole length of the video.
+- Later requests come first where they disagree with it.
+
 GOOD WORK
 - Every number, name and claim on screen has to be said in the video or told to you by the person. Never estimate or add one.
 - Words on screen are short, in the language of the speaker, without hashtags, emoji or exclamation marks.

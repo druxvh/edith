@@ -7,6 +7,7 @@ import { applyEffect } from "@/components/studio/effect-actions";
 import { focusPanel, focusTimelineItem } from "@/components/studio/getting-around";
 import { describeScreen } from "@/components/studio/on-screen";
 import { useKeys, type ActionId } from "@/components/studio/shortcuts";
+import { followHere, studyFiles } from "@/components/directions/actions";
 import { newTemplate, putTemplateOn, takeTemplateOff, templateFromVideo } from "@/components/templates/actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { openWorkspace, PANEL_IDS, PANELS, resetWorkspace, setPreference, WORKSPACES } from "@/store/layout-store";
 import { togglePlayback } from "@/store/playback-store";
 import { redo, undo } from "@/store/project-store";
+import { useDirections } from "@/store/direction-store";
 import { useTemplates } from "@/store/template-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 import { LAYER_ROLES } from "@/types/timeline";
@@ -66,6 +68,8 @@ const ACTIONS: Command[] = [
   { name: "Zoom the timeline in", group: "Timeline", keys: "zoomIn", run: () => zoomTimeline("in") },
   { name: "Zoom the timeline out", group: "Timeline", keys: "zoomOut", run: () => zoomTimeline("out") },
   { name: "Browse brand templates", group: "Library", run: () => openLibrary("templates") },
+  { name: "Browse directions", group: "Library", run: () => openLibrary("directions") },
+  { name: "Study a video or picture you like", group: "Project", run: () => studyFiles() },
   { name: "Make a new brand template", group: "Project", run: newTemplate },
   { name: "Save this video as a brand template", group: "Project", run: templateFromVideo },
   { name: "Take the brand template off this video", group: "Project", run: takeTemplateOff },
@@ -93,6 +97,7 @@ function commands(): Command[] {
     ...ACTIONS,
     ...PANEL_IDS.map((id) => ({ name: `Show ${PANELS[id]}`, group: "Panels", run: () => focusPanel(id) })),
     ...WORKSPACES.map((w) => ({ name: `Layout: ${w.name}`, group: "Layout", run: () => openWorkspace(w.id) })),
+    ...useDirections.getState().directions.map((d) => ({ name: `Direction: ${d.name}`, group: "Directions", run: () => void followHere(d, { ask: false }) })),
     ...useTemplates.getState().templates.map((t) => ({ name: `Template: ${t.name}`, group: "Templates", run: () => putTemplateOn(t) })),
     ...RECIPES.map((r) => ({ name: `Recipe: ${r.name}`, group: "Recipes", run: () => applyRecipe(r.id) })),
     ...[...GRAPHICS, ...MOTION_TEMPLATES].map((g) => ({ name: `Add ${g.name}`, group: g.category, run: () => addGraphic(g) })),

@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Captions, ChefHat, Clapperboard, LayoutTemplate, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Captions, ChefHat, Clapperboard, Compass, LayoutTemplate, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
@@ -11,6 +11,8 @@ import { CaptionThumb, EffectThumb, GraphicThumb, LookThumb, LoopThumb, MotionTh
 import { addFile, addGraphic, addMusic, addSound, applyCaptionStyle, applyLook, applyLoop, applyMotion, applyMove, applyPreset, applyRecipe, applyStage, applyTransition, applyTransitionEverywhere, swapGraphic } from "@/components/studio/actions";
 import { applyEffect, selectedTargets, targetName } from "@/components/studio/effect-actions";
 import { Button } from "@/components/ui/button";
+import { followHere, forgetDirection, studyFiles } from "@/components/directions/actions";
+import { DirectionButtons, DirectionList } from "@/components/directions/direction-list";
 import { newTemplate, putTemplateOn, takeTemplateOff, templateOn } from "@/components/templates/actions";
 import { TemplateButtons, TemplateList } from "@/components/templates/template-list";
 import { useElementSize } from "@/hooks/use-element-size";
@@ -24,6 +26,7 @@ import { TRANSITION_CATEGORIES, TRANSITIONS, type TransitionCategory } from "@/l
 import { cn } from "@/lib/utils";
 import type { MotionCategory } from "@/remotion/graphics/define";
 import { PRESETS } from "@/remotion/presets";
+import { useDirections } from "@/store/direction-store";
 import { useProjectStore } from "@/store/project-store";
 import { useTemplates } from "@/store/template-store";
 import { setUi, useUiStore, type LibrarySection } from "@/store/ui-store";
@@ -31,6 +34,7 @@ import { CAMERA_MOVES, LOOKS, LOOP_KINDS, MOTION_KINDS, STAGES, type PresetId } 
 
 const SECTIONS: { id: LibrarySection; label: string; icon: LucideIcon }[] = [
   { id: "templates", label: "Templates", icon: BadgeCheck },
+  { id: "directions", label: "Directions", icon: Compass },
   { id: "recipes", label: "Recipes", icon: ChefHat },
   { id: "graphics", label: "Graphics", icon: Shapes },
   { id: "motion", label: "Motion", icon: Clapperboard },
@@ -147,6 +151,8 @@ function SectionView({ section }: { section: LibrarySection }) {
   switch (section) {
     case "templates":
       return <TemplatesSection />;
+    case "directions":
+      return <DirectionsSection />;
     case "recipes":
       return (
         <>
@@ -227,6 +233,34 @@ function TemplatesSection() {
           <BadgeCheck className="mb-1 size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
           <span className="font-semibold text-white">Make your first template</span>
           <span className="text-xs text-pretty text-muted-foreground">Add a logo, pick an intro, and every video starts dressed.</span>
+        </button>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Directions                                                          */
+/* ------------------------------------------------------------------ */
+
+function DirectionsSection() {
+  const following = useProjectStore((state) => state.chat.direction);
+  const count = useDirections((state) => state.directions.length);
+  return (
+    <>
+      <Hint>How a video should feel, taken from videos and pictures you like. Click one to edit this video that way.</Hint>
+      <DirectionButtons />
+      {following ? (
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-white/5 p-2.5 text-xs">
+          <span className="min-w-0 flex-1 text-pretty">This video follows “{following.name}”.</span>
+          <Button variant="ghost" size="xs" onClick={forgetDirection}>Stop</Button>
+        </div>
+      ) : null}
+      {count > 0 ? <DirectionList use="Edit this video like" onUse={(direction) => void followHere(direction, { ask: false })} following={following?.id} className="mt-3.5 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]" /> : (
+        <button type="button" onClick={() => studyFiles()} className="mt-3.5 flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-white/20 px-4 py-7 text-center outline-none hover:border-white/50 focus-visible:ring-2 focus-visible:ring-ring">
+          <Compass className="mb-1 size-6 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+          <span className="font-semibold text-white">Show Edith something you like</span>
+          <span className="text-xs text-pretty text-muted-foreground">It studies the cuts, colours, captions and sound, and edits yours in the same spirit.</span>
         </button>
       )}
     </>

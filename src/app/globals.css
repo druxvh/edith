@@ -179,6 +179,24 @@
   from { background-position: 120% 0; }
   to { background-position: -120% 0; }
 }
+/* A line that waits, and light that passes over what is being looked at. */
+.edith-waiting {
+  background: linear-gradient(90deg, transparent, #fff, transparent) 0 0 / 40% 100% no-repeat;
+  animation: edith-waiting 1.6s ease-in-out infinite;
+}
+@keyframes edith-waiting {
+  from { background-position: -70% 0; }
+  to { background-position: 170% 0; }
+}
+.edith-scan {
+  left: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05) 70%, rgba(255, 255, 255, 0.28) 99%, rgba(255, 255, 255, 0.9));
+  animation: edith-scan 3.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@keyframes edith-scan {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
 
 .edith-range {
   appearance: none;

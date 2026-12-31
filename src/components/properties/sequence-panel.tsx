@@ -47,7 +47,7 @@ const COLOURS: readonly (readonly [key: "accent" | "second" | "background" | "su
 export function ThemeRows({ look, value, onChange }: { look: PresetTheme; value: ThemeOverride | undefined; onChange: (patch: Partial<ThemeOverride>, field: string) => void }) {
   return (
     <>
-      {COLOURS.map(([key, label]) => <ColorRow key={key} label={label} value={value?.[key]} inherited={look.palette[key] ?? look.palette.accent} from={key === "second" ? "Same as main" : "From the look"} onChange={(color) => onChange({ [key]: color }, key)} />)}
+      {COLOURS.map(([key, label]) => <ColorRow key={key} label={label} value={value?.[key]} inherited={look.palette[key] ?? look.palette.accent} from={key === "second" && !look.palette.second ? "Same as main" : "From the look"} onChange={(color) => onChange({ [key]: color }, key)} />)}
       <TypefaceRow label="Headings" value={value?.heading} onChange={(heading) => onChange({ heading }, "heading")} />
       <TypefaceRow label="Text" value={value?.body} onChange={(body) => onChange({ body }, "body")} />
       <SliderRow label="Corners" value={value?.corners ?? look.card.radius} min={0} max={80} step={1} neutral={look.card.radius} scale={1} onChange={(corners) => onChange({ corners }, "corners")} />

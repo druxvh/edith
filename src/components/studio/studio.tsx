@@ -13,6 +13,7 @@ import { LibraryPanel } from "@/components/library/library-panel";
 import { ProgramMonitor } from "@/components/monitor/program-monitor";
 import { PropertiesPanel } from "@/components/properties/properties-panel";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { DirectionDialog } from "@/components/directions/direction-dialog";
 import { TemplateDialog } from "@/components/templates/template-dialog";
 import { TopBar } from "@/components/shell/top-bar";
 import { Announcer } from "@/components/studio/announcer";
@@ -128,6 +129,7 @@ function Bench({ projectId }: { projectId: string }) {
       {mode === "edit" && !phone ? <StatusBar /> : null}
       <SettingsDialog />
       <TemplateDialog />
+      <DirectionDialog />
       <CommandPalette />
       <CheckDialog />
       <ShortenDialog />

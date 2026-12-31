@@ -8,6 +8,10 @@ import { nameOf, namesOf } from "@/lib/chat/moments";
 import { readChange } from "@/lib/chat/read";
 import { EXAMPLES, understand } from "@/lib/chat/rules";
 import { converse, makePicture, makeSound } from "@/lib/client/api";
+import { footageOf } from "@/lib/client/footage";
+import { followDirection } from "@/lib/direction/apply";
+import type { Still } from "@/lib/direction/stills";
+import { rememberedOf } from "@/lib/direction/words";
 import { aspectOf } from "@/lib/edl/edit";
 import { shorten } from "@/lib/library/names";
 import { applyTemplate, factsFor, removeTemplate } from "@/lib/template/apply";
@@ -15,6 +19,7 @@ import { newId } from "@/lib/utils";
 import { say } from "@/store/announcer";
 import { currentFrame, pausePlayback, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
 import { editProject, undo, updateChat, updateOrigin, useProjectStore } from "@/store/project-store";
+import { directionById, useDirections } from "@/store/direction-store";
 import { hasKey, requestFor, useSettings } from "@/store/settings-store";
 import { useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
@@ -119,9 +124,9 @@ function envFor(base: TimelineProject, mentions: Mention[]): Env {
     removeTemplate,
   };
 }
-/** Directions this person has saved. Set by the part of the app that keeps them. */
-let directionsFor: () => Env["directions"] = () => [];
-export const provideDirections = (give: typeof directionsFor) => { directionsFor = give; };
+/** Pictures of the footage, for matching its colour to a reference. */
+let footage: Still[] = [];
+const directionsFor = (): Env["directions"] => useDirections.getState().directions.map((d) => ({ id: d.id, name: d.name, apply: (p) => followDirection(p, d, { newId, footage }) }));
 
 const DOING: Partial<Record<Change["do"], string>> = { cut: "Cutting", keep_only: "Choosing parts", tighten: "Tightening", calm: "Calming the cuts", best_parts: "Finding the best parts", add: "Placing a graphic", change: "Changing a graphic", captions: "Styling the captions", music: "Laying the music", transition: "Placing a transition", picture: "Making a picture", say: "Recording a voice", direction: "Following the direction", chapters: "Marking chapters" };
 
@@ -142,11 +147,14 @@ async function carryOut(id: string, raw: unknown, env: Env, label: string, signa
       if (!maker) return { problem: "Connect a voice in Settings first." };
       made = await makeSound({ ...maker, text: change.text }, signal);
     }
+    if (change.do === "direction") footage = await footageOf(useProjectStore.getState().project!);
     signal.throwIfAborted();
     const now = useProjectStore.getState().project!;
     const done = applyChange(now, change, { ...env, words: words(), ...(made && { made }) });
     editProject(() => done.project, { mergeKey: `chat:${id}`, mergeWindow: Infinity, label });
     if (done.words) updateOrigin({ words: done.words });
+    const follows = directionById(done.follows);
+    if (follows) updateChat((c) => ({ ...c, direction: rememberedOf(follows) }));
     step(id, { label: done.label, ...(done.span && { at: done.span[0] / done.project.fps, until: done.span[1] / done.project.fps }) });
     if (done.span) useChat.setState((s) => ({ fresh: [...s.fresh, done.span!] }));
     return { done };
@@ -209,7 +217,7 @@ async function byRules(id: string, request: string, mentions: Mention[], label: 
   const moment = mentions.find((m) => m.kind === "moment");
   const items = mentions.flatMap((m) => (m.kind === "item" ? [nameOf(env.names, m.track, m.id) ?? m.id] : []));
   await pause(260, signal);
-  const understood = understand(request, base, { now: moment?.at ?? currentFrame() / base.fps, items, ...(range && { range: [range.from, range.to] }) });
+  const understood = understand(request, base, { now: moment?.at ?? currentFrame() / base.fps, items, directions: useDirections.getState().directions, ...(range && { range: [range.from, range.to] }) });
   if (!understood) {
     patch(id, (m) => ({ ...m, text: "I only follow plain requests on my own. Connect a model in Settings and you can say it any way you like.", ideas: EXAMPLES.slice(0, 3) }));
     return;

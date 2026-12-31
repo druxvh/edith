@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowUpFromLine, BadgeCheck, Captions, Scissors, Settings, Sparkles } from "lucide-react";
+import { ArrowUpFromLine, BadgeCheck, Captions, Compass, Scissors, Settings, Sparkles, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { IconButton } from "@/components/bench/icon-button";
 import { readClip, sampleClip, type Clip } from "@/components/home/clip";
@@ -13,6 +13,9 @@ import { DemoShelf } from "@/components/home/demos";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { TopBar } from "@/components/shell/top-bar";
 import { editTemplate } from "@/components/templates/actions";
+import { openDirection } from "@/components/directions/actions";
+import { DirectionDialog } from "@/components/directions/direction-dialog";
+import { DirectionButtons, DirectionList } from "@/components/directions/direction-list";
 import { TemplateDialog } from "@/components/templates/template-dialog";
 import { TemplateButtons, TemplateList } from "@/components/templates/template-list";
 import { engineFor } from "@/components/settings/speech-page";
@@ -20,15 +23,20 @@ import { Button } from "@/components/ui/button";
 import { previewProject } from "@/data/preview-project";
 import { SAMPLE_STILL_FRAME, sampleProject } from "@/data/sample-project";
 import { captureThumb, requestEdit, requestHighlights, speechStatus, transcribe, uploadFile } from "@/lib/client/api";
+import { footageOf } from "@/lib/client/footage";
+import { followDirection } from "@/lib/direction/apply";
+import type { Still } from "@/lib/direction/stills";
+import { notesFor, rememberedOf } from "@/lib/direction/words";
 import { setAspect, type AspectRatio } from "@/lib/edl/edit";
 import { FPS } from "@/lib/edl/time";
 import { RECIPES } from "@/lib/library/recipes";
 import { nameParts } from "@/lib/highlights/cut";
 import { isCloud } from "@/lib/speech";
 import { applyTemplate, factsFor } from "@/lib/template/apply";
-import { newId } from "@/lib/utils";
+import { cn, newId } from "@/lib/utils";
 import { DEFAULT_PRESET_ID } from "@/remotion/presets";
-import { listProjects, openProject, saveProject, type ProjectEntry } from "@/store/project-store";
+import { directionById, useDirections } from "@/store/direction-store";
+import { listProjects, NO_CHAT, openProject, saveProject, type ProjectEntry } from "@/store/project-store";
 import { directorRequest, hasKey, keyFor, useSettings } from "@/store/settings-store";
 import { templateById, useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
@@ -36,7 +44,7 @@ import type { HighlightsResponse } from "@/types/highlights";
 
 const shapeOf = ({ width, height }: Clip): AspectRatio => (height > width * 1.4 ? "9:16" : height > width ? "4:5" : height === width ? "1:1" : "16:9");
 const recipeOf = (style: Style) => RECIPES.find((r) => r.id === style.recipe);
-const blank: EditSettings = { title: "", aspect: "16:9", graphics: true, notes: "", length: null, template: null };
+const blank: EditSettings = { title: "", aspect: "16:9", graphics: true, notes: "", length: null, template: null, direction: null };
 /** Past this many seconds nobody wants the whole of it as a first cut. */
 const LONG = 45 * 60;
 
@@ -61,6 +69,8 @@ export function Home({ demos }: { demos: string[] }) {
   const depth = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const uploaded = useRef<{ file: File; src: string } | null>(null);
+  /** Colours of the clip, for matching them to a reference. */
+  const footage = useFootage(clip);
 
   const refresh = useCallback(() => {
     setEntries(listProjects());
@@ -133,13 +143,15 @@ export function Home({ demos }: { demos: string[] }) {
       }
       patch({ stage: "transcribe", share: null });
       const { cut, brief, speech } = useSettings.getState();
+      const direction = directionById(settings.direction);
       const engine = clip.kind === "upload" ? engineFor(speech, await speechStatus(signal).catch(() => null), (id) => hasKey(id)) : null;
       const { transcript, source, loudness, subject } = await transcribe(
         { src, durationInSeconds: clip.durationInSeconds, engine: engine ?? undefined, apiKey: engine && isCloud(engine) ? keyFor(engine) : undefined },
         { signal, onProgress: (share) => patch({ share }) },
       );
       const director = directorRequest();
-      const notes = [brief.notes, settings.notes].filter((n) => n.trim()).join("\n");
+      const notes = [brief.notes, settings.notes, direction ? notesFor(direction) : ""].filter((n) => n.trim()).join("\n").slice(0, 2000);
+      const amount = direction?.manual.graphics.amount ?? (settings.graphics ? brief.density : "none");
       let keep: Parameters<typeof requestEdit>[0]["keep"];
       let parts: HighlightsResponse | undefined;
       const about: string[] = [];
@@ -163,21 +175,21 @@ export function Home({ demos }: { demos: string[] }) {
           loudness,
           sourceAspect: clip.width / clip.height,
           subject,
-          cut,
+          cut: direction ? { ...cut, pace: direction.manual.pace } : cut,
           keep,
-          graphics: settings.graphics,
+          graphics: amount !== "none",
           director,
-          brief: { density: brief.density, notes },
+          brief: { density: amount === "none" ? "balanced" : amount, notes },
         },
         signal,
       );
       if (signal.aborted) return;
       patch({ stage: "open" });
       const named = parts ? nameParts(result.project, parts.moments.filter((m) => parts!.picked.includes(m.id)), parts.by === "model") : result.project;
-      const styled = recipeOf(style)?.apply(named, newId) ?? named;
+      const styled = direction ? followDirection(named, direction, { newId, footage }) : (recipeOf(style)?.apply(named, newId) ?? named);
       const template = templateById(settings.template);
       const project = setAspect(template ? applyTemplate(styled, template, factsFor(template, styled, new Date()), newId) : styled, settings.aspect);
-      openProject(project, { transcript: source, director: result.director, model: result.model, stats: result.stats, notes: [...about, ...result.notes], words: transcript, parts });
+      openProject(project, { transcript: source, director: result.director, model: result.model, stats: result.stats, notes: [...about, ...result.notes], words: transcript, parts }, direction ? { ...NO_CHAT, direction: rememberedOf(direction) } : NO_CHAT);
       saveProject(thumb);
       router.push(`/editor#${project.id}`);
     } catch (error) {
@@ -223,7 +235,7 @@ export function Home({ demos }: { demos: string[] }) {
         }}
       />
       {clip ? (
-        <Setup clip={clip} style={style} onStyle={chooseStyle} aspect={settings.aspect} template={settings.template}>
+        <Setup clip={clip} style={style} onStyle={(next) => { setSettings((s) => ({ ...s, direction: null })); chooseStyle(next); }} aspect={settings.aspect} template={settings.template} direction={settings.direction} footage={footage}>
           <NewEditPanel clip={clip} settings={settings} job={job} picker={<StylePicker value={style} onChange={chooseStyle} />} onSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))} onBack={() => setClip(null)} onCreate={() => void create()} onCancel={() => { abort.current?.abort(); setJob(null); }} />
         </Setup>
       ) : (
@@ -232,6 +244,7 @@ export function Home({ demos }: { demos: string[] }) {
       {over ? <div className="pointer-events-none fixed inset-2 z-50 flex items-center justify-center rounded-2xl border-2 border-white bg-black/75 text-xl font-semibold text-white">Drop to start an edit</div> : null}
       <SettingsDialog />
       <TemplateDialog />
+      <DirectionDialog useLabel={clip ? "Save and use here" : "Save and start an edit"} onUse={(direction) => { setSettings((s) => ({ ...s, direction: direction.id })); if (!clip) input.current?.click(); }} />
     </div>
   );
 }
@@ -239,6 +252,7 @@ export function Home({ demos }: { demos: string[] }) {
 /** The first screen: bring a clip, see what comes out, or carry on with an earlier edit. */
 function Start({ entries, now, reading, onChoose, onSample, onChange, demos }: { demos: string[]; entries: ProjectEntry[]; now: number; reading: boolean; onChoose: () => void; onSample: () => void; onChange: () => void }) {
   const templates = useTemplates((state) => state.templates.length);
+  const directions = useDirections((state) => state.directions.length);
   return (
     <main className="thin-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-9 px-5 pt-4 pb-10 sm:px-8 sm:pt-7">
@@ -260,40 +274,70 @@ function Start({ entries, now, reading, onChoose, onSample, onChange, demos }: {
           </section>
           <DemoShelf here={demos} />
         </div>
-        <section aria-labelledby="brand-templates">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h2 id="brand-templates" className="text-[0.9375rem] font-semibold text-white">Brand templates</h2>
-            {templates > 0 ? <TemplateButtons /> : null}
-          </div>
-          {templates > 0 ? <TemplateList use="Change it" onUse={editTemplate} className="grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]" /> : (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-panel p-5">
-              <BadgeCheck className="size-7 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-              <p className="min-w-52 flex-1 text-pretty text-muted-foreground"><span className="font-medium text-white">Make every video look like your show.</span> A template keeps the logo and its place, the intro and outro, colours, captions and name straps, and puts them on in one go.</p>
-              <TemplateButtons />
-            </div>
-          )}
-        </section>
+        <div className={cn("grid gap-x-4 gap-y-9", templates === 0 && directions === 0 && "gap-y-4 md:grid-cols-2")}>
+          <Shelf id="brand-templates" title="Brand templates" full={templates > 0} buttons={<TemplateButtons />} icon={BadgeCheck} lead="Make every video look like your show." about="A template keeps the logo and its place, the intro and outro, colours, captions and name straps, and puts them on in one go.">
+            <TemplateList use="Change it" onUse={editTemplate} className="grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]" />
+          </Shelf>
+          <Shelf id="directions" title="Directions" full={directions > 0} buttons={<DirectionButtons />} icon={Compass} lead="Edit like something you love." about="Show Edith a video or pictures. It works out how they are cut, coloured and written, and keeps that as a direction for your own.">
+            <DirectionList use="Open" onUse={openDirection} className="grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))]" />
+          </Shelf>
+        </div>
         {entries.length > 0 ? <RecentEdits entries={entries} now={now} onChange={onChange} /> : null}
       </div>
     </main>
   );
 }
 
+/** Presets of one sort: what they are for while there are none, and the ones there are. */
+function Shelf({ id, title, full, buttons, icon: Icon, lead, about, children }: { id: string; title: string; full: boolean; buttons: ReactNode; icon: LucideIcon; lead: string; about: string; children: ReactNode }) {
+  if (full) return (
+    <section aria-labelledby={id}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id={id} className="text-[0.9375rem] font-semibold text-white">{title}</h2>
+        {buttons}
+      </div>
+      {children}
+    </section>
+  );
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3.5 rounded-2xl bg-panel p-5">
+      <h2 id={id} className="flex items-center gap-2 text-[0.9375rem] font-semibold text-white"><Icon className="size-4.5 text-muted-foreground" strokeWidth={1.6} aria-hidden="true" />{title}</h2>
+      <p className="flex-1 text-pretty text-muted-foreground"><span className="font-medium text-white">{lead}</span> {about}</p>
+      {buttons}
+    </section>
+  );
+}
+
+/** A few pictures of the clip, once it has been chosen. */
+function useFootage(clip: Clip | null): Still[] {
+  const [found, setFound] = useState<{ of: string; stills: Still[] } | null>(null);
+  useEffect(() => {
+    if (!clip) return;
+    let live = true;
+    const base = clip.kind === "upload" ? previewProject(clip.previewUrl, clip.durationInSeconds, DEFAULT_PRESET_ID, "16:9") : sampleProject(DEFAULT_PRESET_ID);
+    void footageOf(base).then((stills) => live && setFound({ of: clip.previewUrl, stills }));
+    return () => { live = false; };
+  }, [clip]);
+  return clip && found?.of === clip.previewUrl ? found.stills : NO_STILLS;
+}
+const NO_STILLS: Still[] = [];
+
 /** A clip has been chosen: try styles on it and set the few things that matter before the first cut. */
-function Setup({ clip, style, aspect, template: templateId, onStyle, children }: { clip: Clip; style: Style; aspect: AspectRatio; template: string | null; onStyle: (style: Style) => void; children: React.ReactNode }) {
+function Setup({ clip, style, aspect, template: templateId, direction: directionId, footage, onStyle, children }: { clip: Clip; style: Style; aspect: AspectRatio; template: string | null; direction: string | null; footage: Still[]; onStyle: (style: Style) => void; children: React.ReactNode }) {
   const own = clip.kind === "upload";
   const template = useTemplates((state) => state.templates.find((t) => t.id === templateId));
+  const direction = useDirections((state) => state.directions.find((d) => d.id === directionId));
   const project = useMemo(() => {
     let n = 0;
     const id = (prefix: string) => `${prefix}-preview-${n++}`;
     const base = own ? previewProject(clip.previewUrl, clip.durationInSeconds, style.look, "16:9") : sampleProject(style.look);
-    const styled = recipeOf(style)?.apply(base, id) ?? base;
+    const styled = direction ? followDirection(base, direction, { newId: id, footage }) : (recipeOf(style)?.apply(base, id) ?? base);
     return setAspect(template ? applyTemplate(styled, template, factsFor(template, styled, new Date()), id) : styled, aspect);
-  }, [own, clip.previewUrl, clip.durationInSeconds, style, aspect, template]);
+  }, [own, clip.previewUrl, clip.durationInSeconds, style, aspect, template, direction, footage]);
   return (
     <main className="grid min-h-0 flex-1 gap-2 px-2 pb-2 max-md:grid-rows-[minmax(0,2fr)_minmax(0,3fr)] md:grid-cols-[minmax(0,1fr)_340px]">
       <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-col gap-3 rounded-2xl bg-panel p-3">
-        <EditPreview key={`${clip.previewUrl}-${aspect}-${templateId}`} project={project} still={template ? (template.intro ? Math.floor(template.intro.durationInFrames * 0.6) : 60) : own ? 60 : SAMPLE_STILL_FRAME} label={own ? "a preview on your clip" : "the sample edit"} className="flex-1" />
+        <EditPreview key={`${clip.previewUrl}-${aspect}-${templateId}-${directionId}`} project={project} still={template ? (template.intro ? Math.floor(template.intro.durationInFrames * 0.6) : 60) : own ? 60 : SAMPLE_STILL_FRAME} label={own ? "a preview on your clip" : "the sample edit"} className="flex-1" />
         <div className="max-md:hidden"><StylePicker value={style} onChange={onStyle} /></div>
       </section>
       {children}

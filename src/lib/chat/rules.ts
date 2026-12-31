@@ -42,9 +42,11 @@ export interface Pointed {
   now: number;
   /** Things they pointed at, by their short names. */
   items: string[];
+  /** Directions they have saved. */
+  directions?: { id: string; name: string }[];
 }
 
-export function understand(request: string, project: TimelineProject, { range, now, items }: Pointed): Understood | null {
+export function understand(request: string, project: TimelineProject, { range, now, items, directions = [] }: Pointed): Understood | null {
   const quotes = [...request.matchAll(QUOTED)].map((m) => m[1].trim());
   const text = ` ${request.toLowerCase().replace(QUOTED, " ").replace(/\s+/g, " ").trim()} `;
   const has = (pattern: RegExp) => pattern.test(text);
@@ -56,6 +58,8 @@ export function understand(request: string, project: TimelineProject, { range, n
   const answer = (say: string, changes: Record<string, unknown>[], ideas: string[] = []): Understood => ({ say, changes, ideas });
   const removes = has(/\b(remove|delete|cut|drop|lose|take (?:out|away|off)|get rid of|without|no more|no)\b/);
 
+  const direction = directions.find((d) => d.name && request.toLowerCase().includes(d.name.toLowerCase()));
+  if (direction && has(/\b(direction|style|like|follow|feel|look)\b/)) return answer(`This video follows “${direction.name}” now: look, captions, colour, cuts and music. Which graphics go where takes a model. Connect one in Settings.`, [{ do: "direction", direction: direction.id }], ["Undo that", "Find the best 60 seconds"]);
   if (has(/^\s*(?:please )?(?:undo|go back|take (?:that|it) back|revert)\b/)) return { say: "Taken back.", changes: [], ideas: [], undo: true };
 
   /* Where is something said? */

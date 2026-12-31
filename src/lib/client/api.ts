@@ -13,6 +13,7 @@ import {
 } from "@/types/timeline";
 import { HighlightsResponseSchema, type HighlightsRequest, type HighlightsResponse } from "@/types/highlights";
 import { ChatLineSchema, type ChatLine, type ChatRequest } from "@/types/chat";
+import { StudyLineSchema, type StudyLine, type StudyRequest } from "@/types/direction";
 import { VoicesResponseSchema, type VoicesRequest, type VoicesResponse } from "@/types/voices";
 
 const UNREACHABLE = "Could not reach the app server. Check that it is still running.";
@@ -40,13 +41,13 @@ async function postJson<S extends z.ZodType>(url: string, body: unknown, schema:
   return schema.parse(await response.json());
 }
 
-/** Has a clip listened to. The answer arrives in lines, so progress can be shown on the way. */
-export async function transcribe(body: { src: string; durationInSeconds: number; engine?: SpeechEngine; apiKey?: string }, options: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<TranscribeResponse> {
+/** Asks for something that takes a while and is answered line by line. Every line is handed over as soon as it is there, up to the one that says it is done. */
+async function askInLines<L extends { type: string }>(url: string, body: unknown, schema: z.ZodType<L>, broken: string, onLine: ((line: L) => void) | undefined, signal?: AbortSignal): Promise<Extract<L, { type: "done" }>> {
   let response: Response;
   try {
-    response = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: options.signal });
+    response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
   } catch (error) {
-    if (options.signal?.aborted) throw error;
+    if (signal?.aborted) throw error;
     throw new Error(UNREACHABLE);
   }
   if (!response.ok || !response.body) throw new Error(await readError(response));
@@ -58,41 +59,26 @@ export async function transcribe(body: { src: string; durationInSeconds: number;
     const lines = rest.split("\n");
     rest = lines.pop() ?? "";
     for (const text of lines.filter(Boolean)) {
-      const line = TranscribeLineSchema.parse(JSON.parse(text));
-      if (line.type === "progress") options.onProgress?.(line.share);
-      else if (line.type === "done") return line.result;
-      else throw new Error(line.message);
+      const line = schema.parse(JSON.parse(text));
+      if (line.type === "error" && "message" in line) throw new Error(String(line.message));
+      onLine?.(line);
+      if (line.type === "done") return line as Extract<L, { type: "done" }>;
     }
-    if (done) throw new Error("The server stopped before the clip was heard. Try again.");
+    if (done) throw new Error(broken);
   }
 }
 
-/** One turn of a conversation about the video. Every line is handed over as soon as it is there. */
-export async function converse(body: ChatRequest, onLine: (line: ChatLine) => void, signal: AbortSignal): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new Error(UNREACHABLE);
-  }
-  if (!response.ok || !response.body) throw new Error(await readError(response));
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let rest = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    rest += value ?? "";
-    const lines = rest.split("\n");
-    rest = lines.pop() ?? "";
-    for (const text of lines.filter(Boolean)) {
-      const line = ChatLineSchema.parse(JSON.parse(text));
-      if (line.type === "error") throw new Error(line.message);
-      onLine(line);
-      if (line.type === "done") return;
-    }
-    if (done) throw new Error("The answer broke off. Try again.");
-  }
-}
+/** Has a clip listened to. */
+export const transcribe = async (body: { src: string; durationInSeconds: number; engine?: SpeechEngine; apiKey?: string }, options: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<TranscribeResponse> =>
+  (await askInLines("/api/transcribe", body, TranscribeLineSchema, "The server stopped before the clip was heard. Try again.", (line) => { if (line.type === "progress") options.onProgress?.(line.share); }, options.signal)).result;
+
+/** One turn of a conversation about the video. */
+export const converse = async (body: ChatRequest, onLine: (line: ChatLine) => void, signal: AbortSignal): Promise<void> =>
+  void (await askInLines("/api/chat", body, ChatLineSchema, "The answer broke off. Try again.", onLine, signal));
+
+/** Has videos and pictures studied, for a direction. */
+export const studyReferences = (body: StudyRequest, onLine: (line: StudyLine) => void, signal: AbortSignal): Promise<Extract<StudyLine, { type: "done" }>> =>
+  askInLines("/api/study", body, StudyLineSchema, "The study broke off. Try again.", onLine, signal);
 
 export const speechStatus = async (signal?: AbortSignal): Promise<SpeechStatus> => {
   const response = await fetch("/api/speech", { signal, cache: "no-store" });
