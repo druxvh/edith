@@ -1,50 +1,16 @@
-import { MOTION_GRAPHICS } from "../../remotion/graphics";
-import type { Field, GraphicDef } from "../../remotion/graphics/define";
 import { PRESETS } from "../../remotion/presets";
 import { TRANSITIONS } from "../library/transitions";
 import { CAPTION_TEMPLATES, MUSIC, SOUNDS } from "../library/animations";
 import { EFFECT_TEMPLATES } from "../library/effects";
 import { RECIPES } from "../library/recipes";
 import { ANNOTATION_SHAPES, CAMERA_MOVES, JOINS, LOOKS, LOWER_THIRD_DESIGNS, STAGES, TITLE_DESIGNS, TYPEFACE_IDS } from "../../types/timeline";
+import { CATALOGUE } from "./catalogue";
 
 /** What a model has to know to edit by talking. The lists come from the library itself, so they are never out of date. */
 
-const round = (n: number) => Number(n.toFixed(2));
-function written(name: string, spec: Field): string {
-  switch (spec.type) {
-    case "number":
-      return `${name} ${round(spec.min)}..${round(spec.max)}`;
-    case "choice":
-      return `${name} ${spec.options.map(([id]) => id).join("|")}`;
-    case "toggle":
-      return `${name} true|false`;
-    case "list":
-      return `${name} [text, up to ${spec.max}]`;
-    case "table":
-      return `${name} [{label, value}, up to ${spec.max}]`;
-    case "color":
-      return `${name} colour`;
-    case "icon":
-      return `${name} icon`;
-    case "image":
-    case "pictures":
-      return "";
-    case "text":
-      return name;
-  }
-}
-const lineFor = (kind: string, def: GraphicDef) => `${kind} (${def.layout}): ${Object.entries(def.fields).map(([name, spec]) => written(name, spec)).filter(Boolean).join(", ")}`;
-
 /** The ones worth knowing when there is only room for a few. */
-const FEW = ["word_reveal", "highlighter", "keynote_headline", "rolling_number", "timeline", "definition", "versus", "myth_and_fact", "flow", "icon_row", "gauge", "ranking", "quote", "chat", "word_swap", "stacked_type", "progress_bar", "cinema_bars", "confetti", "map", "map_flight"];
-
-/** Pictures have to be chosen by a person, and a backdrop is seldom what anyone means. */
-const askedFor = ([kind, def]: [string, GraphicDef]) => def.category !== "Pictures" && !kind.startsWith("backdrop_");
-
-export function graphicsCatalogue(few = false): string {
-  const kinds = Object.entries(MOTION_GRAPHICS).filter(askedFor).filter(([kind]) => !few || FEW.includes(kind));
-  return kinds.map(([kind, def]) => lineFor(kind, def)).join("\n");
-}
+const FEW = new Set(["word_reveal", "highlighter", "keynote_headline", "rolling_number", "timeline", "definition", "versus", "myth_and_fact", "flow", "icon_row", "gauge", "ranking", "quote", "chat", "word_swap", "stacked_type", "progress_bar", "cinema_bars", "confetti", "map_flight"]);
+export const graphicsCatalogue = (few = false): string => (few ? CATALOGUE.filter((line) => FEW.has(line.slice(0, line.indexOf(" ")))) : CATALOGUE).join("\n");
 
 const PLAIN = `title_card: title, eyebrow, subtitle, design ${TITLE_DESIGNS.join("|")}
 text: text, size 12..400, align left|center|right, font heading|body|numeric, background none|solid|blur

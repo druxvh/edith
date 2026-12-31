@@ -1,0 +1,307 @@
+"use client";
+
+import { create } from "zustand";
+import { pictureMaker, voiceMaker } from "@/components/settings/makers";
+import { applyChange, isRefusal, type Done, type Env } from "@/lib/chat/apply";
+import { describeProject, stamp } from "@/lib/chat/context";
+import { nameOf, namesOf } from "@/lib/chat/moments";
+import { readChange } from "@/lib/chat/read";
+import { EXAMPLES, understand } from "@/lib/chat/rules";
+import { converse, makePicture, makeSound } from "@/lib/client/api";
+import { aspectOf } from "@/lib/edl/edit";
+import { shorten } from "@/lib/library/names";
+import { applyTemplate, factsFor, removeTemplate } from "@/lib/template/apply";
+import { newId } from "@/lib/utils";
+import { say } from "@/store/announcer";
+import { currentFrame, pausePlayback, playRange, seekTo, usePlaybackStore } from "@/store/playback-store";
+import { editProject, undo, updateChat, updateOrigin, useProjectStore } from "@/store/project-store";
+import { hasKey, requestFor, useSettings } from "@/store/settings-store";
+import { useTemplates } from "@/store/template-store";
+import { setUi } from "@/store/ui-store";
+import type { Change, Mention, Message, Step } from "@/types/chat";
+import type { TimelineProject, TranscriptWord } from "@/types/timeline";
+
+/**
+ * The conversation about the open video: sends what was said together with the video as it is, carries out
+ * the changes that come back while the rest is still being written, and asks once more about those that
+ * could not be made.
+ */
+interface ChatState {
+  /** Id of the answer that is being written, or null. */
+  busy: string | null;
+  /** What Edith is doing right now, in a few words. */
+  doing: string;
+  /** Stretches that were just changed, in frames, so that the strip can show where. */
+  fresh: [number, number][];
+  /** What the person points at, for the message they are writing. */
+  pointing: Mention[];
+  /** The text that is being written, kept here so that leaving the chat does not lose it. */
+  draft: string;
+  /** Think longer before answering. */
+  careful: boolean;
+}
+export const useChat = create<ChatState>()(() => ({ busy: null, doing: "", fresh: [], pointing: [], draft: "", careful: false }));
+
+/** The video as it was before each answer, for as long as the page is open. It is what "before" shows. */
+const before = new Map<string, TimelineProject>();
+export const versionBefore = (id: string): TimelineProject | undefined => before.get(id);
+
+let running: AbortController | null = null;
+export function stop(): void { running?.abort(); }
+
+/** Whether there is a model to talk to. Without one, the built-in rules answer. */
+export const hasModel = (): boolean => requestFor("chat") !== undefined || hasKey("anthropic");
+
+/* ------------------------------------------------------------------ */
+/* Pointing                                                            */
+/* ------------------------------------------------------------------ */
+
+const same = (a: Mention, b: Mention) => a.kind === b.kind && (a.kind === "item" || a.kind === "reference" ? "id" in b && a.id === b.id : true);
+/** Adds something to point at. There is only ever one stretch and one moment. */
+export const pointAt = (mention: Mention) => useChat.setState((s) => ({ pointing: [...s.pointing.filter((m) => !same(m, mention) && !(m.kind !== "item" && m.kind !== "reference" && mention.kind !== "item" && mention.kind !== "reference")), mention] }));
+export const unpoint = (mention: Mention) => useChat.setState((s) => ({ pointing: s.pointing.filter((m) => m !== mention) }));
+
+const clock = (seconds: number) => stamp(Math.round(seconds * 30), 30).replace(/\.0$/, "");
+export function mentionLabel(mention: Mention): string {
+  switch (mention.kind) {
+    case "range": return `${clock(mention.from)} to ${clock(mention.to)}`;
+    case "moment": return clock(mention.at);
+    default: return shorten(mention.label, 26);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* The messages                                                        */
+/* ------------------------------------------------------------------ */
+
+const add = (message: Message) => updateChat((chat) => ({ ...chat, messages: [...chat.messages, message] }));
+const patch = (id: string, change: (message: Message) => Message) => updateChat((chat) => ({ ...chat, messages: chat.messages.map((m) => (m.id === id ? change(m) : m)) }));
+const step = (id: string, next: Step) => patch(id, (m) => ({ ...m, steps: [...(m.steps ?? []), next] }));
+
+/** What was said so far, as a model reads it: its own answers in the form it writes them, and what came of them. */
+function historyFor(messages: Message[]): { by: "person" | "edith"; text: string }[] {
+  const turns: { by: "person" | "edith"; text: string }[] = [];
+  let done = "";
+  for (const m of messages.slice(-24)) {
+    if (m.by === "person") {
+      turns.push({ by: "person", text: `${done}${m.mentions?.length ? `(pointing at ${m.mentions.map(mentionLabel).join(", ")}) ` : ""}${m.text}` });
+      done = "";
+    } else {
+      if (!m.text) continue;
+      turns.push({ by: "edith", text: JSON.stringify({ say: m.text }) });
+      const made = (m.steps ?? []).filter((s) => !s.problem).map((s) => s.label);
+      done = made.length > 0 ? `(Done since: ${made.join("; ")}.) ` : "";
+    }
+  }
+  // It has to begin with the person, and two of a kind in a row read as one.
+  while (turns[0]?.by === "edith") turns.shift();
+  return turns.reduce<typeof turns>((list, turn) => { const last = list.at(-1); if (last?.by === turn.by) last.text += `\n${turn.text}`; else list.push({ ...turn }); return list; }, []);
+}
+
+/* ------------------------------------------------------------------ */
+/* Doing it                                                            */
+/* ------------------------------------------------------------------ */
+
+const words = (): TranscriptWord[] => useProjectStore.getState().origin?.words ?? [];
+
+function envFor(base: TimelineProject, mentions: Mention[]): Env {
+  const range = mentions.find((m) => m.kind === "range");
+  const moment = mentions.find((m) => m.kind === "moment");
+  return {
+    base,
+    words: words(),
+    now: currentFrame(),
+    ...(range ? { focus: Math.round(((range.from + range.to) / 2) * base.fps) } : moment ? { focus: Math.round(moment.at * base.fps) } : {}),
+    names: namesOf(base),
+    newId,
+    templates: useTemplates.getState().templates.map((t) => ({ id: t.id, name: t.name, apply: (p) => applyTemplate(p, t, factsFor(t, p, new Date()), newId) })),
+    directions: directionsFor(),
+    removeTemplate,
+  };
+}
+/** Directions this person has saved. Set by the part of the app that keeps them. */
+let directionsFor: () => Env["directions"] = () => [];
+export const provideDirections = (give: typeof directionsFor) => { directionsFor = give; };
+
+const DOING: Partial<Record<Change["do"], string>> = { cut: "Cutting", keep_only: "Choosing parts", tighten: "Tightening", calm: "Calming the cuts", best_parts: "Finding the best parts", add: "Placing a graphic", change: "Changing a graphic", captions: "Styling the captions", music: "Laying the music", transition: "Placing a transition", picture: "Making a picture", say: "Recording a voice", direction: "Following the direction", chapters: "Marking chapters" };
+
+/** Makes one change, as part of the one undo step that belongs to this answer. */
+async function carryOut(id: string, raw: unknown, env: Env, label: string, signal: AbortSignal): Promise<{ problem?: string; done?: Done }> {
+  const read = readChange(raw);
+  if ("problem" in read) return { problem: read.problem };
+  const { change } = read;
+  useChat.setState({ doing: DOING[change.do] ?? "Editing" });
+  let made: Env["made"];
+  try {
+    if (change.do === "picture") {
+      const maker = pictureMaker();
+      if (!maker) return { problem: "Connect a model for pictures in Settings first." };
+      made = await makePicture({ ...maker, prompt: change.prompt, shape: aspectOf(useProjectStore.getState().project!) }, signal);
+    } else if (change.do === "say") {
+      const maker = voiceMaker();
+      if (!maker) return { problem: "Connect a voice in Settings first." };
+      made = await makeSound({ ...maker, text: change.text }, signal);
+    }
+    signal.throwIfAborted();
+    const now = useProjectStore.getState().project!;
+    const done = applyChange(now, change, { ...env, words: words(), ...(made && { made }) });
+    editProject(() => done.project, { mergeKey: `chat:${id}`, mergeWindow: Infinity, label });
+    if (done.words) updateOrigin({ words: done.words });
+    step(id, { label: done.label, ...(done.span && { at: done.span[0] / done.project.fps, until: done.span[1] / done.project.fps }) });
+    if (done.span) useChat.setState((s) => ({ fresh: [...s.fresh, done.span!] }));
+    return { done };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    if (!isRefusal(error) && !(error instanceof Error && (change.do === "picture" || change.do === "say"))) console.error("A change failed", error);
+    return { problem: error instanceof Error ? error.message : "That could not be done." };
+  }
+}
+
+const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => { const timer = setTimeout(resolve, ms); signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true }); });
+
+/** Goes to the first place that changed, so that the result is in front of the person when they look up. */
+function showResult(id: string): void {
+  const message = useProjectStore.getState().chat.messages.find((m) => m.id === id);
+  const first = message?.steps?.find((s) => !s.problem && s.at !== undefined);
+  const project = useProjectStore.getState().project;
+  if (!first || !project || usePlaybackStore.getState().playing) return;
+  const [from, to] = [first.at! * project.fps, (first.until ?? first.at! + 2) * project.fps];
+  seekTo(Math.min(project.durationInFrames - 1, Math.round(from + Math.min(project.fps * 1.2, (to - from) / 2))));
+}
+
+export async function send(text: string, mentions: Mention[] = useChat.getState().pointing): Promise<void> {
+  const request = text.trim();
+  const { project: base, chat } = useProjectStore.getState();
+  if (!request || !base || useChat.getState().busy) return;
+  pausePlayback();
+  const controller = new AbortController();
+  const { signal } = controller;
+  running = controller;
+  const [asked, id] = [newId("said"), newId("answer")];
+  const director = requestFor("chat");
+  const model = hasModel() ? (director?.model ?? useSettings.getState().server?.defaultModel ?? null) : null;
+  const label = `Asked Edith: “${shorten(request, 48)}”`;
+  add({ id: asked, by: "person", text: request, ...(mentions.length > 0 && { mentions }), at: Date.now() });
+  add({ id, by: "edith", text: "", model, at: Date.now() });
+  before.set(id, base);
+  useChat.setState({ busy: id, doing: model ? "Reading the video" : "Thinking", fresh: [], pointing: [], draft: "" });
+
+  try {
+    if (model === null) await byRules(id, request, mentions, label, signal);
+    else await byModel(id, request, mentions, label, { history: historyFor(chat.messages), director }, signal);
+    showResult(id);
+    const steps = useProjectStore.getState().chat.messages.find((m) => m.id === id)?.steps?.filter((s) => !s.problem).length ?? 0;
+    say(steps > 0 ? `Edith made ${steps} ${steps === 1 ? "change" : "changes"}` : "Edith has answered");
+  } catch (error) {
+    if (signal.aborted) patch(id, (m) => ({ ...m, text: m.text || "Stopped." }));
+    else patch(id, (m) => ({ ...m, error: error instanceof Error ? error.message : "That did not work. Try again." }));
+  } finally {
+    if (running === controller) running = null;
+    useChat.setState({ busy: null, doing: "" });
+    setTimeout(() => useChat.getState().busy === null && useChat.setState({ fresh: [] }), 6000);
+  }
+}
+
+async function byRules(id: string, request: string, mentions: Mention[], label: string, signal: AbortSignal): Promise<void> {
+  const base = useProjectStore.getState().project!;
+  const env = envFor(base, mentions);
+  const range = mentions.find((m) => m.kind === "range");
+  const moment = mentions.find((m) => m.kind === "moment");
+  const items = mentions.flatMap((m) => (m.kind === "item" ? [nameOf(env.names, m.track, m.id) ?? m.id] : []));
+  await pause(260, signal);
+  const understood = understand(request, base, { now: moment?.at ?? currentFrame() / base.fps, items, ...(range && { range: [range.from, range.to] }) });
+  if (!understood) {
+    patch(id, (m) => ({ ...m, text: "I only follow plain requests on my own. Connect a model in Settings and you can say it any way you like.", ideas: EXAMPLES.slice(0, 3) }));
+    return;
+  }
+  if (understood.undo) {
+    undo();
+    patch(id, (m) => ({ ...m, text: understood.say }));
+    return;
+  }
+  const problems: string[] = [];
+  for (const change of understood.changes) {
+    const { problem } = await carryOut(id, change, env, label, signal);
+    if (problem) problems.push(problem);
+    await pause(180, signal);
+  }
+  patch(id, (m) => ({ ...m, text: problems.length > 0 && !(m.steps?.length) ? problems[0] : understood.say, ideas: understood.ideas }));
+}
+
+async function byModel(id: string, request: string, mentions: Mention[], label: string, { history, director }: { history: { by: "person" | "edith"; text: string }[]; director: ReturnType<typeof requestFor> }, signal: AbortSignal): Promise<void> {
+  const { chat } = useProjectStore.getState();
+  const can = { picture: pictureMaker() !== null, say: voiceMaker() !== null };
+  const local = director?.provider === "ollama" || director?.provider === "custom";
+  const failed: { change: unknown; problem: string }[] = [];
+
+  /** One round of asking. The second one is only about what went wrong in the first. */
+  const round = async (message: string, first: boolean): Promise<void> => {
+    const now = useProjectStore.getState().project!;
+    const env = envFor(now, mentions);
+    const context = describeProject(now, words(), { names: env.names, now: env.now, mentions: first ? mentions : [], remember: chat.remember, direction: chat.direction, brief: local });
+    /** Changes wait for each other, and leave a moment in between so that they can be followed. */
+    let queue = Promise.resolve();
+    let problem: unknown = null;
+    const enqueue = (change: unknown) => {
+      queue = queue.then(async () => {
+        const result = await carryOut(id, change, env, label, signal);
+        if (result.problem) failed.push({ change, problem: result.problem });
+        await pause(220, signal);
+      }).catch((error: unknown) => { problem ??= error; });
+    };
+    await converse({ context, history: first ? history : [...history, { by: "person", text: request }], message, can, templates: useTemplates.getState().templates.map((t) => t.name), directions: directionsFor().map((d) => d.name), careful: useChat.getState().careful, ...(director && { director }) }, (line) => {
+      switch (line.type) {
+        case "thinking": useChat.setState({ doing: "Thinking it through" }); break;
+        case "saying": if (first) patch(id, (m) => ({ ...m, text: line.text })); break;
+        case "text": if (first) patch(id, (m) => ({ ...m, text: line.text })); useChat.setState({ doing: "Planning the changes" }); break;
+        case "change": enqueue(line.change); break;
+        case "remember": updateChat((c) => (c.remember.some((r) => r.toLowerCase() === line.text.toLowerCase()) ? c : { ...c, remember: [...c.remember, line.text].slice(-40) })); step(id, { label: `Will remember: ${line.text}`, note: true }); break;
+        case "forget": updateChat((c) => ({ ...c, remember: withoutWish(c.remember, line.text) })); step(id, { label: `Forgot: ${line.text}`, note: true }); break;
+        case "ideas": if (first) patch(id, (m) => ({ ...m, ideas: line.ideas })); break;
+      }
+    }, signal);
+    await queue;
+    signal.throwIfAborted();
+    if (problem) throw problem;
+  };
+
+  await round(request, true);
+  if (failed.length > 0 && director?.provider !== "ollama") {
+    const wrong = failed.splice(0);
+    useChat.setState({ doing: "Putting something right" });
+    await round(`These changes could not be made:\n${wrong.map(({ change, problem }) => `${JSON.stringify(change).slice(0, 500)}\nbecause: ${problem}`).join("\n")}\nThe others were made, and the video above shows them. Write only the lines that put this right, or a "say" on its own if it cannot be done.`, false).catch((error: unknown) => { if (signal.aborted) throw error; });
+    // What was put right needs no apology. What was not is said plainly.
+    const made = useProjectStore.getState().chat.messages.find((m) => m.id === id)?.steps?.length ?? 0;
+    if (failed.length === 0 && made > 0) return;
+    if (failed.length === 0) failed.push(...wrong);
+  }
+  for (const { problem } of failed.slice(0, 6)) step(id, { label: "One change was not made", problem });
+}
+
+/** The wish that says the same in other words, taken out of the list. */
+function withoutWish(wishes: string[], gone: string): string[] {
+  const own = new Set(gone.toLowerCase().split(/\W+/).filter((w) => w.length > 2));
+  const score = (wish: string) => wish.toLowerCase().split(/\W+/).filter((w) => own.has(w)).length;
+  const best = wishes.reduce((a, b) => (score(b) > score(a) ? b : a), wishes[0] ?? "");
+  return score(best) > 0 ? wishes.filter((w) => w !== best) : wishes;
+}
+
+/* ------------------------------------------------------------------ */
+/* Looking at it                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Plays a stretch named in seconds, or goes to a moment. */
+export function goTo(from: number, to?: number): void {
+  const { project } = useProjectStore.getState();
+  if (!project) return;
+  setUi({ peek: null });
+  const [a, b] = [from * project.fps, Math.min(project.durationInFrames - 1, (to ?? from) * project.fps)];
+  if (to !== undefined && b - a > project.fps * 0.4) playRange(Math.max(0, a), b, Math.min(b, a + project.fps));
+  else seekTo(a);
+}
+
+export function clearChat(): void {
+  stop();
+  before.clear();
+  updateChat((chat) => ({ ...chat, messages: [] }));
+}

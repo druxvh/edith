@@ -367,7 +367,7 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     const next = edit.addOverlay(project, fitted, at, id, { durationInFrames, newLayer: env.newId("layer") });
     const placed = next?.overlays.find((o) => o.id === id);
     if (!next || !placed) throw new Unusable("There is no room for another graphic.");
-    return named(next, id, change.name, `Added “${shorten(labelOf(next, id))}” at ${clock(next, placed.startFrame)}`, [placed.startFrame, placed.startFrame + placed.durationInFrames]);
+    return named(next, id, change.name, `Added “${shorten(labelOf(next, id))}”`, [placed.startFrame, placed.startFrame + placed.durationInFrames]);
   },
   change(project, change, env) {
     const before = overlayOf(env, project, change.id);
@@ -428,8 +428,7 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     const patch = Object.fromEntries(Object.entries({ scale: change.size, position: change.height, color: change.color, highlight: change.highlight, uppercase: change.uppercase, maxWords: change.words }).filter(([, v]) => v !== undefined));
     if (Object.keys(patch).length > 0) { next = edit.setCaptionStyle(next, patch); if (done.length === 0 || change.style === undefined) done.push("Changed the captions"); }
     if (next === project) throw new Unusable(change.on === undefined ? "Say what should change about the captions." : "They are that way already.");
-    const first = next.captions[0];
-    return { project: next, label: done.join(", "), ...(first && { span: [first.startFrame, first.startFrame + first.durationInFrames] as [number, number] }) };
+    return { project: next, label: done.join(", ") };
   },
   fix_words(project, change, env) {
     const said = env.words.map((w, i) => ({ text: wordsIn(w.word)[0] ?? "", i }));
@@ -495,7 +494,7 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     const at = momentOf(ground(project, env), change.at);
     const next = edit.addAudio(project, { name: sound.name, src: sound.src, sourceDurationInFrames: sound.frames, volume: change.volume ?? sound.volume }, at, env.newId("audio"), { newLayer: env.newId("layer") });
     if (!next) throw new Unusable("There is no room for another sound there.");
-    return { project: next, label: `“${sound.name}” at ${clock(project, at)}`, span: [Math.max(0, at - 15), Math.min(project.durationInFrames, at + sound.frames + 15)] };
+    return { project: next, label: `Sound “${sound.name}”`, span: [Math.max(0, at - 15), Math.min(project.durationInFrames, at + sound.frames + 15)] };
   },
   voice(project, change, env) {
     const range = maybe(project, env, change);
@@ -556,14 +555,14 @@ const HANDLERS: { [K in ChangeName]: Handler<K> } = {
     const next = edit.addOverlay(project, { type: "media", placement: "right", props: { kind: "image", fit: change.full ? "full" : "card", width: 0.4, src: env.made.src }, ...(!change.full && { stage: "left" as const }) } as edit.NewOverlay, at, id, { durationInFrames: Math.round((change.seconds ?? 4) * project.fps), newLayer: env.newId("layer") });
     if (!next) throw new Unusable("There is no room for a picture there.");
     const placed = next.overlays.find((o) => o.id === id)!;
-    return named(next, id, change.name ?? shorten(change.prompt, 40), `Added a picture at ${clock(next, placed.startFrame)}`, [placed.startFrame, placed.startFrame + placed.durationInFrames]);
+    return named(next, id, change.name ?? shorten(change.prompt, 40), "Added a picture", [placed.startFrame, placed.startFrame + placed.durationInFrames]);
   },
   say(project, change, env) {
     if (!env.made?.seconds) throw new Unusable("No voice is connected.");
     const at = momentOf(ground(project, env), change.at);
     const next = edit.addVoice(project, { name: shorten(change.text, 40), src: env.made.src, sourceDurationInFrames: Math.max(1, Math.floor(env.made.seconds * project.fps)), volume: 1 }, at, { block: env.newId("audio"), layer: env.newId("layer") });
     if (!next) throw new Unusable("There is no room for another voice there.");
-    return { project: next, label: `Said “${shorten(change.text, 30)}” at ${clock(project, at)}`, span: [at, Math.min(next.durationInFrames, at + Math.round(env.made.seconds * project.fps))] };
+    return { project: next, label: `Said “${shorten(change.text, 40)}”`, span: [at, Math.min(next.durationInFrames, at + Math.round(env.made.seconds * project.fps))] };
   },
 };
 

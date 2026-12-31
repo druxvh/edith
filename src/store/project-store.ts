@@ -8,6 +8,7 @@ import { describeChange } from "@/lib/library/describe";
 import { getPreset } from "@/remotion/presets";
 import { getLarge, putLarge, removeLarge } from "@/store/large-documents";
 import { dropMissing } from "@/store/ui-store";
+import { ConversationSchema, MAX_MESSAGES, type Conversation } from "@/types/chat";
 import { HighlightsResponseSchema } from "@/types/highlights";
 import { VoiceExampleSchema } from "@/types/voices";
 import { AiEditResponseSchema, TimelineProjectSchema, TranscribeResponseSchema, TranscriptWordSchema, type TimelineProject } from "@/types/timeline";
@@ -43,19 +44,22 @@ interface ProjectState {
   action: string;
   change: Change | null;
   origin: EditOrigin | null;
+  /** What has been said about this video, and what is to be remembered. Not undone with the edits, because it is about them. */
+  chat: Conversation;
   /** When this edit last reached storage, or null while there are changes that have not. */
   savedAt: number | null;
   /** While a large edit is on its way out of the database. */
   opening: boolean;
 }
 const OPENED = "Opened";
+export const NO_CHAT: Conversation = { messages: [], remember: [], direction: null };
 
 /**
  * The document. Only `project` and its label are tracked by undo. The playhead lives in
  * `playback-store`, so scrubbing at 60fps never notifies anything subscribed here.
  */
 export const useProjectStore = create<ProjectState>()(
-  temporal((): ProjectState => ({ project: null, action: OPENED, change: null, origin: null, savedAt: null, opening: false }), {
+  temporal((): ProjectState => ({ project: null, action: OPENED, change: null, origin: null, chat: NO_CHAT, savedAt: null, opening: false }), {
     partialize: (state) => ({ project: state.project, action: state.action }),
     equality: (past, current) => past.project === current.project,
     limit: 200,
@@ -154,14 +158,17 @@ export function travel(steps: number): void {
 export const undo = () => travel(-1);
 export const redo = () => travel(1);
 
-export function openProject(project: TimelineProject, origin: EditOrigin | null) {
+export function openProject(project: TimelineProject, origin: EditOrigin | null, chat: Conversation = NO_CHAT) {
   lastEdit = null;
-  useProjectStore.setState({ project, action: OPENED, change: null, origin, savedAt: null, opening: false });
+  useProjectStore.setState({ project, action: OPENED, change: null, origin, chat, savedAt: null, opening: false });
   useProjectStore.temporal.getState().clear();
 }
 
 export const updateOrigin = (patch: Partial<EditOrigin>) =>
   useProjectStore.setState((state) => ({ origin: state.origin && { ...state.origin, ...patch } }));
+
+export const updateChat = (change: (chat: Conversation) => Conversation) =>
+  useProjectStore.setState((state) => { const chat = change(state.chat); return { chat: chat.messages.length > MAX_MESSAGES ? { ...chat, messages: chat.messages.slice(-MAX_MESSAGES) } : chat }; });
 
 /* ------------------------------------------------------------------ */
 /* Saved projects                                                      */
@@ -169,7 +176,12 @@ export const updateOrigin = (patch: Partial<EditOrigin>) =>
 
 const INDEX_KEY = "edith:index:v2";
 const docKey = (id: string) => `edith:doc:${id}`;
-const DocSchema = z.object({ project: z.preprocess(upgradeProject, TimelineProjectSchema), origin: EditOriginSchema.nullable() });
+const DocSchema = z.object({
+  project: z.preprocess(upgradeProject, TimelineProjectSchema),
+  origin: EditOriginSchema.nullable(),
+  // A conversation that cannot be read any more is no reason to lose the video.
+  chat: ConversationSchema.optional().catch(undefined),
+});
 
 const EntrySchema = z.object({
   id: z.string(),
@@ -247,17 +259,17 @@ function writeDoc(id: string, text: string, done: () => void): void {
 }
 
 export function saveProject(thumb?: string): void {
-  const { project, origin } = useProjectStore.getState();
+  const { project, origin, chat } = useProjectStore.getState();
   if (!project) return;
   const now = Date.now();
   try {
-    writeDoc(project.id, JSON.stringify({ project, origin }), () => {
+    writeDoc(project.id, JSON.stringify({ project, origin, ...(chat !== NO_CHAT && { chat }) }), () => {
       const entries = listProjects();
       const known = entries.find((entry) => entry.id === project.id);
       writeIndex([entryFor(project, now, thumb ?? known?.thumb), ...entries.filter((entry) => entry.id !== project.id)]);
       const state = useProjectStore.getState();
       // Another edit may have come in while this one was being written.
-      if (state.project === project && state.origin === origin) useProjectStore.setState({ savedAt: now });
+      if (state.project === project && state.origin === origin && state.chat === chat) useProjectStore.setState({ savedAt: now });
     });
   } catch (error) {
     // Left unsaved on purpose: the header shows it, and the next edit tries again.
@@ -304,7 +316,7 @@ export function startAutosave(): () => void {
     if (useProjectStore.getState().savedAt === null) saveProject();
   };
   const unsubscribe = useProjectStore.subscribe((state, previous) => {
-    if (state.project === previous.project && state.origin === previous.origin) return;
+    if (state.project === previous.project && state.origin === previous.origin && state.chat === previous.chat) return;
     if (state.savedAt !== null) useProjectStore.setState({ savedAt: null });
     clearTimeout(timer);
     timer = setTimeout(saveProject, 400);

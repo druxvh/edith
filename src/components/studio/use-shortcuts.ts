@@ -24,6 +24,8 @@ function ownsKeys(target: Element, key: string): boolean {
 const TEXT = GRAPHICS.find((g) => g.name === "Plain text")!;
 
 /** What each shortcut does. Returning false leaves the key to the browser. */
+const IN_CHAT = new Set<ActionId>(["play", "frameBack", "frameOn", "tenBack", "tenOn", "start", "end", "undo", "redo", "describe"]);
+
 const RUN: Record<ActionId, (event: KeyboardEvent) => unknown> = {
   commands: () => setUi({ dialog: "commands" }),
   shortcuts: () => setUi({ dialog: "shortcuts" }),
@@ -103,9 +105,11 @@ export function useShortcuts(): void {
         return;
       }
       if (target instanceof Element && ownsKeys(target, key)) return;
-      if (useUiStore.getState().mode !== "edit") return;
+      const { mode } = useUiStore.getState();
       const combo = comboOf(event);
       const id = combo && map.get(combo);
+      // While talking there is nothing selected and no tool in hand, so only moving about and going back make sense.
+      if (mode === "export" || (mode === "chat" && id && !IN_CHAT.has(id))) return;
       if (!id || RUN[id](event) === false) return;
       event.preventDefault();
     };

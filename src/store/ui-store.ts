@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { JobId } from "@/lib/ai/jobs";
 import type { BlockRef, EffectSeed } from "@/lib/edl/edit";
 import type { BrandTemplate } from "@/types/template";
-import type { AudioBlock, OverlayBlock } from "@/types/timeline";
+import type { AudioBlock, OverlayBlock, TimelineProject } from "@/types/timeline";
 
 export type TrackId = BlockRef["track"];
 /** What the properties panel is about: something on the timeline, or a whole layer. */
@@ -17,8 +17,11 @@ export interface Clipboard {
 
 export const MAX_PX_PER_SECOND = 240;
 
+export type Mode = "edit" | "chat" | "export";
 interface UiState {
-  mode: "edit" | "export";
+  mode: Mode;
+  /** An earlier version of the video that is shown for a moment, to compare. */
+  peek: TimelineProject | null;
   selection: Selection;
   /** Blocks selected along with `selection`. Moving, copying and deleting act on all of them. */
   extra: BlockRef[];
@@ -64,6 +67,7 @@ interface UiState {
 
 const initial: UiState = {
   mode: "edit",
+  peek: null,
   selection: null,
   extra: [],
   hover: null,
@@ -132,4 +136,4 @@ export function isTabStop({ cursor, selection }: Pick<UiState, "cursor" | "selec
 }
 export const setTimelineScale = (pxPerSecond: number | null) => useUiStore.setState({ pxPerSecond });
 /** Per-edit state goes back to its start when another project opens. */
-export const resetUi = () => useUiStore.setState({ mode: "edit", selection: null, extra: [], hover: null, cursor: null, layerCursor: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null, recorder: false });
+export const resetUi = () => useUiStore.setState({ mode: "edit", peek: null, selection: null, extra: [], hover: null, cursor: null, layerCursor: null, tool: "select", reframing: false, pxPerSecond: null, dragPxPerSecond: null, zoom: null, renaming: null, recorder: false });

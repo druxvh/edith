@@ -81,6 +81,8 @@ export const StepSchema = z.object({
   until: z.number().nonnegative().optional(),
   /** Why it did not work. */
   problem: z.string().optional(),
+  /** Something that was kept in mind, which changed nothing about the video. */
+  note: z.boolean().optional(),
 });
 export type Step = z.infer<typeof StepSchema>;
 

@@ -13,7 +13,7 @@ import { setKey, useSettings } from "@/store/settings-store";
  * One key: where to get it, where to put it, and whether it works. A pasted key is tried at once. One that
  * is typed waits until the field is left, so that half a key never goes anywhere.
  */
-export function KeyField({ id, label = false, onReady }: { id: KeyId; /** Says whose key it is, where nothing around it does. */ label?: boolean; onReady?: (models: string[]) => void }) {
+export function KeyField({ id, label = false, quiet = false, onReady }: { id: KeyId; /** Says whose key it is, where nothing around it does. */ label?: boolean; /** Something beside it says already whether it works. */ quiet?: boolean; onReady?: (models: string[]) => void }) {
   const info = keyInfo(id);
   const key = useSettings((s) => s.keys[id] ?? "");
   const onServer = useSettings((s) => s.server?.providers.includes(id) ?? false);
@@ -74,11 +74,11 @@ export function KeyField({ id, label = false, onReady }: { id: KeyId; /** Says w
         </div>
         {key ? <Button variant="ghost" size="sm" onClick={() => { setKey(id, ""); forget(id); tried.current = ""; }}>Forget</Button> : null}
       </div>
-      <p role="status" className="mt-1.5 min-h-4 text-xs text-pretty">
+      {quiet ? null : <p role="status" className="mt-1.5 min-h-4 text-xs text-pretty">
         {state?.state === "checking" ? <span className="flex items-center gap-1.5 text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden="true" />Trying the key</span> : null}
         {state?.state === "ok" ? <span className="flex items-center gap-1.5 text-[#5fd38d]"><Check className="size-3.5 shrink-0" aria-hidden="true" />{state.message}</span> : null}
         {state?.state === "failed" ? <span className="flex items-start gap-1.5 text-destructive"><CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />{state.message}</span> : null}
-      </p>
+      </p>}
     </div>
   );
 }

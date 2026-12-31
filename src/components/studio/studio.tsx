@@ -1,10 +1,11 @@
 "use client";
 
-import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Maximize2, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
+import { Clapperboard, Command, Film, GalleryHorizontalEnd, GripVertical, History, Layers2, Maximize2, MessagesSquare, Minimize2, Redo2, ScrollText, Settings, SlidersHorizontal, Sparkles, SquarePlay, Undo2, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Separator, TabsetMaximizeButton, useWorkspaceRef, Workspace, type TabNode, type TabRenderProps } from "react-resizable-panels";
 import { IconButton } from "@/components/bench/icon-button";
+import { ChatMode } from "@/components/chat/chat-mode";
 import { DirectorPanel } from "@/components/director/director-panel";
 import { ExportView } from "@/components/export/export-view";
 import { LayersPanel } from "@/components/layers/layers-panel";
@@ -46,13 +47,13 @@ export function restoreSession(): void {
     void loadProject(id).then((saved) => {
       // Someone may have gone somewhere else in the meantime.
       const still = !window.location.hash.slice(1) || window.location.hash.slice(1) === id;
-      if (saved && still) openProject(saved.project, saved.origin);
+      if (saved && still) openProject(saved.project, saved.origin, saved.chat);
       else useProjectStore.setState({ opening: false });
     });
     return;
   }
   const saved = readProject(id);
-  if (saved) openProject(saved.project, saved.origin);
+  if (saved) openProject(saved.project, saved.origin, saved.chat);
 }
 
 export function Studio() {
@@ -97,6 +98,8 @@ function Bench({ projectId }: { projectId: string }) {
         left={<TitleField />}
         right={
           <>
+            {mode === "export" ? null : <ModeSwitch />}
+            {mode === "chat" ? <HistoryButtons /> : null}
             {mode === "edit" ? (
               <>
                 <HistoryButtons />
@@ -120,7 +123,7 @@ function Bench({ projectId }: { projectId: string }) {
         }
       />
       <main className="flex min-h-0 flex-1 flex-col">
-        {mode === "export" ? <ExportView /> : phone ? <PhoneBench /> : <Dock key={`${size}-${version}`} size={size} />}
+        {mode === "export" ? <ExportView /> : mode === "chat" ? <ChatMode /> : phone ? <PhoneBench /> : <Dock key={`${size}-${version}`} size={size} />}
       </main>
       {mode === "edit" && !phone ? <StatusBar /> : null}
       <SettingsDialog />
@@ -300,6 +303,36 @@ function PhoneBench() {
 /* Header                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Tools or words: two ways to work on the same video, and either can be left at any moment. */
+function ModeSwitch() {
+  const mode = useUiStore((state) => state.mode);
+  const modes = [["edit", "Edit", SlidersHorizontal], ["chat", "Chat", MessagesSquare]] as const;
+  return (
+    <div role="radiogroup" aria-label="Way to work" className="mr-1.5 flex h-8 rounded-full bg-white/8 p-0.5">
+      {modes.map(([value, name, Icon]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={mode === value}
+          tabIndex={mode === value ? 0 : -1}
+          onClick={() => { pausePlayback(); setUi({ mode: value, peek: null }); }}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setUi({ mode: value === "edit" ? "chat" : "edit", peek: null });
+            ((event.currentTarget.nextElementSibling ?? event.currentTarget.previousElementSibling) as HTMLElement | null)?.focus();
+          }}
+          className={cn("flex items-center gap-1.5 rounded-full px-3 text-[0.8125rem] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", mode === value ? "bg-white text-black" : "text-muted-foreground hover:text-white")}
+        >
+          <Icon className="size-3.5" aria-hidden="true" /><span className="max-sm:sr-only">{name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function HistoryButtons() {
   const canUndo = useHistory((history) => history.pastStates.length > 0);
   const canRedo = useHistory((history) => history.futureStates.length > 0);
@@ -327,7 +360,7 @@ function TitleField() {
         editProject((project) => ({ ...project, title: next }), { mergeKey: "title" });
       }}
       onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-      className="h-7 max-w-[34vw] min-w-12 truncate rounded-md bg-transparent px-1.5 text-[0.8125rem] text-foreground outline-none [field-sizing:content] hover:bg-white/7 focus:bg-field focus-visible:ring-1 focus-visible:ring-ring"
+      className="h-7 max-w-[34vw] min-w-12 truncate max-[30rem]:hidden rounded-md bg-transparent px-1.5 text-[0.8125rem] text-foreground outline-none [field-sizing:content] hover:bg-white/7 focus:bg-field focus-visible:ring-1 focus-visible:ring-ring"
     />
     </>
   );

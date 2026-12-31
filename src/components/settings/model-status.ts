@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import type { JobId } from "@/lib/ai/jobs";
 import { pickFor } from "@/lib/ai/jobs";
-import { isProvider, keyInfo, KEY_IDS, type KeyId, type ServerStatus } from "@/lib/ai/providers";
+import { isProvider, keyInfo, KEY_IDS, PROVIDERS, type KeyId, type ServerStatus } from "@/lib/ai/providers";
 import { checkKey, fetchModels, serverStatus } from "@/lib/client/api";
-import { useSettings, whoDoes } from "@/store/settings-store";
+import { hasKey, useSettings, whoDoes } from "@/store/settings-store";
 
 /** What this server can do by itself. Asked once, and kept with the settings so that everything can take it into account. */
 export function useServerStatus(): ServerStatus | null {
@@ -20,7 +20,14 @@ export function useServerStatus(): ServerStatus | null {
   return server;
 }
 
-export interface Doer { connected: boolean; name: string; detail: string }
+export interface Doer {
+  /** Ready to work: someone was found, and there is a key for them. */
+  connected: boolean;
+  name: string;
+  detail: string;
+  /** The key that is still missing for the one who was chosen. */
+  missing?: KeyId;
+}
 const isKeyId = (id: string): id is KeyId => (KEY_IDS as readonly string[]).includes(id);
 
 /** Who does a job, in words. */
@@ -31,6 +38,7 @@ export function useJob(job: JobId): Doer {
   if (!who || !who.model) return { connected: false, name: "Built-in rules", detail: "No model connected" };
   const known = pickFor(job, who.provider, who.model);
   const by = isKeyId(who.provider) ? keyInfo(who.provider).name : "This computer";
+  if (isKeyId(who.provider) && (!isProvider(who.provider) || PROVIDERS[who.provider].needsKey) && !hasKey(who.provider, state)) return { connected: false, name: known?.name ?? who.model, detail: `Needs your ${by} key`, missing: who.provider };
   const own = isKeyId(who.provider) && Boolean(state.keys[who.provider]);
   return { connected: true, name: known?.name ?? who.model, detail: own || !isProvider(who.provider) ? by : state.server?.providers.includes(who.provider as KeyId) ? `${by}, set up on this server` : by };
 }

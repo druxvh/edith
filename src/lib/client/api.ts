@@ -12,6 +12,7 @@ import {
   type TranscribeResponse,
 } from "@/types/timeline";
 import { HighlightsResponseSchema, type HighlightsRequest, type HighlightsResponse } from "@/types/highlights";
+import { ChatLineSchema, type ChatLine, type ChatRequest } from "@/types/chat";
 import { VoicesResponseSchema, type VoicesRequest, type VoicesResponse } from "@/types/voices";
 
 const UNREACHABLE = "Could not reach the app server. Check that it is still running.";
@@ -63,6 +64,33 @@ export async function transcribe(body: { src: string; durationInSeconds: number;
       else throw new Error(line.message);
     }
     if (done) throw new Error("The server stopped before the clip was heard. Try again.");
+  }
+}
+
+/** One turn of a conversation about the video. Every line is handed over as soon as it is there. */
+export async function converse(body: ChatRequest, onLine: (line: ChatLine) => void, signal: AbortSignal): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new Error(UNREACHABLE);
+  }
+  if (!response.ok || !response.body) throw new Error(await readError(response));
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    rest += value ?? "";
+    const lines = rest.split("\n");
+    rest = lines.pop() ?? "";
+    for (const text of lines.filter(Boolean)) {
+      const line = ChatLineSchema.parse(JSON.parse(text));
+      if (line.type === "error") throw new Error(line.message);
+      onLine(line);
+      if (line.type === "done") return;
+    }
+    if (done) throw new Error("The answer broke off. Try again.");
   }
 }
 

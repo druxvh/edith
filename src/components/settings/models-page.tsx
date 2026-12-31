@@ -14,7 +14,7 @@ import { isProvider, keyInfo, PROVIDER_IDS, PROVIDERS, SERVICE_IDS, type KeyId, 
 import { fetchVoices, makeSound, type SpeakerId, type Voice } from "@/lib/client/api";
 import { SPEECH_MODELS } from "@/lib/speech";
 import { cn } from "@/lib/utils";
-import { hasKey, keyFor, setJob, updateSettings, useSettings, whoDoes } from "@/store/settings-store";
+import { hasKey, setJob, updateSettings, useSettings, whoDoes } from "@/store/settings-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 
 export const JOB_ICONS: Record<JobId, LucideIcon> = { listen: Ear, direct: Clapperboard, chat: MessagesSquare, look: Eye, picture: ImagePlus, speak: Mic, maps: MapIcon };
@@ -22,12 +22,13 @@ const TABS = ["Set up", "Jobs", "Keys"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Whether a job is done by someone, and by whom. */
-function useWho(job: JobId): { ready: boolean; name: string; detail: string } {
+function useWho(job: JobId): { ready: boolean; name: string; detail: string; missing?: KeyId } {
   const doer = useJob(job);
   const listener = useListener();
   const keys = useSettings((s) => s.keys);
   if (job === "listen") return { ready: listener.engine !== null, name: listener.waiting ? "Checking" : listener.name, detail: listener.detail };
   if (job === "maps") return { ready: true, name: keys.maptiler ? "MapTiler satellite" : "Open maps", detail: keys.mapillary ? "With Mapillary street photos" : "No key needed" };
+  if (doer.missing) return { ready: false, name: doer.name, detail: doer.detail, missing: doer.missing };
   return { ready: doer.connected, name: doer.connected ? doer.name : job === "direct" || job === "chat" || job === "look" ? "Built-in rules" : "Not set up", detail: doer.connected ? doer.detail : JOBS[job].without };
 }
 
@@ -61,14 +62,14 @@ export function ModelsPage() {
 
 function ReadyTile({ job, on, onOpen }: { job: JobId; on: boolean; onOpen: () => void }) {
   const Icon = JOB_ICONS[job];
-  const { ready, name } = useWho(job);
+  const { ready, name, detail, missing } = useWho(job);
   return (
     <li>
-      <button type="button" onClick={onOpen} title={`${JOBS[job].name}: ${name}`} className={cn("relative flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 text-xs ring-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-white/10 ring-white/50" : "bg-white/3 ring-line hover:bg-white/7")}>
+      <button type="button" onClick={onOpen} title={`${JOBS[job].name}: ${name}${missing ? `. ${detail}` : ""}`} className={cn("relative flex w-full flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 text-xs ring-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-white/10 ring-white/50" : "bg-white/3 ring-line hover:bg-white/7")}>
         <Icon className={cn("size-4", ready ? "text-white" : "text-muted-foreground")} aria-hidden="true" />
         <span className={ready ? "text-foreground" : "text-muted-foreground"}>{JOBS[job].name}</span>
-        <span aria-hidden="true" className={cn("absolute top-1.5 right-1.5 size-1.5 rounded-full", ready ? "bg-[#5fd38d]" : "bg-white/25")} />
-        <span className="sr-only">{ready ? "is ready" : "is not set up"}</span>
+        <span aria-hidden="true" className={cn("absolute top-1.5 right-1.5 size-1.5 rounded-full", ready ? "bg-[#5fd38d]" : missing ? "bg-[#ffb84d]" : "bg-white/25")} />
+        <span className="sr-only">{ready ? "is ready" : missing ? "needs a key" : "is not set up"}</span>
       </button>
     </li>
   );
@@ -99,7 +100,7 @@ function SetupTab({ onDone }: { onDone: () => void }) {
     <div>
       <div role="radiogroup" aria-label="Way to begin" className="grid gap-1.5 sm:grid-cols-3">
         {SETUPS.map((s) => (
-          <button key={s.id} type="button" role="radio" aria-checked={chosen === s.id} onClick={() => setChosen(s.id)} className={cn("rounded-xl p-3 text-left ring-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", chosen === s.id ? "bg-white/10 ring-white/50" : "bg-white/3 ring-line hover:bg-white/7")}>
+          <button key={s.id} type="button" role="radio" aria-checked={chosen === s.id} onClick={() => setChosen(s.id)} className={cn("flex flex-col items-start rounded-xl p-3 text-left ring-1 outline-none focus-visible:ring-2 focus-visible:ring-ring", chosen === s.id ? "bg-white/10 ring-white/50" : "bg-white/3 ring-line hover:bg-white/7")}>
             <span className="flex items-center gap-1.5 font-semibold text-white">{s.name}{chosen === s.id ? <Check className="size-3.5" aria-hidden="true" /> : null}</span>
             <span className="mt-1 block text-xs text-pretty text-muted-foreground">{s.about}</span>
             <span className="mt-2 block text-xs text-foreground/85">{s.keys.length === 0 ? "No key" : s.keys.length === 1 ? "One key" : `${s.keys.length} keys`}</span>
@@ -162,7 +163,7 @@ const TIER_TONES: Record<Tier, string> = { best: "bg-white text-black", value: "
 
 function JobRow({ job, open, onToggle }: { job: JobId; open: boolean; onToggle: () => void }) {
   const Icon = JOB_ICONS[job];
-  const { ready, name, detail } = useWho(job);
+  const { ready, name, detail, missing } = useWho(job);
   const info = JOBS[job];
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
@@ -177,7 +178,7 @@ function JobRow({ job, open, onToggle }: { job: JobId; open: boolean; onToggle: 
         </span>
         <span className="max-w-[40%] shrink-0 text-right">
           <span className={cn("block truncate text-xs", ready ? "text-foreground" : "text-muted-foreground")}>{name}</span>
-          {ready ? <span className="block truncate text-xs text-muted-foreground max-sm:hidden">{detail}</span> : null}
+          {ready || missing ? <span className={cn("block truncate text-xs max-sm:hidden", missing ? "text-[#ffc56b]" : "text-muted-foreground")}>{detail}</span> : null}
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
       </button>
@@ -199,7 +200,7 @@ function Picks({ job }: { job: Exclude<JobId, "listen" | "maps"> }) {
       {JOBS[job].picks.map((pick) => <PickCard key={`${pick.provider}/${pick.model}`} job={job} pick={pick} on={who?.provider === pick.provider && who.model === pick.model} />)}
       {who && !known ? <div className="rounded-lg bg-white/8 p-3 ring-1 ring-white/40"><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate font-mono text-xs">{who.model}</span><InUse /></div><p className="mt-0.5 text-xs text-muted-foreground">{keyInfo(who.provider as KeyId)?.name ?? who.provider}, chosen by you</p></div> : null}
       {talks ? <OtherModel job={job} /> : null}
-      {job === "speak" && who ? <VoiceRow provider={who.provider as SpeakerId} model={who.model} /> : null}
+      {job === "speak" && who && hasKey(who.provider as KeyId, state) ? <VoiceRow provider={who.provider as SpeakerId} model={who.model} /> : null}
       <div className="flex flex-wrap gap-2 pt-1">
         {chosen ? <Button variant="ghost" size="xs" onClick={() => setJob(job, null)}>Choose for me</Button> : null}
         {talks && !(chosen?.provider === "none") ? <Button variant="ghost" size="xs" onClick={() => setJob(job, { provider: "none", model: "" })}>Use no model</Button> : null}
@@ -229,9 +230,9 @@ function PickCard({ job, pick, on }: { job: JobId; pick: Pick; on: boolean }) {
           <p className="mt-1 text-xs text-foreground/80">{pick.price}</p>
           {pick.note ? <p className="mt-1 text-xs text-pretty text-[#ffd08a]">{pick.note}</p> : null}
         </div>
-        {on ? <InUse /> : has ? <Button variant="secondary" size="xs" className="shrink-0" onClick={use}>Use this</Button> : <Button variant="secondary" size="xs" className="shrink-0" aria-expanded={adding} onClick={() => setAdding(!adding)}><KeyRound aria-hidden="true" />Add key</Button>}
+        {on && has ? <InUse /> : has ? <Button variant="secondary" size="xs" className="shrink-0" onClick={use}>Use this</Button> : on ? null : <Button variant="secondary" size="xs" className="shrink-0" aria-expanded={adding} onClick={() => setAdding(!adding)}><KeyRound aria-hidden="true" />Add key</Button>}
       </div>
-      {adding && !has ? <div className="mt-2.5"><KeyField id={provider} onReady={() => { setAdding(false); use(); }} /></div> : null}
+      {(adding || on) && !has ? <div className="mt-2.5"><KeyField id={provider} onReady={() => { setAdding(false); use(); }} /></div> : null}
       {on && ollama && !installed ? <div className="mt-2.5"><OllamaSteps model={pick.model} /></div> : null}
     </div>
   );
@@ -262,7 +263,7 @@ function OtherModel({ job }: { job: LanguageJob }) {
           {state ? <p role="status" className={cn("mt-1.5 text-xs text-pretty", state.state === "failed" ? "text-destructive" : state.state === "ok" ? "text-[#5fd38d]" : "text-muted-foreground")}>{state.state === "checking" ? "Trying the address" : state.message}</p> : null}
         </Field>
       ) : null}
-      {info.needsKey || provider === "custom" ? <KeyField key={provider} id={provider} label /> : null}
+      {info.needsKey || provider === "custom" ? <KeyField key={provider} id={provider} label quiet={info.local} /> : null}
       <Field label="Model" htmlFor={ids.model} hint={models.length > 0 ? undefined : "Its name as the provider writes it. The list appears once the key works."}>
         <Input id={ids.model} list={ids.list} value={model} spellCheck={false} placeholder="Choose or type a model" className="font-mono text-xs" onChange={(event) => setModel(event.target.value.trim())} />
         <datalist id={ids.list}>{models.map((name) => <option key={name} value={name} />)}</datalist>
@@ -381,4 +382,3 @@ function KeyRow({ id }: { id: KeyId }) {
 }
 /** Opens Settings on a job, from wherever it is missing. */
 export const openJob = (job: JobId) => setUi({ dialog: "settings", settingsPage: "Keys and models", settingsJob: job });
-export const pictureMaker = () => { const who = whoDoes("picture"); return who ? { provider: who.provider, model: who.model, apiKey: keyFor(who.provider as KeyId) } : null; };
