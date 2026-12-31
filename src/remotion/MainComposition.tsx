@@ -88,12 +88,13 @@ export function MainComposition({ project }: MainCompositionProps) {
   const { aRollSegments, transitions, sourceDurationInFrames, aRollSrc, overlays, captions, layers, fps, loudness } = project;
   const audio = project.audio ?? NO_AUDIO;
   // Editing a chart must not re-render the video track, and vice versa.
-  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow, backdrop: project.backdrop }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow, project.backdrop]);
+  const aRoll = useMemo(() => ({ aRollSegments, transitions, sourceDurationInFrames, aRollSrc, fit: project.fit, sourceAspect: project.sourceAspect, subject: project.subject, follow: project.follow, backdrop: project.backdrop, flow: project.flow, loudness }), [aRollSegments, transitions, sourceDurationInFrames, aRollSrc, project.fit, project.sourceAspect, project.subject, project.follow, project.backdrop, project.flow, loudness]);
   const on = useMemo(() => new Set(layers.filter((layer) => isLayerOn({ layers }, layer)).map((layer) => layer.id)), [layers]);
   const shown = useMemo(() => overlays.filter((o) => on.has(o.layer)), [overlays, on]);
   const visible = useMemo(() => shown.filter((o) => o.type !== "adjustment"), [shown]);
   const adjustments = useMemo(() => shown.filter((o): o is OverlayOf<"adjustment"> => o.type === "adjustment"), [shown]);
-  const riders = useMemo(() => ridersOf({ aRollSegments, layers, overlays }, shown), [aRollSegments, layers, overlays, shown]);
+  const { flow } = project;
+  const riders = useMemo(() => ridersOf({ aRollSegments, layers, overlays, flow }, shown), [aRollSegments, layers, overlays, flow, shown]);
   const byLayer = useMemo(() => {
     const riding = new Set([...riders.values()].flat());
     return new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id && !riding.has(o))]));
@@ -104,7 +105,7 @@ export function MainComposition({ project }: MainCompositionProps) {
   const { markers, durationInFrames } = project;
   const chapters = useMemo(() => chaptersOf({ markers, durationInFrames, aRollSegments }), [markers, durationInFrames, aRollSegments]);
   const starts = useMemo(() => chapters.map((c) => c.from), [chapters]);
-  const stage = useMemo(() => ({ overlays, aRollSegments, layers }), [overlays, aRollSegments, layers]);
+  const stage = useMemo(() => ({ overlays, aRollSegments, layers, flow }), [overlays, aRollSegments, layers, flow]);
   const cues = useMemo(() => stageCues(stage), [stage]);
   const changes = useMemo(() => resolveTransitions(aRollSegments, transitions, sourceDurationInFrames), [aRollSegments, transitions, sourceDurationInFrames]);
   /** When the ground shows round the picture on its way from one shot to the next, from the start until it has all but landed. */

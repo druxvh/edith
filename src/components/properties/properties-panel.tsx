@@ -23,6 +23,7 @@ import * as edit from "@/lib/edl/edit";
 import { followsSpeaker } from "@/lib/edl/subject";
 import { canDeleteLayer, labelOf, layerItems, layersOf, renameLayer, ROLE_NAMES, updateLayer } from "@/lib/edl/layers";
 import { retimeCaptionText } from "@/lib/edl/captions";
+import { JOIN_NAMES } from "@/lib/edl/flow";
 import { segmentAt, sourceEnd, speedOf } from "@/lib/edl/segments";
 import { STAGE_NAMES } from "@/lib/edl/stage";
 import { clamp, formatTimecode } from "@/lib/edl/time";
@@ -40,7 +41,7 @@ import { themeOf } from "@/remotion/theme-of";
 import { currentFrame } from "@/store/playback-store";
 import { editProject, useProjectStore } from "@/store/project-store";
 import { select, setUi, useUiStore } from "@/store/ui-store";
-import { BLENDS, CAMERA_MOVES, EASES, LABELS, LASTS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Lasts, type Layer, type LayerRole, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
+import { BLENDS, CAMERA_MOVES, EASES, JOINS, LABELS, LASTS, LOOKS, LOOP_KINDS, MAX_SPEED, MAX_ZOOM, MIN_SPEED, MOTION_KINDS, STAGES, TRANSITION_KINDS, type ARollSegment, type AudioBlock, type Blend, type CaptionBlock, type Ease, type FramingKey, type Grade, type Join, type Lasts, type Layer, type LayerRole, type OverlayBlock, type Placement, type Stage, type TimelineProject, type TransformKey, type TransitionBlock } from "@/types/timeline";
 
 const EASE_OPTIONS = EASES.map((value) => ({ value, label: EASE_NAMES[value] }));
 const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", screen: "Screen", lighten: "Lighten", multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light", difference: "Difference" };
@@ -412,7 +413,13 @@ const TONE_ROWS: { key: Exclude<keyof Grade, "look" | "lookAmount">; label: stri
 function CutInto({ segment, project }: { segment: ARollSegment; project: TimelineProject }) {
   const transition = project.transitions.find((t) => t.toSegmentId === segment.id);
   if (transition) return <Button variant="secondary" size="sm" onClick={() => select({ track: "transition", id: transition.id })}><Shuffle aria-hidden="true" />Edit the transition into this clip</Button>;
-  return edit.canTransitionInto(project, segment.id) ? <Button variant="secondary" size="sm" onClick={() => openLibrary("transitions")}><Shuffle aria-hidden="true" />Add a transition into this clip</Button> : null;
+  if (project.aRollSegments[0].id === segment.id) return null;
+  return (
+    <>
+      <SelectRow label="Comes in with" value={segment.join ?? "video"} options={[{ value: "video", label: `Like the video (${project.flow ? "smooth" : "hard cut"})` }, ...JOINS.map((value) => ({ value, label: JOIN_NAMES[value] }))]} onChange={(join) => editProject((p) => edit.updateSegment(p, segment.id, { join: join === "video" ? undefined : (join as Join) }), { label: "Changed one cut" })} />
+      {edit.canTransitionInto(project, segment.id) ? <Button variant="secondary" size="sm" onClick={() => openLibrary("transitions")}><Shuffle aria-hidden="true" />Add a transition into this clip</Button> : null}
+    </>
+  );
 }
 
 /** A clip with nothing of the recording in it: how long it is, and what it stands on. */

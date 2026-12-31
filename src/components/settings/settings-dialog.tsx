@@ -4,6 +4,7 @@ import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, RefreshCw } fro
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Field, Segmented, Switch } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
+import { PaceField } from "@/components/home/new-edit-panel";
 import { ComfortPage } from "@/components/settings/comfort-page";
 import { useServerStatus } from "@/components/settings/model-status";
 import { ShortcutsPage } from "@/components/settings/shortcuts-page";
@@ -266,8 +267,9 @@ function FirstCutPage() {
     <>
       <Intro title="How a new edit starts">These are the defaults for new edits. You can change them each time on the start screen.</Intro>
       <div className="max-w-md space-y-4">
-        <Switch label="Cut long pauses" hint="Anything longer than half a second." checked={cut.pauses} onChange={(pauses) => updateSettings({ cut: { ...cut, pauses } })} />
+        <Switch label="Cut long pauses" hint="How long is up to the rhythm below." checked={cut.pauses} onChange={(pauses) => updateSettings({ cut: { ...cut, pauses } })} />
         <Switch label="Cut filler words" hint="Um, uh, erm and the like." checked={cut.fillers} onChange={(fillers) => updateSettings({ cut: { ...cut, fillers } })} />
+        {cut.pauses || cut.fillers ? <PaceField /> : null}
         <Field label="How many graphics">
           <Segmented label="How many graphics" value={brief.density} onChange={(density) => updateSettings({ brief: { ...brief, density } })} options={[{ value: "light", label: "A few" }, { value: "balanced", label: "Balanced" }, { value: "rich", label: "Many" }]} />
         </Field>

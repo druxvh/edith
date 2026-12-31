@@ -1,6 +1,7 @@
 import { use, useCallback, useState, type CSSProperties } from "react";
 import { AbsoluteFill, Freeze, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { framingAt } from "../../lib/edl/edit";
+import type { Reach, Touch } from "../../lib/edl/flow";
 import { speedOf } from "../../lib/edl/segments";
 import { centreOn, followsSpeaker, subjectAt } from "../../lib/edl/subject";
 import type { ARollSegment, Backdrop as BackdropKind, TimelineProject } from "../../types/timeline";
@@ -23,11 +24,28 @@ function indexAt(segments: ARollSegment[], local: number): number {
   return index;
 }
 
-/**
- * `contain` is the footage's own width over height when all of it should show, with the
- * backdrop around it, or null to crop it to the frame.
- */
-export function ARollClip({ clip, src, muted, contain, level, ground, framing: how }: { clip: Clip; src: string; muted: boolean; contain: number | null; level: number; /** What a clip without any picture stands on. */ ground: BackdropKind; framing: Pick<TimelineProject, "subject" | "follow" | "sourceAspect"> }) {
+export interface ARollClipProps {
+  clip: Clip;
+  src: string;
+  muted: boolean;
+  /** The footage's own width over height when all of it should show, with the backdrop around it, or null to crop it to the frame. */
+  contain: number | null;
+  level: number;
+  /** What a clip without any picture stands on. */
+  ground: BackdropKind;
+  framing: Pick<TimelineProject, "subject" | "follow" | "sourceAspect">;
+  /** The frames of the clip on which the right camera is on. */
+  reach?: Reach;
+  /** What the flow of the video does to the picture on a frame of the timeline. */
+  touch?: (timelineFrame: number, ownsZoom: boolean) => Pick<Touch, "scale" | "blur" | "x">;
+  /** Frames over which the sound comes in, in step with the clip before, and whether it goes on past the end. */
+  soundIn?: number;
+  soundOut?: boolean;
+  /** Drawn over the video for a moment to carry a shot into the next one. Its sound goes on for this many frames after the clip. */
+  carried?: { heard: number };
+}
+
+export function ARollClip({ clip, src, muted, contain, level, ground, framing: how, reach, touch, soundIn = 0, soundOut = false, carried }: ARollClipProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { palette, spring: config } = useTheme();
@@ -50,12 +68,15 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
   }
   const pose = cameraPose(segment.move?.kind ?? "none", segment.move?.amount ?? 0, at, segment.durationInFrames, fps);
   const rotation = framing.rotation + pose.rotation;
-  const scale = framing.zoom * pose.scale * coverScale(rotation, width, height);
+  const felt = touch?.(segment.startFrame + at, segment.keyframes?.zoom !== undefined || (segment.move?.kind ?? "none") !== "none");
+  const scale = framing.zoom * pose.scale * coverScale(rotation, width, height) * (felt?.scale ?? 1);
   // Cropped, the picture is slid until the speaker is in the middle. Zooms then grow out of them.
   const windowAspect = use(WindowAspect) ?? width / height;
   const sourceAspect = how.sourceAspect ?? 16 / 9;
   const { still } = segment;
-  const subject = followsSpeaker(how, segment) ? subjectAt(how.subject, (still?.frame ?? segment.sourceStartFrame + at * speedOf(segment)) / fps) : null;
+  // Where a picture is held, whoever is in it is still in the same place.
+  const seen = at + (reach ? Math.min(Math.max(local, reach.first), reach.last) - local : 0);
+  const subject = followsSpeaker(how, segment) ? subjectAt(how.subject, (still?.frame ?? segment.sourceStartFrame + seen * speedOf(segment)) / fps) : null;
   const shown = contain === null ? Math.min(1, windowAspect / sourceAspect) : 1;
   const slide = subject === null ? framing.focusX : centreOn(subject, shown * sourceAspect, sourceAspect);
   const origin = subject === null || shown > 0.99 ? (subject ?? framing.focusX) : (subject - slide * (1 - shown)) / shown;
@@ -67,10 +88,12 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
     (f: number) => {
       const into = f - head;
       if (into < 0 || into >= durationInFrames) return 0;
-      const edge = Math.min(into + 1, durationInFrames - into);
-      return Math.min(1, edge / AUDIO_RAMP_FRAMES) * (segments[indexAt(segments, into)].volume ?? 1) * level;
+      // Where the piece before still sounds, the two are mixed so that together they stay as loud as they were.
+      const opens = soundIn > 0 ? Math.sin((Math.PI / 2) * Math.min(1, (into + 0.5) / soundIn)) : Math.min(1, (into + 1) / AUDIO_RAMP_FRAMES);
+      const closes = soundOut ? 1 : Math.min(1, (durationInFrames - into) / AUDIO_RAMP_FRAMES);
+      return Math.min(opens, closes) * (segments[indexAt(segments, into)].volume ?? 1) * level;
     },
-    [head, durationInFrames, segments, level],
+    [head, durationInFrames, segments, level, soundIn, soundOut],
   );
 
   // The box takes the footage's own shape, so zooms, colour and vignettes stay inside the picture.
@@ -100,13 +123,24 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
     height: "100%",
     objectFit: contain === 0 ? "contain" : "cover",
     objectPosition: across(slide),
-    transform: `translate(${pose.x * 100}%, ${pose.y * 100}%) scale(${scale}) rotate(${rotation}deg)`,
+    transform: `translate(${(pose.x + (felt?.x ?? 0)) * 100}%, ${pose.y * 100}%) scale(${scale}) rotate(${rotation}deg)`,
     transformOrigin: across(origin),
-    filter: grade.filter,
+    filter: [grade.filter, felt && felt.blur > 0.15 ? `blur(${(felt.blur * unit).toFixed(2)}px)` : null].filter(Boolean).join(" ") || undefined,
   };
-  const held = (sourceFrame: number) => <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, sourceFrame)} pauseWhenBuffering onError={() => setFailed(true)} style={picture} /></Freeze>;
+  // What is only carried over never makes the video wait: without it there is simply a cut.
+  const waits = carried === undefined;
+  const held = (sourceFrame: number) => <Freeze frame={0}><OffthreadVideo src={src} muted trimBefore={Math.max(0, sourceFrame)} pauseWhenBuffering={waits} onError={() => setFailed(true)} style={picture} /></Freeze>;
   // A transition out of an intro can begin before the recording does. Its first picture waits.
   const early = still ? 0 : Math.max(0, Math.ceil(head - clip.sourceStartFrame / speed));
+  // Another camera may be on just outside the clip, or for a flash at its edge. The nearest picture of this one stands in.
+  const opens = Math.max(early, head + (reach?.first ?? -Infinity));
+  const closes = head + (reach?.last ?? Infinity);
+  const sourceOf = (f: number) => Math.round(clip.sourceStartFrame + (f - head) * speed);
+  const waiting = still ? null : frame < opens ? sourceOf(opens) : frame > closes ? sourceOf(closes) : null;
+  const after = local - durationInFrames;
+  const carriedVolume = carried && after >= 0 && after < carried.heard ? Math.min(1, Math.cos((Math.PI / 2) * ((after + 0.5) / carried.heard)) * (segment.volume ?? 1) * level) : 0;
+  // Nothing of it is seen or heard in a fade that only holds a picture, so it is not played at all.
+  const plays = !still && (waits || waiting === null || (carried?.heard ?? 0) > 0);
 
   return (
     <AbsoluteFill style={{ ...box, overflow: "hidden", isolation: "isolate" }}>
@@ -116,20 +150,22 @@ export function ARollClip({ clip, src, muted, contain, level, ground, framing: h
         <AbsoluteFill style={segment.mirrored ? { transform: "scaleX(-1)" } : undefined}>
           {still ? held(still.frame ?? 0) : (
             <>
-              {frame < early ? held(0) : null}
-              <Sequence from={early} layout="none">
-                <OffthreadVideo
-                  src={src}
-                  trimBefore={Math.max(0, Math.round(clip.sourceStartFrame - (head - early) * speed))}
-                  playbackRate={speed}
-                  volume={(f) => volume(f + early)}
-                  muted={muted}
-                  useWebAudioApi={level * Math.max(...segments.map((s) => s.volume ?? 1)) > 1}
-                  pauseWhenBuffering
-                  onError={() => setFailed(true)}
-                  style={picture}
-                />
-              </Sequence>
+              {plays ? (
+                <Sequence from={early} layout="none">
+                  <OffthreadVideo
+                    src={src}
+                    trimBefore={Math.max(0, Math.round(clip.sourceStartFrame - (head - early) * speed))}
+                    playbackRate={speed}
+                    volume={carried ? carriedVolume : (f) => volume(f + early)}
+                    muted={muted || (carried !== undefined && carried.heard === 0)}
+                    useWebAudioApi={waits && level * Math.max(...segments.map((s) => s.volume ?? 1)) > 1}
+                    pauseWhenBuffering={waits}
+                    onError={() => setFailed(true)}
+                    style={picture}
+                  />
+                </Sequence>
+              ) : null}
+              {waiting !== null ? <AbsoluteFill>{held(waiting)}</AbsoluteFill> : null}
             </>
           )}
         </AbsoluteFill>

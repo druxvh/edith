@@ -1,15 +1,27 @@
-import type { ARollSegment, Still, TranscriptWord } from "../../types/timeline";
+import type { ARollSegment, Pace, Still, TranscriptWord } from "../../types/timeline";
 import { clamp, secondsToFrames } from "./time";
 
 export const DEFAULT_FOCUS = { focusX: 0.5, focusY: 0.4 } as const;
 
-/** Pauses longer than this are cut. Shorter ones are natural rhythm. */
-const MAX_PAUSE_SECONDS = 0.5;
-/** Air left around speech at each cut so words never sound clipped. */
-const PAD_BEFORE_SECONDS = 0.08;
-const PAD_AFTER_SECONDS = 0.18;
-/** A cut that saves less than this is not worth a visible jump. */
-const MIN_CUT_FRAMES = 4;
+/** All in seconds. */
+interface Rhythm {
+  /** Pauses longer than this are cut. Shorter ones are natural rhythm. */
+  pause: number;
+  /** Air left around speech at each cut, so words never sound clipped and people still breathe. */
+  before: number;
+  after: number;
+  /** A cut that saves less than this is not worth a jump. */
+  saves: number;
+  /** A piece shorter than this has no time to settle, so the smaller of the cuts beside it is not made. */
+  least: number;
+}
+export const RHYTHMS: Record<Pace, Rhythm> = {
+  calm: { pause: 1.1, before: 0.2, after: 0.4, saves: 0.7, least: 3 },
+  natural: { pause: 0.75, before: 0.14, after: 0.28, saves: 0.3, least: 1.6 },
+  tight: { pause: 0.5, before: 0.08, after: 0.18, saves: 4 / 30, least: 0 },
+};
+/** Longest pause that is left in to spare a short piece from standing alone. */
+const MOST_LEFT_IN = 1.4;
 
 export interface TightenResult {
   segments: ARollSegment[];
@@ -33,9 +45,10 @@ const makeSegment = (
 /** Turns a word-timed transcript into the list of source ranges worth keeping. */
 export function tightenTranscript(
   transcript: TranscriptWord[],
-  options: { fps: number; durationInFrames: number; trim?: boolean; cut?: { pauses: boolean; fillers: boolean } },
+  options: { fps: number; durationInFrames: number; trim?: boolean; cut?: { pauses: boolean; fillers: boolean; pace?: Pace } },
 ): TightenResult {
   const { fps, durationInFrames, cut = { pauses: true, fillers: true } } = options;
+  const rhythm = RHYTHMS[cut.pace ?? "tight"];
   const trim = (options.trim ?? true) && (cut.pauses || cut.fillers);
   const untouched: TightenResult = {
     segments: [makeSegment(0, 0, 0, durationInFrames)],
@@ -60,23 +73,23 @@ export function tightenTranscript(
       continue;
     }
     const gap = previousKept ? word.start - previousKept.end : word.start;
-    const mustCut = !previousKept || fillerSince !== null || (cut.pauses && gap > MAX_PAUSE_SECONDS);
+    const mustCut = !previousKept || fillerSince !== null || (cut.pauses && gap > rhythm.pause);
 
     if (mustCut) {
       if (current && previousKept) {
         const ceiling = fillerSince?.start ?? word.start;
-        current.to = Math.max(previousKept.end, Math.min(previousKept.end + PAD_AFTER_SECONDS, ceiling));
+        current.to = Math.max(previousKept.end, Math.min(previousKept.end + rhythm.after, ceiling));
         ranges.push(current);
         if (!fillerSince) silencesRemoved += 1;
       }
       const floor = Math.max(fillerSince?.end ?? 0, current?.to ?? 0);
-      current = { from: Math.min(word.start, Math.max(word.start - PAD_BEFORE_SECONDS, floor)), to: word.end };
+      current = { from: Math.min(word.start, Math.max(word.start - rhythm.before, floor)), to: word.end };
     }
     previousKept = word;
     fillerSince = null;
   }
   if (current && previousKept) {
-    current.to = Math.min(limit, previousKept.end + PAD_AFTER_SECONDS * 2);
+    current.to = Math.min(limit, previousKept.end + rhythm.after * 2);
     ranges.push(current);
   }
 
@@ -85,8 +98,21 @@ export function tightenTranscript(
     const from = clamp(secondsToFrames(range.from, fps), 0, durationInFrames - 1);
     const to = clamp(secondsToFrames(range.to, fps), from + 1, durationInFrames);
     const last = frames.at(-1);
-    if (last && from - last.to < MIN_CUT_FRAMES) last.to = Math.max(last.to, to);
+    if (last && from - last.to < rhythm.saves * fps - 0.01) last.to = Math.max(last.to, to);
     else frames.push({ from, to });
+  }
+  const shortest = rhythm.least * fps;
+  for (;;) {
+    // The shortest piece first. It joins whichever neighbour is nearer in the recording.
+    const at = frames.reduce((best, range, i) => (range.to - range.from < shortest && (best === -1 || range.to - range.from < frames[best].to - frames[best].from) && nearest(frames, i) !== null ? i : best), -1);
+    if (at === -1 || frames.length === 1) break;
+    const first = nearest(frames, at)!;
+    frames.splice(first, 2, { from: frames[first].from, to: frames[first + 1].to });
+  }
+  function nearest(ranges: { from: number; to: number }[], i: number): number | null {
+    const gap = (k: number) => (ranges[k] && ranges[k + 1] ? ranges[k + 1].from - ranges[k].to : Infinity);
+    const k = gap(i - 1) <= gap(i) ? i - 1 : i;
+    return gap(k) <= MOST_LEFT_IN * fps ? k : null;
   }
 
   let cursor = 0;
@@ -99,8 +125,9 @@ export function tightenTranscript(
   return {
     segments,
     stats: {
-      fillersRemoved: words.filter((word) => word.isFiller).length,
-      silencesRemoved,
+      // Those that a gentle rhythm left in do not count.
+      fillersRemoved: words.filter((word) => word.isFiller && !frames.some((r) => (word.start + word.end) / 2 >= r.from / fps && (word.start + word.end) / 2 < r.to / fps)).length,
+      silencesRemoved: rhythm.least > 0 ? Math.min(silencesRemoved, Math.max(0, frames.length - 1)) : silencesRemoved,
       secondsRemoved: Math.max(0, (durationInFrames - cursor) / fps),
     },
   };

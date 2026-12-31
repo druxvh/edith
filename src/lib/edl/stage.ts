@@ -1,5 +1,5 @@
 import type { OverlayBlock, Stage, TimelineProject } from "../../types/timeline";
-import { segmentAt } from "./segments";
+import { isStill, segmentAt, segmentEnd } from "./segments";
 import { depthOf, isLayerOn, layerById } from "./layers";
 
 /**
@@ -12,7 +12,7 @@ export const STAGE_NAMES: Record<Stage, string> = {
 /** Layouts that leave part of the frame free, so what is behind the picture shows. */
 export const FRAMED_STAGES = new Set<Stage>(["left", "right", "frame", "corner", "circle"]);
 
-type StageSource = Pick<TimelineProject, "overlays" | "aRollSegments" | "layers">;
+type StageSource = Pick<TimelineProject, "overlays" | "aRollSegments" | "layers"> & Partial<Pick<TimelineProject, "flow">>;
 
 const asking = (project: StageSource, frame: number): OverlayBlock | undefined =>
   project.overlays
@@ -40,5 +40,16 @@ export function stageCues(project: StageSource): StageCue[] {
     const stage = stageAt(project, startFrame);
     if (cues.at(-1)?.stage !== stage) cues.push({ startFrame, stage });
   }
-  return cues;
+  const within = project.flow?.settle ?? 0;
+  if (within === 0) return cues;
+  // Going back to the full picture for a moment, only to leave it again, is what makes a layout restless.
+  const calm: StageCue[] = [];
+  for (const cue of cues) {
+    const last = calm.at(-1);
+    const brief = last && calm.length > 1 && last.stage === "full" && cue.startFrame - last.startFrame <= within;
+    // A title or a chapter in between has the frame to itself.
+    if (brief && !project.aRollSegments.some((s) => isStill(s) && s.startFrame < cue.startFrame && segmentEnd(s) > last.startFrame)) calm.pop();
+    if (calm.at(-1)?.stage !== cue.stage) calm.push(cue);
+  }
+  return calm;
 }

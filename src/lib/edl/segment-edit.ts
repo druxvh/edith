@@ -95,7 +95,7 @@ export function withSegments(project: TimelineProject, changed: ARollSegment[]):
 export function updateSegment(
   project: TimelineProject,
   id: string,
-  patch: Partial<Pick<ARollSegment, "name" | "zoom" | "focusX" | "focusY" | "rotation" | "mirrored" | "volume" | "grade" | "move" | "stage">>,
+  patch: Partial<Pick<ARollSegment, "name" | "zoom" | "focusX" | "focusY" | "rotation" | "mirrored" | "volume" | "grade" | "move" | "stage" | "join">>,
 ): TimelineProject {
   return patchSegment(project, id, (segment) => ({ ...segment, ...patch }));
 }
@@ -322,6 +322,36 @@ function healed(project: TimelineProject, segments: ARollSegment[], seams: Set<n
     return list;
   }, []);
 }
+
+/** Cuts, as stretches of the recording, that took out so little or left a piece so short that the video is calmer without them. */
+export function needlessCuts(project: TimelineProject, { saves, least }: { saves: number; least: number }): { from: number; to: number }[] {
+  const { aRollSegments: clips, fps, transitions } = project;
+  /** What a cut took out, or null where there is no cut that could be undone. */
+  const gap = (i: number) => {
+    const [a, b] = [clips[i - 1], clips[i]];
+    if (!a || !b || isStill(a) || isStill(b) || a.teaser !== b.teaser || speedOf(a) !== 1 || speedOf(b) !== 1 || transitions.some((t) => t.toSegmentId === b.id)) return null;
+    const length = b.sourceStartFrame - sourceEnd(a);
+    return length > 0 ? { from: sourceEnd(a), to: b.sourceStartFrame, length } : null;
+  };
+  const undone = new Set(clips.flatMap((_, i) => { const g = gap(i); return g && g.length <= saves * fps ? [i] : []; }));
+  /** Split without anything being taken out, as for a zoom. */
+  const runsOn = (i: number) => i > 0 && !isStill(clips[i]) && !isStill(clips[i - 1]) && sourceEnd(clips[i - 1]) === clips[i].sourceStartFrame;
+  // A piece that would still stand alone for a moment joins the neighbour it is nearer to.
+  for (;;) {
+    const starts = clips.flatMap((_, i) => (i === 0 || !(undone.has(i) || runsOn(i)) ? [i] : []));
+    const found = starts.map((start, k) => ({ start, next: starts[k + 1] ?? clips.length })).filter(({ start }) => !isStill(clips[start])).map((piece) => {
+      const length = clips.slice(piece.start, piece.next).reduce((sum, s) => sum + s.durationInFrames, 0);
+      const beside = [piece.start, piece.next].flatMap((i) => { const g = i > 0 ? gap(i) : null; return g && g.length <= Math.max(saves * 2, 1.2) * fps ? [{ i, length: g.length }] : []; }).sort((a, b) => a.length - b.length)[0];
+      return { length, beside };
+    }).filter(({ length, beside }) => length < least * fps && beside).sort((a, b) => a.length - b.length)[0];
+    if (!found) break;
+    undone.add(found.beside.i);
+  }
+  return [...undone].sort((a, b) => a - b).map((i) => { const { from, to } = gap(i)!; return { from, to }; });
+}
+/** Puts back the pauses and the “um”s behind those cuts. */
+export const calmCuts = (project: TimelineProject, words: TranscriptWord[], rhythm: { saves: number; least: number }): TimelineProject =>
+  needlessCuts(project, rhythm).reduce((next, { from, to }) => restoreSource(next, words, from, to), project);
 
 /** Brings back a stretch of the recording that was cut, in its original place, with its captions. */
 export function restoreSource(project: TimelineProject, words: TranscriptWord[], from: number, to: number): TimelineProject {

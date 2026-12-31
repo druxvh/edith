@@ -654,6 +654,31 @@ export const StillSchema = z.object({
 });
 export type Still = z.infer<typeof StillSchema>;
 
+/** How one shot passes into the next where nobody put a transition. */
+export const JOINS = ["cut", "dissolve", "settle", "blur", "glide"] as const;
+export const JoinSchema = z.enum(JOINS);
+export type Join = z.infer<typeof JoinSchema>;
+
+/**
+ * What keeps a video from feeling chopped up. It covers every change of picture: the cuts of the edit,
+ * and the ones that were already in the recording because it was filmed with several cameras.
+ */
+export const FlowSchema = z.object({
+  /** Between two pieces of the same shot, where words were taken out. */
+  jump: JoinSchema,
+  jumpFrames: z.number().int().min(2).max(30),
+  /** Between two cameras or two people. */
+  change: JoinSchema,
+  changeFrames: z.number().int().min(2).max(45),
+  /** How far the camera slowly moves in while a shot lasts, as a share of the picture. */
+  push: z.number().min(0).max(0.2),
+  /** Shots shorter than this many frames are flashes. A neighbour is shown instead of them. */
+  least: z.number().int().min(0).max(60),
+  /** Two graphics with the same layout keep it between them when they are this close, in frames. */
+  settle: z.number().int().min(0).max(150),
+});
+export type Flow = z.infer<typeof FlowSchema>;
+
 /** A kept piece of the source video. Segments are always contiguous on the timeline. */
 export const ARollSegmentSchema = z.object({
   id: z.string().min(1),
@@ -674,6 +699,8 @@ export const ARollSegmentSchema = z.object({
   mirrored: z.boolean().optional(),
   grade: GradeSchema.optional(),
   move: z.object({ kind: CameraMoveSchema, amount: strength }).optional(),
+  /** How the shot before passes into this one. Left out, it is as in the rest of the video. */
+  join: JoinSchema.optional(),
   /** How the speaker sits in the frame during this clip, when no graphic asks for something else. */
   stage: StageSchema.optional(),
   effects: EffectsSchema.optional(),
@@ -891,6 +918,8 @@ export const TimelineProjectSchema = z.object({
   subject: z.array(SubjectSchema).optional(),
   /** Frames and zooms by `subject`. On unless someone switched it off. */
   follow: z.boolean().optional(),
+  /** Soft passes from shot to shot. Left out, every cut is a hard one. */
+  flow: FlowSchema.optional(),
   /** Loudness of the original recording, one base64 byte per 1/30 s. Drives sound-reactive graphics. */
   loudness: z.string().optional(),
   /** How the video looked before a brand template, and what the template made of it, so that it can be taken off again. */
@@ -1009,7 +1038,11 @@ export const TranscribeLineSchema = z.discriminatedUnion("type", [
 ]);
 export type TranscribeLine = z.infer<typeof TranscribeLineSchema>;
 
-export const CutOptionsSchema = z.object({ pauses: z.boolean(), fillers: z.boolean() });
+/** How much the cut leaves alone. A calm one breathes, a tight one never stops. */
+export const PACES = ["calm", "natural", "tight"] as const;
+export const PaceSchema = z.enum(PACES);
+export type Pace = z.infer<typeof PaceSchema>;
+export const CutOptionsSchema = z.object({ pauses: z.boolean(), fillers: z.boolean(), pace: PaceSchema.default("natural") });
 export type CutOptions = z.infer<typeof CutOptionsSchema>;
 
 export const AiEditRequestSchema = z.object({
@@ -1022,7 +1055,7 @@ export const AiEditRequestSchema = z.object({
   sourceAspect: z.number().positive().optional(),
   subject: z.array(SubjectSchema).optional(),
   trim: z.boolean().default(true),
-  cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
+  cut: CutOptionsSchema.default({ pauses: true, fillers: true, pace: "natural" }),
   /** Off to start from a plain cut with captions and no graphics. */
   graphics: z.boolean().default(true),
   /** Only these parts of the talk, in seconds of the recording, and a line from them to open with. */

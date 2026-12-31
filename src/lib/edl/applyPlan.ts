@@ -11,6 +11,7 @@ import type {
 } from "../../types/timeline";
 import { clipKeys, shiftKeys } from "./animate";
 import { buildCaptions, speakersIn } from "./captions";
+import { DEFAULT_FLOW } from "./flow";
 import { defaultLayers, DIRECTOR_LAYER, layerById, videoLayer } from "./layers";
 import { sanitizeTimelineWithReport, type SanitizeReport } from "./sanitizeTimeline";
 import {
@@ -227,6 +228,7 @@ export function buildProject(input: BuildProjectInput): SanitizeReport {
     transitions: placeTransitions(segments, transcript, beatsOf(plan, "transition"), fps),
     captions: buildCaptions(transcript, segments, fps),
     layers: defaultLayers(),
+    flow: DEFAULT_FLOW,
     ...(speakers.length > 0 && { speakers }),
     ...(input.loudness && { loudness: input.loudness }),
     ...(input.sourceAspect && { sourceAspect: input.sourceAspect }),

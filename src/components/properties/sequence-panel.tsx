@@ -3,6 +3,7 @@
 import { Captions, Info, RotateCcw, TriangleAlert } from "lucide-react";
 import { ColorRow, Row, Section, Segmented, SelectRow, SliderRow, Switch } from "@/components/bench/fields";
 import { CaptionStyle } from "@/components/properties/caption-style";
+import { FlowSection } from "@/components/properties/flow-section";
 import { TypefaceRow } from "@/components/properties/typeface-row";
 import { Button } from "@/components/ui/button";
 import { ASPECTS, aspectOf, rebuildCaptions, setAspect, type AspectRatio } from "@/lib/edl/edit";
@@ -85,6 +86,7 @@ export function SequencePanel() {
           <dt className="text-muted-foreground">Contents</dt><dd>{plural(project.aRollSegments.length, "clip")}, {plural(project.overlays.length, "graphic")}</dd>
         </dl>
       </Section>
+      <FlowSection />
       <Section title="Your colours and type" startFolded onReset={project.theme ? () => editProject((p) => ({ ...p, theme: undefined }), { label: "Went back to the look’s own colours" }) : undefined}>
         <ThemeRows look={getPreset(project.activePresetId)} value={project.theme} onChange={(patch, field) => editProject((p) => ({ ...p, theme: themeWith(p.theme, patch) }), { mergeKey: `theme:${field}`, label: "Changed the video’s colours and type" })} />
         <p className="text-xs text-pretty text-muted-foreground">They go through everything in the video: graphics, captions, titles and transitions. A brand template can carry them to other videos.</p>

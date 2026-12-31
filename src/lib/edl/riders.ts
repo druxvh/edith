@@ -14,7 +14,7 @@ const plain = (layer: Layer | undefined) => layer !== undefined && (layer.opacit
  * Only where that looks the same as before in every other frame. A graphic whose layer is see-through stays
  * where it is, and whatever is between it and the video steps aside for it, see `asideFor`.
  */
-export function ridersOf(project: Pick<TimelineProject, "aRollSegments" | "layers" | "overlays">, shown: OverlayBlock[]): Map<string, OverlayBlock[]> {
+export function ridersOf(project: Pick<TimelineProject, "aRollSegments" | "layers" | "overlays"> & Partial<Pick<TimelineProject, "flow">>, shown: OverlayBlock[]): Map<string, OverlayBlock[]> {
   const riders = new Map<string, OverlayBlock[]>();
   const video = videoLayer(project);
   if (video.hidden || !plain(video)) return riders;

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { updateSettings, useSettings } from "@/store/settings-store";
 import { useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
+import type { Pace } from "@/types/timeline";
 
 export type Stage = "upload" | "model" | "transcribe" | "choose" | "direct" | "open";
 export interface Job {
@@ -100,12 +101,28 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
           ) : null}
           <Switch label="Cut long pauses" checked={cut.pauses} onChange={(pauses) => updateSettings({ cut: { ...cut, pauses } })} />
           <Switch label="Cut filler words" checked={cut.fillers} onChange={(fillers) => updateSettings({ cut: { ...cut, fillers } })} />
+          {cut.pauses || cut.fillers ? <PaceField /> : null}
         </fieldset>
       </div>
       <div className="shrink-0 border-t p-4">
         {job ? <Progress job={job} onRetry={onCreate} onCancel={onCancel} /> : <Button size="lg" className="w-full" onClick={onCreate}>Create edit</Button>}
       </div>
     </section>
+  );
+}
+
+const PACE_HINTS: Record<Pace, string> = {
+  calm: "Only the longest pauses go. People get to breathe and think.",
+  natural: "Pauses and most filler words go, but never so many that it feels chopped.",
+  tight: "Everything goes that can. Quick, for short clips.",
+};
+/** How much the first cut leaves alone. */
+export function PaceField() {
+  const cut = useSettings((s) => s.cut);
+  return (
+    <Field label="Rhythm" hint={PACE_HINTS[cut.pace]}>
+      <Segmented label="Rhythm" value={cut.pace} onChange={(pace) => updateSettings({ cut: { ...cut, pace } })} options={[{ value: "calm", label: "Calm" }, { value: "natural", label: "Natural" }, { value: "tight", label: "Tight" }]} />
+    </Field>
   );
 }
 

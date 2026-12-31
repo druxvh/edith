@@ -16,7 +16,7 @@ const SettingsSchema = z.object({
   /** Who listens to new clips. Null takes the best thing that is ready. */
   speech: SpeechEngineSchema.nullable().default(null),
   brief: BriefSchema.default({ notes: "", density: "balanced" }),
-  cut: CutOptionsSchema.default({ pauses: true, fillers: true }),
+  cut: CutOptionsSchema.default({ pauses: true, fillers: true, pace: "natural" }),
   /** Off keeps keys only until the browser is closed. */
   rememberKeys: z.boolean().default(true),
 });

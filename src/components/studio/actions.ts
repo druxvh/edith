@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { readAudioSeconds, uploadFile } from "@/lib/client/api";
 import * as edit from "@/lib/edl/edit";
 import { addLayer, addLayers, canDeleteLayer, deleteLayer, depthOf, duplicateLayer, isLocked, layerById, layerItems, MAX_LAYERS, mergeLayers, moveLayer, removeEmptyLayers, sendLayer, updateLayer, updateLayers, videoLayer, type LayerMove, type LayerPlace } from "@/lib/edl/layers";
+import { DEFAULT_FLOW } from "@/lib/edl/flow";
 import { segmentAt } from "@/lib/edl/segments";
 import { bestFrame, spanOf, visibilityOf, type VisibilityFix } from "@/lib/edl/visibility";
 import type { CaptionTemplate, SoundTemplate } from "@/lib/library/animations";
@@ -445,6 +446,22 @@ export function keepOn(track: "overlay" | "audio", id: string, lasts: Lasts | un
 }
 
 /** Closer on one clip, wider on the next, so that cuts in the same shot look meant. */
+/** What counts as a cut that is not worth making, in seconds: what it saves, and the piece it leaves. */
+export const CALM = { saves: 0.6, least: 1.6 };
+/** Turns soft passes between shots on or off for the whole video. */
+export function setSmooth(on: boolean): void {
+  editProject((p) => ({ ...p, flow: on ? DEFAULT_FLOW : undefined }), { label: on ? "Made the cuts smooth" : "Went back to hard cuts" });
+}
+/** Puts short pauses and lone filler words back, so that people get to finish a breath. */
+export function calmDown(): void {
+  const before = project();
+  if (!before) return;
+  editProject((p) => edit.calmCuts(p, useProjectStore.getState().origin?.words ?? [], CALM), { label: "Took small cuts back out" });
+  const after = project()!;
+  const fewer = before.aRollSegments.length - after.aRollSegments.length;
+  toast(after === before ? "There are no small cuts to take back." : `Took back ${fewer} small ${fewer === 1 ? "cut" : "cuts"}. The video is ${((after.durationInFrames - before.durationInFrames) / after.fps).toFixed(1)} seconds longer.`);
+}
+
 export function alternateFraming(zoom = 1.14): void {
   editProject((p) => edit.alternateFraming(p, zoom), { label: "Went closer on every other clip" });
 }

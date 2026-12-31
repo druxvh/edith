@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { addGraphic, addGraphicOnClip, addChapter, addMarker, alternateFraming, applyRecipe, applyTransition, deleteSelection, duplicateSelection, foldEveryLayer, freezeHere, insertBlank, jumpToEdit, moveToLayer, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, setEdgeHere, splitAtPlayhead } from "@/components/studio/actions";
+import { addChapter, addGraphic, addGraphicOnClip, addMarker, alternateFraming, applyRecipe, applyTransition, calmDown, deleteSelection, duplicateSelection, foldEveryLayer, freezeHere, insertBlank, jumpToEdit, moveToLayer, newLayers, openLibrary, removeEmpty, rippleTrim, selectAll, setEdgeHere, setSmooth, splitAtPlayhead } from "@/components/studio/actions";
 import { applyEffect } from "@/components/studio/effect-actions";
 import { focusPanel, focusTimelineItem } from "@/components/studio/getting-around";
 import { describeScreen } from "@/components/studio/on-screen";
@@ -41,6 +41,9 @@ const ACTIONS: Command[] = [
   { name: "Trim end to the playhead", group: "Edit", keys: "trimEnd", run: () => rippleTrim("next") },
   { name: "Add a blank clip at the playhead", group: "Edit", keys: "blank", run: () => insertBlank() },
   { name: "Hold the picture still at the playhead", group: "Edit", keys: "freeze", run: () => freezeHere() },
+  { name: "Make every cut smooth", group: "Edit", run: () => setSmooth(true) },
+  { name: "Go back to hard cuts", group: "Edit", run: () => setSmooth(false) },
+  { name: "Take back small cuts", group: "Edit", run: calmDown },
   { name: "Go closer on every other clip", group: "Edit", run: () => alternateFraming() },
   { name: "Shorten to the best parts", group: "Edit", run: () => setUi({ dialog: "shorten" }) },
   { name: "Delete the selection", group: "Edit", keys: "delete", run: deleteSelection },
