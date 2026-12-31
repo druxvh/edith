@@ -1,4 +1,4 @@
-import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { memo, useMemo, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { IDENTITY, transformAt } from "../../lib/edl/edit";
 import { isTalkedOver } from "../../lib/edl/visibility";
@@ -161,7 +161,7 @@ function OverlayFrame({ overlay }: { overlay: OverlayBlock }) {
     ownsOut: motion?.out !== undefined,
     sheet: isSheet(overlay),
   };
-  const content = renderOverlay(overlay);
+  const content = useMemo(() => renderOverlay(overlay), [overlay]);
   return (
     <BlockMotionProvider value={value}>
       <BlockStartProvider value={overlay.startFrame}>

@@ -52,6 +52,7 @@ describe("plain requests, without a model", () => {
     expect(map("go from space down to Tokyo").settings).toMatchObject({ stops: ["Tokyo"], ride: "none" });
     expect(map("show London on a globe").settings).toMatchObject({ stops: ["London"], map: "brand" });
     expect(map("put New Delhi on the map", { range: [20, 26] })).toMatchObject({ at: "20", settings: { stops: ["New Delhi"] } });
+    expect(map("Fly from Mumbai to Dubai over the Earth at night at 0:40")).toMatchObject({ at: "0:40", settings: { stops: ["Mumbai", "Dubai"], map: "night" } });
     expect(does("cut the flight from 0:20 to 0:31")).toMatchObject({ do: "cut", from: "0:20", to: "0:31" });
   });
 

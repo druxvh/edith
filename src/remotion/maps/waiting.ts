@@ -2,7 +2,7 @@ import { useContext, useLayoutEffect } from "react";
 import { Internals, useBufferState, useRemotionEnvironment } from "remotion";
 
 /** Seconds before its time that a map or a 360° photo is put on the page, to get everything it needs while nobody sees it. */
-export const AHEAD_SECONDS = 5;
+export const AHEAD_SECONDS = 20;
 /** Longest time that playing waits for one. After that it goes on with what is there. */
 const HOLD_MS = 8000;
 

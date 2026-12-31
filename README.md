@@ -71,7 +71,7 @@ The credit of the map makers stays in the picture, because their licences ask fo
 - **See what happened.** Every change is named in the status bar and in History, where you can jump back to any step. New transitions and graphics play once when you add them, and if something is not on screen Edith says why and offers the fix.
 - **Your layout.** Drag panels anywhere, make them tabs, switch between workspaces, save your own.
 - **Smooth cuts.** Shots pass softly into each other, flashes of less than a second are skipped, and the camera moves very slowly while someone talks. How soft is up to you, for the whole video or for one cut. *Take back small cuts* undoes the ones that saved next to nothing.
-- **Graphics.** GRAPHICS_COUNT templates, MOTION_COUNT of them motion graphics of KINDS_COUNT kinds: launch-film headlines, articles and contracts that are read along, picture walls and film strips, a board of clues, a journey through the years, liquid glass panels, glowing charts, foil balloons, chalk, stamps and torn paper, roadmaps, tickets, receipts, chats, calls and QR codes that scan, moving backdrops. Each has its own controls, its colours, and any of 18 typefaces.
+- **Graphics.** 373 templates, 299 of them motion graphics of 181 kinds: launch-film headlines, articles and contracts that are read along, picture walls and film strips, a board of clues, a journey through the years, liquid glass panels, glowing charts, foil balloons, chalk, stamps and torn paper, roadmaps, tickets, receipts, chats, calls and QR codes that scan, moving backdrops. Each has its own controls, its colours, and any of 18 typefaces.
 - **Effects.** 108 ready-made from 68 kinds, stacked in any order on a clip, a graphic, a layer, or a part of the picture you draw. Blur, glow, halftone, dither, VHS, glitch, duotone, comic, night vision and more, each with a strength that can fade, pulse or follow the voice.
 - **Animation.** 60 entrances and exits, 38 loops, 12 easings, with their own strength, side, wait and speed. Keyframes for position, scale, rotation and opacity.
 - **Transitions.** 138 presets from 111 kinds, with direction, length, easing, intensity, colours, number of pieces, blur and where they open from.
@@ -83,7 +83,7 @@ The credit of the map makers stays in the picture, because their licences ask fo
 - **Transcript.** Select words to cut them from the video, bring cut words back, correct what was misheard, tidy sentences a cut has left open, remove repeats, choose the line that is heard first, say who is talking.
 - **Sound.** Voice level per clip, five pieces of music that dip under speech, 12 effects, fades, and a recorder for voice-overs.
 - **Finished styles.** Viral short, launch film, liquid glass, paper cut, podcast clip, documentary, two explainers and camcorder change the whole look in one click and leave your cuts alone.
-- **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT and VTT subtitles, chapters, a transcript, or the edit as JSON.
+- **Export.** MP4 from 720p to 4K, a PNG of any frame, SRT and VTT subtitles, chapters, a transcript, or the edit as JSON. An export goes on while you edit, and says when it is ready.
 
 Press `/` for every command by name, and `?` for the shortcuts.
 
@@ -146,6 +146,7 @@ npm run build
 - **There are no accounts.** Anyone who can reach the server can upload and render. Projects are saved in each person's browser.
 - **Keys on the server are shared.** Whatever is in `.env.local` is spent by everyone who can reach the app. For the public, leave it empty and let people bring their own.
 - **Local models are off in production** unless you set `EDITH_LOCAL_MODELS=1`. That covers Ollama and on-device speech, because they let visitors start large downloads and make the server call addresses on its own network.
+- **Tell the server its name.** Set `EDITH_HOST` to the address people use, such as `edith.example.com`. Under any other public name it refuses to work, so that no other website can use it through somebody's browser. `localhost` and addresses on your own network always work.
 - **Requests from other websites are refused,** and pages carry a content security policy, so that keys kept in a browser cannot be sent anywhere. If you add a service that pages talk to directly, name it in `next.config.ts`.
 - **Maps need a graphics card, or patience.** They are drawn by a real one on a Mac, and in software on Linux. `EDITH_GL` chooses another way. The open map servers are run by volunteers and foundations: for a busy site, host your own tiles or use MapTiler.
 

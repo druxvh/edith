@@ -183,7 +183,7 @@ export const mapJourney = define({
       <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: behind === "video" && globe ? undefined : space, opacity: ramp(0, 0.35) * (1 - exit), color: pen }}>
         <Stars turn={moment.turn} strength={stars} />
         {disc && base !== "satellite" ? <span style={{ position: "absolute", left: disc.x - disc.r * 1.6, top: disc.y - disc.r * 1.6, width: disc.r * 3.2, height: disc.r * 3.2, opacity: disc.strength, background: `radial-gradient(closest-side, ${alpha(glow, colours.dark ? 0.6 : 0.42)} 61%, ${alpha(glow, colours.dark ? 0.26 : 0.18)} 68%, ${alpha(glow, 0.06)} 82%, transparent 100%)` }} /> : null}
-        <RealMap look={{ base, accent: paint, background: ground, text: ink, buildings, names, borders, relief, globe }} camera={camera} areas={areas.filter((a) => a.trim())} areaColor={areaPaint} strength={ease("smooth", (seconds - 0.5) / 0.9)} journey={plan} />
+        <RealMap look={{ base, accent: paint, background: ground, text: ink, buildings, names, borders, relief, globe }} camera={camera} areas={areas.filter((a) => a.trim())} areaColor={areaPaint} strength={ease("smooth", (seconds - 0.5) / 0.9)} journey={plan} at={seconds} length={length} />
         {disc ? <span style={{ position: "absolute", left: disc.x - disc.r, top: disc.y - disc.r, width: disc.r * 2, height: disc.r * 2, borderRadius: "50%", opacity: disc.strength, background: `radial-gradient(circle at 34% 28%, rgba(255,255,255,${photo ? 0.1 : 0.2}), transparent 46%), radial-gradient(circle at 38% 34%, transparent 52%, rgba(2,6,16,${photo ? 0.5 : colours.dark ? 0.55 : 0.2}) 100%)` }} /> : null}
 
         <svg width={w} height={h} style={{ position: "absolute", inset: 0, overflow: "visible" }}>

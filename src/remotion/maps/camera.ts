@@ -254,12 +254,16 @@ function onFlatMap(camera: MapCamera, { height }: Size): MapCamera {
   return zoom === camera.zoom && inside === y ? camera : { ...camera, zoom, lat: latFromY(inside) };
 }
 
-/** Views the ground can be fetched for ahead of time: where the camera stays, and some from the ways in between. */
-export function viewsAhead(plan: JourneyPlan): { stays: MapCamera[]; ways: MapCamera[] } {
+/** Shares of a way that are looked at to know the ground it leads over. */
+const LOOKS = [0.25, 0.5, 0.8];
+/** Something the camera is going to see, and how many seconds into the journey. It `matters` where the camera stays. */
+export interface View { camera: MapCamera; due: number; matters: boolean }
+/** Views whose ground can be fetched ahead of time. `length` is how long the graphic lasts, which can be more or less than was planned. */
+export function viewsAhead(plan: JourneyPlan, length = lengthOf(plan)): View[] {
   const total = lengthOf(plan);
-  const at = (leg: Leg, share: number) => { const now = leg.from + (leg.to - leg.from) * share; return journeyAt(plan, now / total, now).camera; };
-  const legs = legsOf(plan);
-  return { stays: legs.filter((l) => l.kind === "hold").map((l) => at(l, 0.5)), ways: legs.filter((l) => l.kind === "travel").flatMap((l) => [0.8, 0.5, 0.25].map((share) => at(l, share))) };
+  const at = (now: number) => journeyAt(plan, now / total, now).camera;
+  const list = legsOf(plan).flatMap((leg): View[] => (leg.kind === "hold" ? [{ camera: at((leg.from + leg.to) / 2), due: leg.from, matters: true }] : LOOKS.map((share) => { const now = leg.from + (leg.to - leg.from) * share; return { camera: at(now), due: now, matters: false }; })));
+  return [{ camera: at(0), due: 0, matters: true }, ...list].map((view) => ({ ...view, due: (view.due / total) * length })).sort((a, b) => a.due - b.due);
 }
 
 /** The journey at one moment, `share` of the way through its whole length. */

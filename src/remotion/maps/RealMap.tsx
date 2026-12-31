@@ -5,7 +5,7 @@ import { loadCountries, pickCountries } from "./countries";
 import { mapKeys, onMapKeys, type MapKeys } from "./keys";
 import { mapStyle, type MapLook } from "./style";
 import { MapView } from "./view";
-import { useEarly, useWaitFor } from "./waiting";
+import { useWaitFor } from "./waiting";
 
 /** Where many small pictures of graphics are shown, none of them starts a map of its own. */
 export const QuietContext = createContext(false);
@@ -13,7 +13,7 @@ export const QuietMaps = QuietContext.Provider;
 const NONE: MapKeys = {};
 
 /** The ground of a map graphic: real streets, coasts, mountains and buildings, seen by a camera that is worked out elsewhere. */
-export function RealMap({ look, camera, areas = [], areaColor, strength = 1, journey, style }: { look: Omit<MapLook, "areas" | "maptiler">; camera: MapCamera; /** Names of countries that stand out. */ areas?: readonly string[]; areaColor: string; strength?: number; /** Where the camera will go, so that the ground can be fetched ahead of it. */ journey?: JourneyPlan; style?: CSSProperties }) {
+export function RealMap({ look, camera, areas = [], areaColor, strength = 1, journey, at = 0, length, style }: { look: Omit<MapLook, "areas" | "maptiler">; camera: MapCamera; /** Names of countries that stand out. */ areas?: readonly string[]; areaColor: string; strength?: number; /** Where the camera will go, so that the ground can be fetched ahead of it. */ journey?: JourneyPlan; /** Seconds into it, and how long it lasts. */ at?: number; length?: number; style?: CSSProperties }) {
   const quiet = useContext(QuietContext);
   const keys = useSyncExternalStore(onMapKeys, mapKeys, () => NONE);
   const { isRendering, isPlayer } = useRemotionEnvironment();
@@ -24,9 +24,9 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
   /** Things under way that the map cannot be shown well without. */
   const [lacks, setLacks] = useState(0);
   useWaitFor(lacks > 0);
-  const early = useEarly();
-  const hidden = useRef(early);
-  useLayoutEffect(() => { hidden.current = early; }, [early]);
+  /** Where in the journey this is, for work that takes longer than a frame. */
+  const time = useRef({ at, length });
+  useLayoutEffect(() => { time.current = { at, length }; }, [at, length]);
   const [shapes, setShapes] = useState<GeoJSON.FeatureCollection | null>(null);
   const wanted = areas.join("\n");
 
@@ -41,7 +41,7 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
 
   const { base, accent, background, text, buildings, names, borders, relief, globe } = look;
   const { maptiler } = keys;
-  const dress = useMemo(() => mapStyle({ base, accent, background, text, buildings, names, borders, relief, globe, ...(maptiler && { maptiler }), areas: wanted && shapes ? { shapes, color: areaColor } : null }), [base, accent, background, text, buildings, names, borders, relief, globe, maptiler, wanted, shapes, areaColor]);
+  const dress = useMemo(() => mapStyle({ base, accent, background, text, buildings, names, borders, relief, globe, draft: !isRendering, ...(maptiler && { maptiler }), areas: wanted && shapes ? { shapes, color: areaColor } : null }), [base, accent, background, text, buildings, names, borders, relief, globe, isRendering, maptiler, wanted, shapes, areaColor]);
 
   const first = useRef({ dress, camera });
   useLayoutEffect(() => { first.current = { dress, camera }; });
@@ -86,7 +86,7 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
     setLacks((n) => n + 1);
     const done = () => { clearTimeout(begin); if (lacking) setLacks((n) => n - 1); lacking = false; };
     // Someone who drags a slider changes the journey many times a second.
-    const begin = setTimeout(() => { scouted.current = true; const { stays, ways } = viewsAhead(journey); void current.scout(stays, ways, () => hidden.current).finally(done); }, scouted.current ? 700 : 0);
+    const begin = setTimeout(() => { scouted.current = true; void current.scout(viewsAhead(journey, time.current.length), time.current.at).finally(done); }, scouted.current ? 700 : 0);
     return done;
   }, [isPlayer, quiet, journey, base, globe, relief, maptiler]);
 

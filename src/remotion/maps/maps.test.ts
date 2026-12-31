@@ -5,7 +5,7 @@ import { makeStop, stopFrom, stopsFrom } from "../../lib/map/stops";
 import { MOTION_TEMPLATES } from "../../lib/library/motion";
 import { DRAWN_BY_CARD } from "../../lib/library/pictures";
 import { MapStopSchema } from "../../types/timeline";
-import { angleBetween, between, flight, flightSeconds, journeyAt, legsOf, lengthOf, overview, project, type JourneyPlan, type MapCamera } from "./camera";
+import { angleBetween, between, flight, flightSeconds, journeyAt, legsOf, lengthOf, overview, project, viewsAhead, type JourneyPlan, type MapCamera } from "./camera";
 import { MapKeysSchema } from "./keys";
 import { evenly, packLine, simplify, unpackLine } from "./line";
 import { BASES, BORDERS, creditsFor, groundColours, isLight, mapStyle, type MapLook } from "./style";
@@ -157,6 +157,17 @@ describe("the camera", () => {
     expect(near).toBeLessThan(far);
     expect(near).toBeGreaterThanOrEqual(1.6);
     expect(far).toBeLessThanOrEqual(6);
+  });
+  it("knows what the camera will see, and when", () => {
+    const p = plan({ ending: "whole" });
+    const views = viewsAhead(p, 20);
+    expect(views[0].due).toBe(0);
+    expect(views.at(-1)!.due).toBeLessThan(20);
+    views.slice(1).forEach((view, i) => expect(view.due).toBeGreaterThanOrEqual(views[i].due));
+    // Each of them is what the camera really looks at then.
+    for (const stop of paced) expect(views.some((v) => angleBetween(v.camera, stop) < 1e-6 && Math.abs(v.camera.zoom - stop.zoom) < 1e-6), stop.name).toBe(true);
+    const flying = views.find((v) => v.due > 6 && v.due < 8)!;
+    expect(angleBetween(journeyAt(p, flying.due / 20, flying.due).camera, flying.camera)).toBeLessThan(0.35);
   });
   it("measures the Earth", () => {
     expect((angleBetween(mumbai, dubai) * 6371)).toBeGreaterThan(1900);

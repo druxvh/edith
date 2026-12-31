@@ -84,6 +84,9 @@ export type Offers = readonly (readonly [kind: string, offer?: Offer])[];
 export const define = <const F extends Fields>(def: GraphicDef<F>): GraphicDef => def as unknown as GraphicDef;
 
 /** The value to draw with: what was set when it fits the field, the default otherwise. */
+/** The very same list as long as it is not too long. This runs on every frame, and a copy would look like a change to whatever waits for one. */
+const upTo = <T extends Param & unknown[]>(list: T, most: number): T => (list.length > most ? (list.slice(0, most) as T) : list);
+
 export function resolveParam(spec: Field, value: Param | undefined): Param {
   switch (spec.type) {
     case "number":
@@ -94,11 +97,11 @@ export function resolveParam(spec: Field, value: Param | undefined): Param {
       return typeof value === "string" && spec.options.some(([option]) => option === value) ? value : spec.value;
     case "list":
     case "pictures":
-      return Array.isArray(value) && value.every((item) => typeof item === "string") ? value.slice(0, spec.max) : spec.value;
+      return Array.isArray(value) && value.every((item) => typeof item === "string") ? upTo(value, spec.max) : spec.value;
     case "table":
-      return Array.isArray(value) && value.every((item) => typeof item === "object" && "value" in item) ? value.slice(0, spec.max) : spec.value;
+      return Array.isArray(value) && value.every((item) => typeof item === "object" && "value" in item) ? upTo(value, spec.max) : spec.value;
     case "stops":
-      return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "object" && "lng" in item) ? value.slice(0, spec.max) : spec.value;
+      return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "object" && "lng" in item) ? upTo(value, spec.max) : spec.value;
     case "color":
       return typeof value === "string" && isColour(value) ? value : spec.value;
     default:

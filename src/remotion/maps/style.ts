@@ -25,6 +25,8 @@ export interface MapLook {
   /** Shapes of countries that stand out, and their colour. */
   areas?: { shapes: GeoJSON.FeatureCollection; color: string } | null;
   maptiler?: string;
+  /** For looking at while editing. The pictures of the night come from a slow server, and a quarter of them is enough for that. */
+  draft?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -93,7 +95,7 @@ const zoomed = (...stops: [zoom: number, value: number | ExpressionSpecification
 const wide = (...stops: [zoom: number, value: number][]): ExpressionSpecification => ["interpolate", ["exponential", 1.5], ["zoom"], ...stops.flat()] as unknown as ExpressionSpecification;
 
 export function mapStyle(look: MapLook): StyleSpecification {
-  const { base, names, borders, buildings, relief, globe, areas, maptiler } = look;
+  const { base, names, borders, buildings, relief, globe, areas, maptiler, draft } = look;
   const c = groundColours(look);
   const photo = base === "satellite" || base === "night";
   const sharp = base === "satellite" && Boolean(maptiler);
@@ -103,7 +105,7 @@ export function mapStyle(look: MapLook): StyleSpecification {
 
   const sources: Record<string, SourceSpecification> = { streets: { type: "vector", url: STREETS } };
   if (base === "satellite") sources.photo = maptiler ? { type: "raster", tiles: [closeUp(maptiler)], tileSize: 512, maxzoom: 20 } : { type: "raster", tiles: [FROM_ABOVE], tileSize: 512, maxzoom: 12 };
-  if (base === "night") sources.photo = { type: "raster", tiles: [AT_NIGHT], tileSize: 256, maxzoom: 8 };
+  if (base === "night") sources.photo = { type: "raster", tiles: [AT_NIGHT], tileSize: draft ? 512 : 256, maxzoom: 8 };
   if (relief > 0) for (const id of ["heights", "hills"]) sources[id] = { type: "raster-dem", tiles: [HEIGHTS], tileSize: 512, maxzoom: 12, encoding: "terrarium" };
   if (areas) sources.areas = { type: "geojson", data: areas.shapes, tolerance: 0.2 };
 

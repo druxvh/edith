@@ -106,7 +106,7 @@ function understandOne(request: string, project: TimelineProject, { range, now, 
 
   /* Maps */
   const plain = request.replace(/\s*\b(?:(?:at|from|around|to|until)\s+)?(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?\b/gi, "").replace(/\s+/g, " ").trim().replace(/[.!?,]+$/, "");
-  const cleaned = (name: string) => name.replace(/^(?:the city of|the)\s+/i, "").replace(/\s+(?:on|in|over|with|using|by)\s+(?:a|an|the|my)?\s*(?:map|globe|satellite|plane|car|road|train|ship).*$/i, "").replace(/["“”]/g, "").trim();
+  const cleaned = (name: string) => name.replace(/^(?:the city of|the)\s+/i, "").replace(/\s+(?:on|in|over|with|using|by)\s+(?:a|an|the|my)?\s*(?:map|globe|earth|world|satellite|plane|car|road|train|ship).*$/i, "").replace(/\s+(?:at|by|in the)\s+night\b.*$/i, "").replace(/["“”]/g, "").trim();
   const way = /\bfrom\s+(.+?)\s+to\s+(.+)$/i.exec(plain);
   const spot = /\bfrom space\s+(?:down\s+)?(?:to|into|onto)\s+(.+)$/i.exec(plain) ?? /\b(?:map|globe)\s+(?:of|with|showing|to)\s+(.+)$/i.exec(plain) ?? /\b(?:show|find|put)\s+(.+?)\s+on\s+(?:a|the)\s+(?:map|globe)/i.exec(plain) ?? /\b(?:fly|zoom)\s+(?:down\s+)?(?:to|into)\s+([A-Z].+)$/.exec(plain);
   const flies = !removes && has(/\b(map|globe|fly|flight|flies|journey|travel|route|drive|from space)\b/);
