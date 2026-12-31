@@ -152,6 +152,22 @@ describe("changes", () => {
     expect(applyChange(changed, { do: "remove", ids: [short] }, env).project.overlays.some((o) => o.id === mine.id)).toBe(false);
   });
 
+  it("puts places on a map, for as long as the way takes", () => {
+    const [mumbai, dubai] = [{ name: "Mumbai", lng: 72.83, lat: 18.93, zoom: 11.5 }, { name: "Dubai", lng: 55.27, lat: 25.2, zoom: 11.5, note: "Across the sea" }];
+    const added = run(base, [{ do: "add", what: "map_journey", at: "10", settings: { stops: [mumbai, dubai], ride: "plane", ending: "whole" }, name: "Way" }]).project;
+    const map = added.overlays.find((o) => o.name === "Way")!;
+    expect(map.props).toMatchObject({ params: { stops: [{ ...mumbai, pitch: expect.any(Number), hold: expect.any(Number) }, dubai], ride: "plane" } });
+    expect(map.durationInFrames / added.fps).toBeGreaterThan(11);
+    expect(map.durationInFrames / added.fps).toBeLessThan(20);
+    const env = envFor(added);
+    const short = [...env.names].find(([, ref]) => ref.id === map.id)![0];
+    const night = applyChange(added, { do: "change", id: short, settings: { map: "night" } }, env).project.overlays.find((o) => o.id === map.id)!;
+    expect(night.props).toMatchObject({ params: { map: "night", stops: [{ name: "Mumbai" }, { name: "Dubai" }] } });
+    // Without places of their own, nobody gets the ones of the sample.
+    expect(() => build("map_journey", { areas: ["India"] })).toThrow("stops");
+    expect(() => build("map_journey", { stops: [{ name: "Nowhere" }] })).toThrow();
+  });
+
   it("gives a card time of its own", () => {
     const { project } = run(base, [{ do: "add", what: "title_card", at: "20", seconds: 2, settings: { title: "Part two" }, pause_talk: true }]);
     expect(project.durationInFrames).toBe(base.durationInFrames + 60);
@@ -161,10 +177,10 @@ describe("changes", () => {
   it("never puts sample words on somebody’s video", () => {
     for (const [kind, def] of Object.entries(MOTION_GRAPHICS)) {
       const texts = Object.entries(def.fields).filter(([, f]) => f.type === "text" && f.value.replace(/\s/g, "").length > 3);
-      const lists = Object.entries(def.fields).filter(([, f]) => f.type === "list" || f.type === "table");
+      const lists = Object.entries(def.fields).filter(([, f]) => f.type === "list" || f.type === "table" || f.type === "stops");
       if (texts.length === 0 && lists.length === 0) { expect(() => build(kind, {}), kind).not.toThrow(); continue; }
       expect(() => build(kind, {}), kind).toThrow();
-      const settings = Object.fromEntries([...texts.slice(0, 1).map(([k]) => [k, "Mine"]), ...lists.map(([k, f]) => [k, f.type === "table" ? [{ label: "Mine", value: 1 }, { label: "Yours", value: 2 }] : ["Mine", "Yours"]])]);
+      const settings = Object.fromEntries([...texts.slice(0, 1).map(([k]) => [k, "Mine"]), ...lists.map(([k, f]) => [k, f.type === "table" ? [{ label: "Mine", value: 1 }, { label: "Yours", value: 2 }] : f.type === "stops" ? [{ name: "Mine", lng: 1, lat: 2 }] : ["Mine", "Yours"]])]);
       const { block } = build(kind, settings);
       const params = (block.props as { params: Record<string, unknown> }).params;
       for (const [key] of texts) if (settings[key] === undefined) expect(params[key], `${kind}.${key}`).toBe("");

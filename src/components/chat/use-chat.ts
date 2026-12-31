@@ -3,17 +3,19 @@
 import { create } from "zustand";
 import { pictureMaker, voiceMaker } from "@/components/settings/makers";
 import { applyChange, isRefusal, type Done, type Env } from "@/lib/chat/apply";
+import { Unusable } from "@/lib/chat/settings";
 import { describeProject, stamp } from "@/lib/chat/context";
 import { nameOf, namesOf } from "@/lib/chat/moments";
 import { readChange } from "@/lib/chat/read";
 import { EXAMPLES, understand } from "@/lib/chat/rules";
-import { converse, makePicture, makeSound } from "@/lib/client/api";
+import { converse, findPlaces, makePicture, makeSound } from "@/lib/client/api";
 import { footageOf } from "@/lib/client/footage";
 import { followDirection } from "@/lib/direction/apply";
 import type { Still } from "@/lib/direction/stills";
 import { rememberedOf } from "@/lib/direction/words";
 import { aspectOf } from "@/lib/edl/edit";
 import { shorten } from "@/lib/library/names";
+import { makeStop, stopFrom } from "@/lib/map/stops";
 import { applyTemplate, factsFor, removeTemplate } from "@/lib/template/apply";
 import { newId } from "@/lib/utils";
 import { say } from "@/store/announcer";
@@ -130,14 +132,31 @@ const directionsFor = (): Env["directions"] => useDirections.getState().directio
 
 const DOING: Partial<Record<Change["do"], string>> = { cut: "Cutting", keep_only: "Choosing parts", tighten: "Tightening", calm: "Calming the cuts", best_parts: "Finding the best parts", add: "Placing a graphic", change: "Changing a graphic", captions: "Styling the captions", music: "Laying the music", transition: "Placing a transition", picture: "Making a picture", say: "Recording a voice", direction: "Following the direction", chapters: "Marking chapters" };
 
+/** Places on a map that came by name only are looked up first. */
+async function located(change: Change, signal: AbortSignal): Promise<Change> {
+  if ((change.do !== "add" && change.do !== "change") || !Array.isArray(change.settings?.stops)) return change;
+  useChat.setState({ doing: "Finding places on the map" });
+  const stops = await Promise.all(change.settings.stops.slice(0, 12).map(async (stop: unknown, i) => {
+    if (stopFrom(stop, i)) return stop;
+    const name = typeof stop === "string" ? stop : typeof stop === "object" && stop !== null && "name" in stop ? String(stop.name) : "";
+    if (name.trim().length < 2) return stop;
+    const [place] = await findPlaces(name, signal);
+    if (!place) throw new Unusable(`“${shorten(name, 40)}” is not on the map. Try it with its city or its country.`);
+    return { ...makeStop({ name: typeof stop === "string" ? place.name : name, lng: place.lng, lat: place.lat, zoom: place.zoom }, i), ...(typeof stop === "object" && Object.fromEntries(Object.entries(stop as object).filter(([, v]) => v !== undefined && v !== null))) };
+  }));
+  signal.throwIfAborted();
+  return { ...change, settings: { ...change.settings, stops } };
+}
+
 /** Makes one change, as part of the one undo step that belongs to this answer. */
 async function carryOut(id: string, raw: unknown, env: Env, label: string, signal: AbortSignal): Promise<{ problem?: string; done?: Done }> {
   const read = readChange(raw);
   if ("problem" in read) return { problem: read.problem };
-  const { change } = read;
+  let { change } = read;
   useChat.setState({ doing: DOING[change.do] ?? "Editing" });
   let made: Env["made"];
   try {
+    change = await located(change, signal);
     if (change.do === "picture") {
       const maker = pictureMaker();
       if (!maker) return { problem: "Connect a model for pictures in Settings first." };
@@ -160,7 +179,7 @@ async function carryOut(id: string, raw: unknown, env: Env, label: string, signa
     return { done };
   } catch (error) {
     if (signal.aborted) throw error;
-    if (!isRefusal(error) && !(error instanceof Error && (change.do === "picture" || change.do === "say"))) console.error("A change failed", error);
+    if (!isRefusal(error) && !(error instanceof Error && (change.do === "picture" || change.do === "say" || change.do === "add"))) console.error("A change failed", error);
     return { problem: error instanceof Error ? error.message : "That could not be done." };
   }
 }

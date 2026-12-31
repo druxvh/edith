@@ -15,6 +15,7 @@ import { chapterList } from "@/lib/edl/chapters";
 import { formatClock, formatTimecode } from "@/lib/edl/time";
 import { toSrt, toTranscript, toVtt } from "@/lib/edl/srt";
 import { MainComposition } from "@/remotion/MainComposition";
+import { mapKeys } from "@/remotion/maps/keys";
 import { getPreset } from "@/remotion/presets";
 import { currentFrame, seekTo } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
@@ -25,6 +26,7 @@ const StatusSchema = z.object({
   status: z.enum(["preparing", "rendering", "done", "error", "cancelled"]),
   progress: z.number(),
   error: z.string().nullish(),
+  note: z.string().nullish(),
 });
 interface Render {
   id: string;
@@ -36,6 +38,8 @@ interface Render {
   progress: number;
   /** Seconds to go, once there is enough progress to guess from. */
   left: number | null;
+  /** Something to know about the finished video. */
+  note?: string | null;
 }
 
 const POLL_MS = 600;
@@ -83,7 +87,7 @@ export function ExportView() {
         const status = StatusSchema.parse(await response.json());
         if (stopped) return;
         if (status.status === "error") throw new Error(status.error ?? "The render failed.");
-        setRender((current) => (current?.id === id ? { ...current, status: status.status, progress: status.progress, left: status.progress > 0.08 ? ((Date.now() - current.startedAt) / 1000 / status.progress) * (1 - status.progress) : null } : current));
+        setRender((current) => (current?.id === id ? { ...current, status: status.status, progress: status.progress, note: status.note, left: status.progress > 0.08 ? ((Date.now() - current.startedAt) / 1000 / status.progress) * (1 - status.progress) : null } : current));
         timer = setTimeout(poll, POLL_MS);
       } catch (cause) {
         if (stopped) return;
@@ -102,7 +106,7 @@ export function ExportView() {
     setError(null);
     setRender({ id: "", project, options, startedAt: Date.now(), status: "preparing", progress: 0, left: null });
     try {
-      const response = await fetch("/api/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, options }) });
+      const response = await fetch("/api/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, options, maps: mapKeys() }) });
       const body = await response.json();
       if (!response.ok) throw new Error(typeof body?.error === "string" ? body.error : "The export could not start.");
       setRender({ id: z.string().parse(body.id), project, options, startedAt: Date.now(), status: "preparing", progress: 0, left: null });
@@ -161,6 +165,7 @@ export function ExportView() {
                 {stale ? <p className="text-xs text-pretty text-muted-foreground">Something changed since your last export. <a href={href} download className="text-value hover:underline">Download that version</a></p> : null}
               </>
             )}
+            {render?.note && !stale ? <p role="status" className="rounded-md bg-raised p-2.5 text-xs text-pretty">{render.note}</p> : null}
             <CheckLine />
             {error ? <p role="alert" className="rounded-md bg-destructive/12 p-2.5 text-pretty text-destructive">{error}</p> : null}
           </div>

@@ -7,7 +7,7 @@ import { asideFor, ridersOf } from "../lib/edl/riders";
 import { FRAMED_STAGES, stageCues } from "../lib/edl/stage";
 import { isStill } from "../lib/edl/segments";
 import { resolveTransitions } from "../lib/edl/transitions";
-import { coversFrame } from "../lib/edl/visibility";
+import { quietsCaptions } from "../lib/edl/visibility";
 import type { AudioBlock, CaptionBlock, CaptionOverride, Layer, OverlayBlock, OverlayOf, Speaker, TimelineProject } from "../types/timeline";
 import { buildClips } from "./clips";
 import { CanvasReset, canvasStyle } from "./canvas";
@@ -100,7 +100,7 @@ export function MainComposition({ project }: MainCompositionProps) {
     const riding = new Set([...riders.values()].flat());
     return new Map(layers.filter((l) => l.kind === "graphics").map((l) => [l.id, visible.filter((o) => o.layer === l.id && !riding.has(o))]));
   }, [layers, visible, riders]);
-  const covering = useMemo(() => visible.filter((o) => o.hushes || coversFrame(o)), [visible]);
+  const covering = useMemo(() => visible.filter(quietsCaptions), [visible]);
   const audible = useMemo(() => audio.filter((a) => on.has(a.layer)), [audio, on]);
   const levels = useMemo(() => (loudness ? { at: timelineLevels(loudness, aRollSegments, fps) } : null), [loudness, aRollSegments, fps]);
   const { markers, durationInFrames } = project;

@@ -66,6 +66,8 @@ interface UiState {
   template: BrandTemplate | null;
   /** The direction that is open on the board, or references waiting to be studied for a new one. */
   direction: { open: EditDirection } | { study: File[] } | null;
+  /** The map or the 360° view that is open in its studio, by the id of its graphic. */
+  studio: string | null;
 }
 
 const initial: UiState = {
@@ -96,6 +98,7 @@ const initial: UiState = {
   marker: null,
   template: null,
   direction: null,
+  studio: null,
 };
 export const useUiStore = create<UiState>()(() => initial);
 

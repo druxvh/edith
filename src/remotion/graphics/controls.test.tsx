@@ -2,6 +2,7 @@ import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { GRAPHICS, type GraphicTemplate } from "../../lib/library/graphics";
+import { makeStop } from "../../lib/map/stops";
 import type { OverlayBlock, Param, StyleOverride } from "../../types/timeline";
 import { OverlayLayer } from "../components/OverlayLayer";
 import { getPreset } from "../presets";
@@ -48,6 +49,8 @@ function others(spec: Field): { all: boolean; values: Param[] } {
     case "table": return { all: true, values: [[{ label: "Zebra", value: 3 }, { label: "Yak", value: 9 }, { label: "Fox", value: 5 }].slice(0, spec.max)] };
     case "image": return { all: true, values: ["/a.jpg"] };
     case "pictures": return { all: true, values: [["/a.jpg", "/b.jpg", "/c.mp4"].slice(0, spec.max)] };
+    case "panorama": return { all: true, values: ["/a.jpg"] };
+    case "stops": return { all: true, values: [[makeStop({ name: "Zebra", lng: 10, lat: 48 }), makeStop({ name: "Yak", lng: 14, lat: 50, zoom: 9 })]] };
     case "icon": return { all: true, values: ["star", "heart"].filter((value) => value !== spec.value) };
   }
 }

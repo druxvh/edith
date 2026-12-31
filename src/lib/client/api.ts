@@ -14,6 +14,7 @@ import {
 import { HighlightsResponseSchema, type HighlightsRequest, type HighlightsResponse } from "@/types/highlights";
 import { ChatLineSchema, type ChatLine, type ChatRequest } from "@/types/chat";
 import { StudyLineSchema, type StudyLine, type StudyRequest } from "@/types/direction";
+import { PlacesResponseSchema, RouteResponseSchema, StreetSearchResponseSchema, StreetTakeResponseSchema, type Place, type RouteResponse, type StreetPhoto, type StreetTakeResponse } from "@/types/map";
 import { VoicesResponseSchema, type VoicesRequest, type VoicesResponse } from "@/types/voices";
 
 const UNREACHABLE = "Could not reach the app server. Check that it is still running.";
@@ -115,6 +116,11 @@ export const makePicture = (body: { prompt: string; provider: string; model: str
   postJson("/api/picture", body, z.object({ src: z.string() }), signal);
 export const makeSound = (body: { text: string; kind?: "voice" | "sound"; provider: string; model: string; voice?: string; apiKey?: string }, signal?: AbortSignal): Promise<{ src: string; seconds: number }> =>
   postJson("/api/say", body, z.object({ src: z.string(), seconds: z.number() }), signal);
+
+export const findPlaces = (query: string, signal?: AbortSignal): Promise<Place[]> => postJson("/api/places", { query }, PlacesResponseSchema, signal).then((r) => r.places);
+export const findRoute = (from: { lng: number; lat: number }, to: { lng: number; lat: number }, by: "car" | "bike" | "foot", signal?: AbortSignal): Promise<RouteResponse> => postJson("/api/route-between", { from, to, by }, RouteResponseSchema, signal);
+export const findStreetPhotos = (at: { lng: number; lat: number; mapillary?: string }, signal?: AbortSignal) => postJson("/api/street", at, StreetSearchResponseSchema, signal);
+export const takeStreetPhoto = (photo: { source: StreetPhoto["source"]; id: string; mapillary?: string }, signal?: AbortSignal): Promise<StreetTakeResponse> => postJson("/api/street/take", photo, StreetTakeResponseSchema, signal);
 
 let status: Promise<ServerStatus> | null = null;
 /** Asked once per visit. A failed answer is forgotten so the next caller tries again. */

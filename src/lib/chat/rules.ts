@@ -62,6 +62,18 @@ export function understand(request: string, project: TimelineProject, { range, n
   if (direction && has(/\b(direction|style|like|follow|feel|look)\b/)) return answer(`This video follows “${direction.name}” now: look, captions, colour, cuts and music. Which graphics go where takes a model. Connect one in Settings.`, [{ do: "direction", direction: direction.id }], ["Undo that", "Find the best 60 seconds"]);
   if (has(/^\s*(?:please )?(?:undo|go back|take (?:that|it) back|revert)\b/)) return { say: "Taken back.", changes: [], ideas: [], undo: true };
 
+  /* Maps */
+  const plain = request.replace(/\s*\b(?:(?:at|from|around|to|until)\s+)?(?:\d+:)?\d{1,3}:\d{2}(?:[.,]\d+)?\b/gi, "").replace(/\s+/g, " ").trim().replace(/[.!?,]+$/, "");
+  const cleaned = (name: string) => name.replace(/^(?:the city of|the)\s+/i, "").replace(/\s+(?:on|in|over|with|using|by)\s+(?:a|an|the|my)?\s*(?:map|globe|satellite|plane|car|road|train|ship).*$/i, "").replace(/["“”]/g, "").trim();
+  const way = /\bfrom\s+(.+?)\s+to\s+(.+)$/i.exec(plain);
+  const spot = /\bfrom space\s+(?:down\s+)?(?:to|into|onto)\s+(.+)$/i.exec(plain) ?? /\b(?:map|globe)\s+(?:of|with|showing|to)\s+(.+)$/i.exec(plain) ?? /\b(?:show|find|put)\s+(.+?)\s+on\s+(?:a|the)\s+(?:map|globe)/i.exec(plain) ?? /\b(?:fly|zoom)\s+(?:down\s+)?(?:to|into)\s+([A-Z].+)$/.exec(plain);
+  const flies = !removes && has(/\b(map|globe|fly|flight|flies|journey|travel|route|drive|from space)\b/);
+  if (flies && (spot || way)) {
+    const stops = (spot && !way ? [spot[1]] : /\bspace\b/i.test(way![1]) ? [way![2]] : [way![1], ...way![2].split(/\s*(?:,|\bthen\b|\band then\b|\bto\b)\s*/i)]).map(cleaned).filter((name) => name.length > 1).slice(0, 8);
+    const ride = has(/\b(drive|car|road)\b/) ? "car" : has(/\btrain\b/) ? "train" : has(/\b(ship|boat|sail)\b/) ? "ship" : has(/\b(fly|flight|flies|plane)\b/) && stops.length > 1 ? "plane" : "none";
+    if (stops.length > 0) return answer(stops.length > 1 ? `A map goes from ${stops[0]} to ${stops.at(-1)}, starting at [${spoken(range ? range[0] : now)}]. Open it in the map studio to move the camera.` : `A map goes down to ${stops[0]}, starting at [${spoken(range ? range[0] : now)}]. Open it in the map studio to move the camera.`, [{ do: "add", what: "map_journey", at, settings: { stops, ride, ...(has(/\bglobe\b/) && { map: "brand" }), ...(has(/\bnight\b/) && { map: "night" }), ...(stops.length > 1 && { ending: "whole" }) } }], ["Use my own colours", "Make the captions bigger"]);
+  }
+
   /* Where is something said? */
   if (has(/\b(where|when|which part|find)\b/) && has(/\b(say|says|said|talk|talks|mention|mentions|speak|about|find)\b/)) {
     const wanted = quotes[0] ?? /(?:about|mentions?|says?|find)\s+(.+?)\s*\??\s*$/.exec(text)?.[1] ?? "";

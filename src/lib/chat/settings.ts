@@ -1,6 +1,8 @@
+import { stopsFrom } from "../map/stops";
 import { graphicDef, MOTION_GRAPHICS } from "../../remotion/graphics";
-import type { Field, GraphicDef } from "../../remotion/graphics/define";
-import { OverlayBlockSchema, OVERLAY_TYPES, type OverlayBlock, type OverlayType, type Param } from "../../types/timeline";
+import { resolveParams, type Field, type GraphicDef } from "../../remotion/graphics/define";
+import { lengthOf, type Ending, type Opening } from "../../remotion/maps/camera";
+import { OverlayBlockSchema, OVERLAY_TYPES, type MapStop, type OverlayBlock, type OverlayType, type Param } from "../../types/timeline";
 import { DEFAULT_PROPS, type NewOverlay } from "../edl/edit";
 import { GRAPHICS, type GraphicTemplate } from "../library/graphics";
 import { MOTION_TEMPLATES } from "../library/motion";
@@ -75,7 +77,10 @@ export function fitted(spec: Field, value: unknown): Param | null {
       return rows.length > 0 ? rows.slice(0, spec.max) : null;
     }
     case "image":
+    case "panorama":
       return value === "" || isOwnFile(value) ? value : null;
+    case "stops":
+      return stopsFrom(value);
     case "pictures": {
       const own = Array.isArray(value) ? value.filter(isOwnFile) : [];
       return own.length > 0 ? own.slice(0, spec.max) : null;
@@ -86,7 +91,7 @@ export function fitted(spec: Field, value: unknown): Param | null {
 }
 
 /** Words a person would have to have written. A short mark such as "VS" or "%" is part of the design and stays. */
-const isContent = (spec: Field) => (spec.type === "text" && spec.value.replace(/\s/g, "").length > 3) || spec.type === "list" || spec.type === "table";
+const isContent = (spec: Field) => (spec.type === "text" && spec.value.replace(/\s/g, "").length > 3) || spec.type === "list" || spec.type === "table" || spec.type === "stops";
 
 /** What of the given settings a motion graphic can use, and which of them it has never heard of. */
 export function motionSettings(def: GraphicDef, given: Record<string, unknown>): { params: Record<string, Param>; unknown: string[] } {
@@ -126,6 +131,12 @@ function loosely(value: unknown, like: unknown): unknown {
   return value;
 }
 
+/** Seconds a journey over a map takes. */
+export function journeySeconds(params: Record<string, Param>): number {
+  const { stops, opening, ending } = resolveParams(MOTION_GRAPHICS.map_journey, params);
+  return lengthOf({ stops: stops as MapStop[], opening: opening as Opening, ending: ending as Ending });
+}
+
 export interface Built {
   block: NewOverlay;
   seconds: number;
@@ -142,6 +153,7 @@ export function build(what: string, given: Record<string, unknown>): Built {
     const { params, unknown } = motionSettings(def, given);
     if (unknown.length > 0 && Object.keys(params).length === 0) throw new Unusable(`“${found.kind}” has no setting called ${unknown.join(", ")}. It has: ${fieldsOf(def)}.`);
     const content = Object.entries(def.fields).filter(([, spec]) => isContent(spec));
+    if (def.fields.stops?.type === "stops" && params.stops === undefined) throw new Unusable(`“${found.kind}” needs places in “stops”, each with a name, lng, lat and zoom.`);
     // A list is what most of them are about, and an empty one shows nothing.
     const missing = content.filter(([key, spec]) => (spec.type === "list" || spec.type === "table") && params[key] === undefined && !spec.label.toLowerCase().includes("optional"));
     const said = content.some(([key]) => { const v = params[key]; return Array.isArray(v) ? v.length > 0 : typeof v === "string" && v.trim() !== ""; });
@@ -150,8 +162,10 @@ export function build(what: string, given: Record<string, unknown>): Built {
     if (missing.length > 0 && missing.length === content.length) throw new Unusable(`“${found.kind}” needs ${missing.map(([key]) => key).join(" and ")}.`);
     const empty = Object.fromEntries(missing.map(([key]) => [key, [] as string[]]));
     const { block } = like ?? { block: { type: "motion", placement: def.layout === "card" ? "right" : "center", props: { kind: found.kind!, params: {} } } as NewOverlay };
-    const base = block.type === "motion" ? block.props.params : {};
-    return { block: { ...block, props: { kind: found.kind!, params: { ...withoutSamples(def, base), ...blank, ...empty, ...params } } } as NewOverlay, seconds };
+    // The first map of the library shows one place. More of them want a line and time to get about.
+    const base = block.type === "motion" && found.kind !== "map_journey" ? block.props.params : {};
+    const all = { ...withoutSamples(def, base), ...blank, ...empty, ...params };
+    return { block: { ...block, props: { kind: found.kind!, params: all } } as NewOverlay, seconds: found.kind === "map_journey" ? journeySeconds(all) : seconds };
   }
   const sample = DEFAULT_PROPS[found.type] as Record<string, unknown>;
   const props = { ...NEUTRAL[found.type], ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== null && v !== undefined).map(([key, value]) => [key, loosely(value, sample[key])])) };

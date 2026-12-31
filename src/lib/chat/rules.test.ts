@@ -43,6 +43,16 @@ describe("plain requests, without a model", () => {
     expect(ask("undo that")).toMatchObject({ undo: true });
   });
 
+  it("flies over maps", () => {
+    const map = (text: string, pointed: Partial<Pointed> = {}) => { const change = does(text, pointed); expect(change).toMatchObject({ do: "add", what: "map_journey" }); return change as { at: string; settings: Record<string, unknown> }; };
+    expect(map("Fly from Mumbai to Dubai.").settings).toEqual({ stops: ["Mumbai", "Dubai"], ride: "plane", ending: "whole" });
+    expect(map("show a map from Berlin to Prague, then Vienna by train at 0:40")).toMatchObject({ at: "0:40", settings: { stops: ["Berlin", "Prague", "Vienna"], ride: "train" } });
+    expect(map("go from space down to Tokyo").settings).toMatchObject({ stops: ["Tokyo"], ride: "none" });
+    expect(map("show London on a globe").settings).toMatchObject({ stops: ["London"], map: "brand" });
+    expect(map("put New Delhi on the map", { range: [20, 26] })).toMatchObject({ at: "20", settings: { stops: ["New Delhi"] } });
+    expect(does("cut the flight from 0:20 to 0:31")).toMatchObject({ do: "cut", from: "0:20", to: "0:31" });
+  });
+
   it("finds where something is said", () => {
     const line = heard(project).find((w) => w.text.length > 6)!;
     const answer = ask(`where do they talk about ${line.text}?`)!;
@@ -59,7 +69,7 @@ describe("plain requests, without a model", () => {
     // Nothing has been cut out of this one yet, so that there is something left to cut.
     const loose = { ...calmCuts(project, TALK, { saves: 2, least: 1 }), flow: undefined };
     const env = { base: loose, words: TALK, now: 360, names: namesOf(loose), newId: (p: string) => `${p}-${Math.round(performance.now() * 1000)}`, templates: [], directions: [], removeTemplate };
-    for (const text of [...EXAMPLES, "cut 0:20 to 0:31", `cut "${words}"`, "zoom in on 0:10 to 0:15", "hold the picture for 3 seconds", "make the picture warmer", 'title "Hello you" at 0:09', "speed up 0:10 to 0:20", "square", "louder voices", "remove the graphics", "soft wipe transition on every cut"]) {
+    for (const text of [...EXAMPLES, "cut 0:20 to 0:31", `cut "${words}"`, "zoom in on 0:10 to 0:15", "fly from Mumbai to Dubai", "from space to Tokyo at 0:15", "hold the picture for 3 seconds", "make the picture warmer", 'title "Hello you" at 0:09', "speed up 0:10 to 0:20", "square", "louder voices", "remove the graphics", "soft wipe transition on every cut"]) {
       const understood = ask(text)!;
       expect(understood, text).not.toBeNull();
       for (const raw of understood.changes) { const read = readChange(raw); expect("change" in read, `${text}: ${JSON.stringify(read)}`).toBe(true); if ("change" in read) expect(applyChange(loose, read.change, env).project, text).not.toBe(loose); }

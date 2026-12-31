@@ -3,6 +3,7 @@ import { z } from "zod";
 import { JobChoiceSchema, JobIdSchema, resolveJob, type JobChoice, type JobId, type LanguageJob, type Resolved } from "@/lib/ai/jobs";
 import { BriefSchema, isProvider, KeyIdSchema, PROVIDERS, ProviderIdSchema, type DirectorRequest, type KeyId, type ServerStatus } from "@/lib/ai/providers";
 import { SpeechEngineSchema } from "@/lib/speech";
+import { MapKeysSchema, setMapKeys } from "@/remotion/maps/keys";
 import { CutOptionsSchema } from "@/types/timeline";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,6 +65,10 @@ function load(): SettingsState {
 }
 
 export const useSettings = create<SettingsState>()(() => load());
+
+// Maps are drawn by the video itself, which knows nothing of settings, so their key is handed to them.
+const giveMapKey = ({ keys }: Pick<SettingsState, "keys">) => setMapKeys(MapKeysSchema.safeParse({ maptiler: keys.maptiler }).data ?? {});
+if (inBrowser) { giveMapKey(useSettings.getState()); useSettings.subscribe(giveMapKey); }
 
 export function updateSettings(patch: Partial<Settings>): void {
   useSettings.setState(patch);

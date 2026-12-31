@@ -1,3 +1,6 @@
+/** Motion graphics that are drawn by the graphics card, which the browser that makes a video has to be told about. */
+export const DRAWN_BY_CARD: ReadonlySet<string> = new Set(["map_journey", "look_around"]);
+
 /**
  * Settings of motion graphics that hold a picture's address. The server has to know, to check
  * where a picture comes from before it renders one, and it cannot load the graphics themselves.
@@ -13,6 +16,7 @@ export const PICTURE_PARAMS: Readonly<Record<string, readonly string[]>> = {
   incoming_call: ["image"],
   intro_card: ["image", "picture"],
   logo_bug: ["image"],
+  look_around: ["photo"],
   logo_reveal: ["image"],
   meet: ["image"],
   now_playing: ["image"],

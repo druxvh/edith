@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Captions, ChefHat, Clapperboard, Compass, LayoutTemplate, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Captions, ChefHat, Clapperboard, Compass, LayoutTemplate, MapPinned, Rotate3d, Mic, Palette, Plus, Search, Shapes, Shuffle, Sparkles, SwatchBook, Upload, Video, Volume2, WandSparkles, X, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
@@ -13,6 +13,7 @@ import { applyEffect, selectedTargets, targetName } from "@/components/studio/ef
 import { Button } from "@/components/ui/button";
 import { followHere, forgetDirection, studyFiles } from "@/components/directions/actions";
 import { DirectionButtons, DirectionList } from "@/components/directions/direction-list";
+import { newMap } from "@/components/maps/actions";
 import { newTemplate, putTemplateOn, takeTemplateOff, templateOn } from "@/components/templates/actions";
 import { TemplateButtons, TemplateList } from "@/components/templates/template-list";
 import { useElementSize } from "@/hooks/use-element-size";
@@ -333,6 +334,15 @@ function MotionSection({ presetId }: { presetId: PresetId }) {
       {choice}
       <Chips label="Motion graphic types" options={MOTION_CATEGORIES} value={category} onChange={setCategory} />
       {category === "Backdrops" ? <Hint>Drag one below the Video layer and give a clip a layout, and it fills the space around the speaker.</Hint> : null}
+      {category === "Maps" ? (
+        <>
+          <Hint>Fly over the real world, or look around in a 360° photo of a street.</Hint>
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            <Button variant="secondary" size="sm" onClick={() => newMap()}><MapPinned aria-hidden="true" />Make a map</Button>
+            <Button variant="secondary" size="sm" onClick={() => newMap("look_around")}><Rotate3d aria-hidden="true" />Look around</Button>
+          </div>
+        </>
+      ) : null}
       <Grid>{MOTION_TEMPLATES.filter((g) => g.category === category).map((template) => <GraphicTile key={template.id} template={template} presetId={presetId} swap={swap} />)}</Grid>
     </>
   );

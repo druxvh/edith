@@ -2,13 +2,17 @@ import type {
   AiBeat,
   AiEditPlan,
   ARollSegment,
+  MapStop,
   OverlayBlock,
+  Param,
   PresetId,
   Subject,
   TimelineProject,
   TranscriptWord,
   TransitionBlock,
 } from "../../types/timeline";
+import { flightSeconds, lengthOf } from "../../remotion/maps/camera";
+import { CLOSENESS, makeStop } from "../map/stops";
 import { clipKeys, shiftKeys } from "./animate";
 import { buildCaptions, speakersIn } from "./captions";
 import { DEFAULT_FLOW } from "./flow";
@@ -130,7 +134,7 @@ type Drawn = Pick<OverlayBlock, "type" | "props"> & Partial<Pick<OverlayBlock, "
  * are drawn by a motion graphic. Null when there is not enough in one to show.
  */
 function drawBeat(beat: GraphicBeat): Drawn | null {
-  const motion = (kind: string, params: Record<string, string | number | boolean | string[]>, extra: Partial<Drawn> = {}): Drawn => ({ type: "motion", props: { kind, params }, ...extra }) as Drawn;
+  const motion = (kind: string, params: Record<string, Param>, extra: Partial<Drawn> = {}): Drawn => ({ type: "motion", props: { kind, params }, ...extra }) as Drawn;
   switch (beat.type) {
     case "stat_counter": {
       const { value, prefix, suffix, label } = beat.props;
@@ -158,6 +162,11 @@ function drawBeat(beat: GraphicBeat): Drawn | null {
       const steps = beat.props.steps.filter((step) => step.trim()).slice(0, 4).map((step) => short(step, 18));
       return steps.length < 2 ? null : motion("flow", { title: short(beat.props.title, 40), steps }, { placement: "center", transform: { x: 0, y: 214, scale: 1, rotation: 0, opacity: 1 } });
     }
+    case "map": {
+      const places = beat.props.places.filter((p) => p.name.trim() && Math.abs(p.lat) <= 85 && Math.abs(p.lng) <= 180).slice(0, 4).map((p, i) => makeStop({ name: short(p.name, 40), lng: p.lng, lat: p.lat, zoom: CLOSENESS[p.close ?? "city"], hold: 2 }, i));
+      const stops = places.map((stop, i) => (i === 0 ? stop : { ...stop, travel: flightSeconds(places[i - 1], stop) }));
+      return stops.length === 0 ? null : motion("map_journey", { stops, ...(stops.length > 1 && { ending: "whole", ride: "plane" }) }, { placement: "center" });
+    }
     case "checklist": {
       const items = beat.props.items.filter((item) => item.trim()).slice(0, 6).map((item) => short(item, 48));
       return items.length === 0 ? null : { type: "checklist", props: { ...beat.props, title: short(beat.props.title, 60), items } };
@@ -168,6 +177,8 @@ function drawBeat(beat: GraphicBeat): Drawn | null {
       return { type: beat.type, props: beat.props } as Drawn;
   }
 }
+
+const mapSeconds = (drawn: Drawn): number => { const { params } = drawn.props as { params: Record<string, Param> }; const stops = params.stops as MapStop[]; return lengthOf({ stops, opening: "space", ending: stops.length > 1 ? "whole" : "stay" }); };
 
 function overlaysFor(plan: AiEditPlan, transcript: TranscriptWord[], segments: ARollSegment[], fps: number, idPrefix: string) {
   return plan.beats.flatMap((beat, i): OverlayBlock[] => {
@@ -186,7 +197,8 @@ function overlaysFor(plan: AiEditPlan, transcript: TranscriptWord[], segments: A
         id: `${idPrefix}-${i + 1}`,
         layer: DIRECTOR_LAYER,
         startFrame,
-        durationInFrames: Math.max(1, secondsToFrames(beat.durationSeconds, fps)),
+        // A journey takes as long as it has places to show.
+        durationInFrames: Math.max(1, secondsToFrames(beat.type === "map" ? mapSeconds(drawn) : beat.durationSeconds, fps)),
       } as OverlayBlock,
     ];
   });

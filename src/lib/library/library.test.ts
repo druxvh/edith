@@ -135,7 +135,8 @@ describe("everything in the library", () => {
   });
 
   it("knows which motion graphics hide the video", () => {
-    const grounds = Object.entries(MOTION_GRAPHICS).filter(([, def]) => "cover" in def.fields).map(([kind, def]) => [kind, Number(def.fields.cover.value)]);
+    // Maps and 360° photos are the picture while they are there, so they have nothing to set.
+    const grounds = Object.entries(MOTION_GRAPHICS).filter(([, def]) => "cover" in def.fields || def.category === "Maps").map(([kind, def]) => [kind, Number(def.fields.cover?.value ?? 1)]);
     expect(GROUNDS).toEqual(Object.fromEntries(grounds));
   });
 

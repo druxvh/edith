@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpToLine, CopyPlus, Lock, Palette, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, CopyPlus, Lock, MapPinned, Palette, Sparkles, TextCursorInput, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { IconButton } from "@/components/bench/icon-button";
+import { isMapKind, openStudio } from "@/components/maps/actions";
 import { boxOf, dragOnCanvas, type Guides } from "@/components/monitor/canvas-drag";
 import { bringForward, deleteSelection, duplicateSelection, openLibrary, openPanel } from "@/components/studio/actions";
 import { usePlayhead } from "@/hooks/use-playhead";
@@ -18,6 +19,9 @@ const CORNERS = [
   { id: "se", x: 1, y: 1, cursor: "nwse-resize" },
   { id: "sw", x: 0, y: 1, cursor: "nesw-resize" },
 ] as const;
+
+/** Maps and 360° photos have a studio of their own. */
+const mapOf = (overlay: OverlayBlock) => (overlay.type === "motion" && isMapKind(overlay.props.kind) ? overlay.props.kind : null);
 
 /** Keeps an element over a drawn graphic, frame by frame, without React in between. */
 function useBox(root: RefObject<HTMLElement | null>, id: string, scale: number, place: (box: NonNullable<ReturnType<typeof boxOf>> | null) => void) {
@@ -101,7 +105,7 @@ export function TransformBox({ overlay, canvas, scale, onGuides, editing, onEdit
         style={{ visibility: "hidden" }}
         onPointerDown={begin("move")}
         onClick={(event) => event.stopPropagation()}
-        onDoubleClick={() => (mainText(overlay) ? onEditing(true) : openPanel("properties"))}
+        onDoubleClick={() => (mapOf(overlay) ? openStudio(overlay.id) : mainText(overlay) ? onEditing(true) : openPanel("properties"))}
       >
         {locked ? (
           <span className="absolute -top-6 left-0 flex items-center gap-1 rounded-[4px] bg-black/80 px-1.5 py-0.5 text-[0.6875rem] whitespace-nowrap text-white"><Lock className="size-3" aria-hidden="true" />Locked layer</span>
@@ -128,6 +132,7 @@ export function TransformBox({ overlay, canvas, scale, onGuides, editing, onEdit
 
 function QuickBar({ ref, overlay, editing, onEditing }: { ref: RefObject<HTMLDivElement | null>; overlay: OverlayBlock; editing: boolean; onEditing: (editing: boolean) => void }) {
   const text = mainText(overlay);
+  const map = mapOf(overlay);
   const { id } = overlay;
   const [draft, setDraft] = useState(text?.value ?? "");
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
@@ -160,6 +165,7 @@ function QuickBar({ ref, overlay, editing, onEditing }: { ref: RefObject<HTMLDiv
         </div>
       ) : (
         <div className="flex items-center">
+          {map ? <IconButton label={map === "map_journey" ? "Open the map studio" : "Find a photo and look around"} onClick={() => openStudio(id)}><MapPinned /></IconButton> : null}
           {text ? <IconButton label="Change the words" onClick={() => onEditing(true)}><TextCursorInput /></IconButton> : null}
           <IconButton label="Choose an animation" onClick={() => openLibrary("animations")}><Sparkles /></IconButton>
           <IconButton label="Colours and settings" onClick={() => openPanel("properties")}><Palette /></IconButton>

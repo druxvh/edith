@@ -8,6 +8,7 @@ import { useElementSize } from "@/hooks/use-element-size";
 import type { CaptionTemplate } from "@/lib/library/animations";
 import type { EffectTemplate } from "@/lib/library/effects";
 import type { GraphicTemplate } from "@/lib/library/graphics";
+import { DRAWN_BY_CARD } from "@/lib/library/pictures";
 import type { TransitionTemplate } from "@/lib/library/transitions";
 import { cn } from "@/lib/utils";
 import { cameraPose } from "@/remotion/fx/camera";
@@ -169,7 +170,21 @@ function cropFor({ block, category }: Pick<GraphicTemplate, "block"> & { categor
 /** Where a still tile rests, for graphics that show best at another moment. */
 const RESTS: Record<string, number> = { burst: 0.2, light_sweep: 0.62, lens_flare: 0.42, ai_prompt: 0.84, flap_board: 0.72, bar_race: 0.5, fading_lines: 0.5, designer_cursor: 0.42 };
 
-export function GraphicThumb({ template, presetId, playing }: { template: Omit<GraphicTemplate, "category"> & { category: string }; presetId: PresetId; playing: boolean }) {
+/** Moments of a map or a 360° view that were drawn beforehand, by scripts/posters.mjs. */
+const POSTER_MOMENTS = 12;
+function PosterThumb({ id, seconds, playing }: { id: string; seconds: number; playing: boolean }) {
+  const progress = useLoop(playing, seconds, 0.7);
+  const moment = Math.min(POSTER_MOMENTS - 1, Math.floor(progress * POSTER_MOMENTS));
+  return <span className="absolute inset-0" style={{ backgroundImage: `url(/library/${id}.jpg)`, backgroundSize: `${POSTER_MOMENTS * 100}% 100%`, backgroundPosition: `${(moment / (POSTER_MOMENTS - 1)) * 100}% 0` }} />;
+}
+
+export function GraphicThumb(props: { template: Omit<GraphicTemplate, "category"> & { category: string }; presetId: PresetId; playing: boolean }) {
+  const { template, playing } = props;
+  if (template.block.type === "motion" && DRAWN_BY_CARD.has(template.block.props.kind)) return <PosterThumb id={template.id} seconds={template.seconds} playing={playing} />;
+  return <DrawnThumb {...props} />;
+}
+
+function DrawnThumb({ template, presetId, playing }: { template: Omit<GraphicTemplate, "category"> & { category: string }; presetId: PresetId; playing: boolean }) {
   const length = Math.round(template.seconds * PREVIEW_FPS);
   const progress = useLoop(playing, template.seconds, (template.block.type === "motion" && RESTS[template.block.props.kind]) || 0.62);
   const inputProps = useMemo(() => ({ presetId, block: template.block, length, still: STILL_A }), [presetId, template, length]);

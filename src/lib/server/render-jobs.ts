@@ -5,7 +5,8 @@ import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { cpus, totalmem } from "node:os";
 import path from "node:path";
 import type { Param, RenderOptions, TimelineProject } from "../../types/timeline";
-import { PICTURE_PARAMS } from "../library/pictures";
+import type { MapKeys } from "../../remotion/maps/keys";
+import { DRAWN_BY_CARD, PICTURE_PARAMS } from "../library/pictures";
 import { ensureDir, RENDER_DIR } from "./media";
 
 export interface RenderJob {
@@ -14,6 +15,8 @@ export interface RenderJob {
   progress: number;
   file: string;
   error?: string;
+  /** Something to know about a video that was made all the same. */
+  note?: string;
   cancel: () => void;
 }
 
@@ -119,10 +122,10 @@ const PATIENCE_MS = 180_000;
  * Where the parts of an export are kept, named after everything that decides what they look like. One that
  * broke off, because the computer went to sleep or ran out of memory, goes on where it stopped when it is started again.
  */
-async function partsDirFor(project: TimelineProject, options: RenderOptions): Promise<string> {
+async function partsDirFor(project: TimelineProject, options: RenderOptions, sharp: boolean): Promise<string> {
   // While the code is being worked on, parts made a moment ago may already be out of date.
   const version = process.env.NODE_ENV === "production" ? await readFile(path.join(/* turbopackIgnore: true */ process.cwd(), ".next", "BUILD_ID"), "utf8").catch(() => randomUUID()) : randomUUID();
-  return path.join(/* turbopackIgnore: true */ RENDER_DIR, `parts-${createHash("sha256").update(JSON.stringify([version, project, options])).digest("hex").slice(0, 24)}`);
+  return path.join(/* turbopackIgnore: true */ RENDER_DIR, `parts-${createHash("sha256").update(JSON.stringify([version, project, options, sharp])).digest("hex").slice(0, 24)}`);
 }
 const there = (file: string) => stat(file).then((found) => found.size > 0, () => false);
 /** Parts nobody has come back for in two days. */
@@ -144,19 +147,30 @@ function stayAwake(): () => void {
   return () => void keeper.kill();
 }
 
+/** Whether something in a video needs the graphics card, such as a map. */
+const needsCard = (project: TimelineProject) => project.overlays.some((o) => o.type === "motion" && DRAWN_BY_CARD.has(o.props.kind));
+const CARDS = ["angle", "angle-egl", "egl", "swangle", "swiftshader", "vulkan"] as const;
+/** How the browser reaches the graphics card. A server without one draws with the processor, which is slower and looks the same. */
+const chromium = (project: TimelineProject) => {
+  const wanted = CARDS.find((card) => card === process.env.EDITH_GL);
+  return needsCard(project) ? { chromiumOptions: { gl: wanted ?? (process.platform === "linux" ? ("swangle" as const) : ("angle" as const)) } } : {};
+};
+/** Every page of a map keeps the ground it has seen, so there are fewer of them. */
+const PAGES_WITH_MAPS = 3;
+
 /** One frame as a PNG at full size. */
-export async function renderFrame(project: TimelineProject, frame: number, origin: string): Promise<Buffer> {
+export async function renderFrame(project: TimelineProject, frame: number, origin: string, maps: MapKeys = {}): Promise<Buffer> {
   const { ensureBrowser, renderStill, selectComposition } = await import("@remotion/renderer");
   await ensureBrowser();
   const serveUrl = await bundleComposition();
-  const inputProps = { project: withAbsoluteMedia(project, origin) };
+  const inputProps = { project: withAbsoluteMedia(project, origin), maps };
   const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
-  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png" });
+  const { buffer } = await renderStill({ serveUrl, composition, inputProps, frame, imageFormat: "png", timeoutInMilliseconds: PATIENCE_MS, ...chromium(project) });
   if (!buffer) throw new Error("The renderer returned no picture");
   return buffer;
 }
 
-export function startRender(project: TimelineProject, origin: string, options: RenderOptions): RenderJob {
+export function startRender(project: TimelineProject, origin: string, options: RenderOptions, maps: MapKeys = {}): RenderJob {
   const id = randomUUID();
   let cancelRender: (() => void) | null = null;
   let partsDir = "";
@@ -185,7 +199,7 @@ export function startRender(project: TimelineProject, origin: string, options: R
     await ensureBrowser();
     const serveUrl = await bundleComposition();
     if (cancelled()) return;
-    const inputProps = { project: withAbsoluteMedia(project, origin) };
+    const inputProps = { project: withAbsoluteMedia(project, origin), maps };
     const composition = await selectComposition({ serveUrl, id: "Main", inputProps });
     if (cancelled()) return;
     job.status = "rendering";
@@ -193,9 +207,9 @@ export function startRender(project: TimelineProject, origin: string, options: R
     const parts = partsOf(durationInFrames, fps);
     const whole = parts.length === 1;
     // Players take video of this size to be in the colours of HD. Without saying so, an orange came out as another orange.
-    const settings = { serveUrl, composition, inputProps, colorSpace: "bt709" as const, timeoutInMilliseconds: PATIENCE_MS, ...ENCODING[options.quality], offthreadVideoCacheSizeInBytes, scale: scaleFor(project, options.shortSide), cancelSignal };
+    const settings = { serveUrl, composition, inputProps, colorSpace: "bt709" as const, timeoutInMilliseconds: PATIENCE_MS, ...chromium(project), onBrowserLog: ({ text }: { text: string }) => { if (text.includes("Part of the map did not arrive")) job.note = "Some of the map could not be loaded in time. Check the connection and export again if you can see it."; }, ...ENCODING[options.quality], offthreadVideoCacheSizeInBytes, scale: scaleFor(project, options.shortSide), cancelSignal };
     if (!whole) {
-      partsDir = await partsDirFor(project, options);
+      partsDir = await partsDirFor(project, options, Boolean(maps.maptiler));
       await ensureDir(partsDir);
     }
     const place = (i: number | string, extension: string) => path.join(/* turbopackIgnore: true */ partsDir, `${i}.${extension}`);
@@ -210,7 +224,7 @@ export function startRender(project: TimelineProject, origin: string, options: R
         try {
           await renderMedia({
             ...settings,
-            concurrency: at,
+            concurrency: needsCard(project) ? Math.min(at, PAGES_WITH_MAPS) : at,
             // What each part needs so that its picture and its sound can be put behind the one before.
             ...(whole ? { codec: "h264", outputLocation: job.file } : { codec: "h264-ts", outputLocation: place(`new-${i}`, "ts"), separateAudioTo: place(`new-${i}`, "aac"), audioCodec: "aac", forSeamlessAacConcatenation: true, enforceAudioTrack: true, numberOfGifLoops: null, compositionStart: 0, frameRange }),
             onProgress: ({ progress }) => {

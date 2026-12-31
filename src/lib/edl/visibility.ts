@@ -1,4 +1,5 @@
-import type { OverlayBlock, TimelineProject } from "../../types/timeline";
+import { legsOf, type Ending, type Opening } from "../../remotion/maps/camera";
+import type { MapStop, OverlayBlock, Param, TimelineProject } from "../../types/timeline";
 import { blockById, layerIdOf, transformAt, type BlockRef } from "./edit";
 import { depthOf, isLayerOn, layerById, videoLayer } from "./layers";
 import { stageAt } from "./stage";
@@ -34,6 +35,7 @@ export const GROUNDS: Record<string, number> = {
   logo_reveal: 1, intro_card: 1, outro_card: 1,
   giant_title: 1, tile_swap: 1, letter_field: 1, figure_row: 1, share_price: 1, prompt_pill: 1,
   backdrop_flowchart: 1, backdrop_threads: 1,
+  map_journey: 1, look_around: 1,
 };
 const HIDES = 0.9;
 
@@ -47,12 +49,25 @@ export function coversFrame(overlay: OverlayBlock): boolean {
     case "media":
       return overlay.props.fit === "full" && Boolean(overlay.props.src);
     case "motion":
+      if (overlay.props.kind === "map_journey" && overlay.props.params.behind === "video" && overlay.props.params.globe !== false) return false;
       // A backdrop has no such setting unless it says so, and hides everything.
       return Number(overlay.props.params.cover ?? GROUNDS[overlay.props.kind] ?? (overlay.props.kind.startsWith("backdrop_") ? 1 : 0)) >= HIDES;
     default:
       return false;
   }
 }
+
+/** Pictures of places that the talk goes on over. They hide the speaker, but not the captions of what is being said. */
+const TALKED_OVER = new Set(["map_journey", "look_around"]);
+/** How far through a map it has come down to its first place, and a 360° view has unfolded, with its title there. */
+function arrival({ stops, opening, ending }: Record<string, Param>): number {
+  if (!Array.isArray(stops) || stops.length === 0) return 0.45;
+  const legs = legsOf({ stops: stops as MapStop[], opening: (opening ?? "space") as Opening, ending: (ending ?? "stay") as Ending });
+  const first = legs.find((leg) => leg.kind === "hold");
+  return first ? Math.min(0.95, (first.from + Math.min(1.4, (first.to - first.from) * 0.7)) / legs.at(-1)!.to) : 0.45;
+}
+/** Whether captions step aside for a graphic, because it says the same or stands in for the words. */
+export const quietsCaptions = (overlay: OverlayBlock): boolean => overlay.hushes === true || (coversFrame(overlay) && !(overlay.type === "motion" && TALKED_OVER.has(overlay.props.kind)));
 
 /** Whether a graphic from the library would hide the speaker, and so might want time of its own. */
 export const coversByItself = (block: { type: OverlayBlock["type"]; props: unknown }): boolean => coversFrame(block as OverlayBlock);
@@ -75,6 +90,8 @@ export function bestFrame(project: TimelineProject, ref: BlockRef): number | nul
   // A little before the middle, where both sides are still in the picture.
   if (ref.track === "transition") return Math.round(from + (to - from) * 0.4);
   if (ref.track !== "overlay") return from;
+  const overlay = project.overlays.find((o) => o.id === ref.id);
+  if (overlay?.type === "motion" && TALKED_OVER.has(overlay.props.kind)) return from + Math.floor((to - from) * arrival(overlay.props.params));
   return from + Math.min(Math.round(project.fps * 1.5), Math.floor((to - from) / 2));
 }
 
@@ -98,7 +115,7 @@ export function visibilityOf(project: TimelineProject, ref: BlockRef, frame: num
 
   const depth = depthOf(project, layer?.id ?? "");
   const covering = project.overlays.find((o) => o.id !== ref.id && coversFrame(o) && frame >= o.startFrame && frame < o.startFrame + o.durationInFrames && depthOf(project, o.layer) < depth && isLayerOn(project, layerById(project, o.layer)!));
-  if (ref.track === "caption") return covering ? no("A full-screen graphic covers it here.") : { seen: true };
+  if (ref.track === "caption") return covering && quietsCaptions(covering) ? no("A full-screen graphic covers it here.") : { seen: true };
 
   const overlay = project.overlays.find((o) => o.id === ref.id)!;
   const { x, y, scale, opacity } = transformAt(overlay, frame - overlay.startFrame);

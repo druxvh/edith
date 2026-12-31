@@ -396,6 +396,17 @@ describe("sound and markers", () => {
 });
 
 describe("directing an existing edit", () => {
+  it("draws the maps of the director, with places that exist", () => {
+    const place = (name: string, lng: number, lat: number, close?: "country" | "city") => ({ name, lng, lat, ...(close && { close }) });
+    const map = (share: number, places: ReturnType<typeof place>[]) => ({ type: "map" as const, anchorWord: Math.round(TALK.length * share), durationSeconds: 3, placement: "center" as const, props: { places } });
+    const { project } = redirectProject(talkProject("editorial-dark"), { ...TALK_PLAN, beats: [map(0.1, [place("India", 78, 22, "country")]), map(0.45, [place("Mumbai", 72.8, 18.9), place("Nowhere", 500, 91), place("London", -0.1, 51.5)]), map(0.8, [place("Lost", 0, 99)])] }, TALK, { transitions: false, idPrefix: "m" });
+    const maps = project.overlays.filter((o) => o.type === "motion" && o.props.kind === "map_journey");
+    expect(maps.map((o) => (o.props as unknown as { params: { stops: { name: string }[] } }).params.stops.map((s) => s.name))).toEqual([["India"], ["Mumbai", "London"]]);
+    // Not cut off after the three seconds that were asked for, because the way there takes longer.
+    expect(maps[1].durationInFrames).toBeGreaterThan(maps[0].durationInFrames);
+    expect(maps[0].durationInFrames).toBeGreaterThan(project.fps * 5);
+  });
+
   it("replaces the director’s layer and keeps cuts, captions and hand-placed graphics", () => {
     const mine = edit.addOverlay(base, "text", 700, "mine")!;
     const { project } = redirectProject(mine, { ...TALK_PLAN, beats: TALK_PLAN.beats.slice(0, 5) }, TALK, { transitions: false, idPrefix: "r1" });

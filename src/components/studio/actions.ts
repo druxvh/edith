@@ -371,9 +371,9 @@ function present(ref: edit.BlockRef): void {
   playRange(span[0], Math.min(span[1] - 1, span[0] + Math.round(p.fps * 1.6)), rest);
 }
 
-export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">, { atFrame = currentFrame(), layer, position }: Placing = {}): void {
+export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">, { atFrame = currentFrame(), layer, position }: Placing = {}): string | null {
   const p = project();
-  if (!p) return;
+  if (!p) return null;
   const id = newId("overlay");
   const current = selection();
   const chosen = current?.track === "layer" ? layerById(p, current.id) : undefined;
@@ -383,10 +383,11 @@ export function addGraphic(template: Pick<GraphicTemplate, "block" | "seconds">,
   const next = (target && edit.addOverlay(p, block, atFrame, id, { ...options, layer: target })) || edit.addOverlay(p, block, atFrame, id, options);
   if (!next) {
     toast("There is no room for another graphic. Shorten or delete something first.");
-    return;
+    return null;
   }
   editProject(() => next);
   present({ track: "overlay", id });
+  return id;
 }
 
 /** Opens the timeline at the playhead for a clip with nothing of the recording in it. */

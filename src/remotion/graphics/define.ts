@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Param, Placement, Stage } from "../../types/timeline";
+import type { MapStop, Param, Placement, Stage } from "../../types/timeline";
 
 /**
  * A motion graphic says what can be changed about it, with defaults and limits. The editor
@@ -23,6 +23,10 @@ export type Field =
   | (Base & { type: "image"; value: string })
   /** Pictures and clips, in the order they appear. */
   | (Base & { type: "pictures"; value: string[]; max: number })
+  /** Places on a map, in the order the camera visits them. */
+  | (Base & { type: "stops"; value: MapStop[]; max: number })
+  /** A photograph that shows everything around one spot. */
+  | (Base & { type: "panorama"; value: string })
   | (Base & { type: "icon"; value: string });
 export type Fields = Record<string, Field>;
 export type Params<F extends Fields> = { [K in keyof F]: F[K]["value"] };
@@ -37,10 +41,12 @@ export const field = {
   table: (label: string, value: { label: string; value: number }[], max: number) => ({ type: "table" as const, label, value, max }),
   image: (label: string) => ({ type: "image" as const, label, value: "" as string }),
   pictures: (label: string, max: number) => ({ type: "pictures" as const, label, value: [] as string[], max }),
+  stops: (label: string, value: MapStop[], max: number) => ({ type: "stops" as const, label, value, max }),
+  panorama: (label: string) => ({ type: "panorama" as const, label, value: "" as string }),
   icon: (label: string, value: string, needs?: Base["needs"]) => ({ type: "icon" as const, label, value, ...(needs && { needs }) }),
 };
 
-export const MOTION_CATEGORIES = ["Text effects", "Reading", "Pictures", "Brand", "Glass", "Data", "Sketch", "Story", "Mockups", "Accents", "Social", "Camera", "Sound", "Backdrops"] as const;
+export const MOTION_CATEGORIES = ["Text effects", "Reading", "Pictures", "Brand", "Glass", "Data", "Maps", "Sketch", "Story", "Mockups", "Accents", "Social", "Camera", "Sound", "Backdrops"] as const;
 export type MotionCategory = (typeof MOTION_CATEGORIES)[number];
 
 /**
@@ -89,7 +95,9 @@ export function resolveParam(spec: Field, value: Param | undefined): Param {
     case "pictures":
       return Array.isArray(value) && value.every((item) => typeof item === "string") ? value.slice(0, spec.max) : spec.value;
     case "table":
-      return Array.isArray(value) && value.every((item) => typeof item === "object") ? value.slice(0, spec.max) : spec.value;
+      return Array.isArray(value) && value.every((item) => typeof item === "object" && "value" in item) ? value.slice(0, spec.max) : spec.value;
+    case "stops":
+      return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "object" && "lng" in item) ? value.slice(0, spec.max) : spec.value;
     default:
       return typeof value === "string" ? value : spec.value;
   }

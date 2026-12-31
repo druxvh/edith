@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { mapKeys } from "@/remotion/maps/keys";
 import { currentFrame } from "@/store/playback-store";
 import { useProjectStore } from "@/store/project-store";
 
@@ -20,7 +21,7 @@ export async function exportStill(): Promise<void> {
   const frame = currentFrame();
   const waiting = toast.loading("Rendering this frame");
   try {
-    const response = await fetch("/api/render/still", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, frame }) });
+    const response = await fetch("/api/render/still", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ project, frame, maps: mapKeys() }) });
     if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "The frame could not be rendered.");
     downloadBlob(await response.blob(), `${fileSlug(project.title)}-${frame}.png`);
     toast.success("Saved the frame as a picture.", { id: waiting });

@@ -16,6 +16,7 @@ import * as interfaces from "./interface";
 import * as kinetic from "./kinetic";
 import * as lettering from "./lettering";
 import * as light from "./light";
+import * as maps from "./maps";
 import * as mockups from "./mockups";
 import * as objects from "./objects";
 import * as pictures from "./pictures";
@@ -30,7 +31,7 @@ import * as text from "./text";
 
 /** Every motion graphic by the name stored in a project. Names are written to be read: "word_reveal" shows as "Word reveal". */
 export const MOTION_GRAPHICS: Record<string, GraphicDef> = {
-  ...reading.GRAPHICS, ...pictures.GRAPHICS, ...gatherings.GRAPHICS, ...brand.GRAPHICS, ...pieces.GRAPHICS, ...extras.GRAPHICS,
+  ...reading.GRAPHICS, ...pictures.GRAPHICS, ...gatherings.GRAPHICS, ...brand.GRAPHICS, ...pieces.GRAPHICS, ...extras.GRAPHICS, ...maps.GRAPHICS,
   keynote_headline: kinetic.headline, editorial_headline: kinetic.editorialHeadline, video_in_type: kinetic.videoText, slab_title: kinetic.slabs, flap_board: kinetic.flapBoard, deep_type: kinetic.deepType, turning_badge: kinetic.roundBadge, designer_cursor: kinetic.selection, fading_lines: kinetic.lineByLine,
   glass_panel: glass.glassPanel, live_pill: glass.liveIsland, glass_name: glass.glassName, voice_note: glass.voiceNote, now_playing: glass.nowPlaying, ai_prompt: glass.aiPrompt,
   glowing_chart: data.areaChart, activity_rings: data.activityRings, bento_stats: data.bento, bar_race: data.barRace, dot_matrix: data.dotMatrix, to_scale: data.bubbles, activity_grid: data.activityGrid, globe: data.globe, connected: data.connected,

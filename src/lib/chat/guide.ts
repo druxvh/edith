@@ -9,7 +9,7 @@ import { CATALOGUE } from "./catalogue";
 /** What a model has to know to edit by talking. The lists come from the library itself, so they are never out of date. */
 
 /** The ones worth knowing when there is only room for a few. */
-const FEW = new Set(["word_reveal", "highlighter", "keynote_headline", "rolling_number", "timeline", "definition", "versus", "myth_and_fact", "flow", "icon_row", "gauge", "ranking", "quote", "chat", "word_swap", "stacked_type", "progress_bar", "cinema_bars", "confetti", "map_flight"]);
+const FEW = new Set(["word_reveal", "highlighter", "keynote_headline", "rolling_number", "timeline", "definition", "versus", "myth_and_fact", "flow", "icon_row", "gauge", "ranking", "quote", "chat", "word_swap", "stacked_type", "progress_bar", "cinema_bars", "confetti", "map_journey"]);
 export const graphicsCatalogue = (few = false): string => (few ? CATALOGUE.filter((line) => FEW.has(line.slice(0, line.indexOf(" ")))) : CATALOGUE).join("\n");
 
 const PLAIN = `title_card: title, eyebrow, subtitle, design ${TITLE_DESIGNS.join("|")}
@@ -82,6 +82,10 @@ shape {shape 16:9|9:16|1:1|4:5}
 title {title}
 recipe {recipe}: a whole style at once. ${RECIPES.map((r) => `${r.id} (${r.description.replace(/\.$/, "").toLowerCase()})`).join(", ")}.
 ${templates.length > 0 ? `template {template}: a brand template of theirs, or null to take it off. ${templates.join(", ")}.\n` : ""}${directions.length > 0 ? `direction {direction}: a style they saved from a reference. ${directions.join(", ")}.\n` : ""}${can.picture ? "picture {prompt, at, seconds, full}: has a still picture made and shows it. For something concrete that is talked about. Never a real person.\n" : ""}${can.say ? "say {text, at}: has a line read out by a voice, over the video.\n" : ""}
+MAPS
+add with what map_journey flies over a real map, from space down to a street. settings.stops is a list of {name, note, lng, lat, zoom, hold}: you know where places are, so give their position in degrees. zoom 4 shows a country, 6.5 a region, 11.5 a city, 14 a district, 16.3 a building. hold is how many seconds it stays. More than one place makes a way between them: line arc or ground, ride plane, car, train, ship, bike or walk. map is satellite, night, brand (their colours), light, dark or colour, and areas names countries that stand out. It covers the picture while the talk goes on, and needs about 6 seconds for one place and 5 for each more.
+look_around turns the head in a 360° photo, which they have to choose themselves.
+
 GRAPHICS FOR add
 The word in brackets says how it sits: card stands beside the speaker, so give it layout left or right. free floats and can be moved with x and y. fill covers the whole frame.
 A setting you leave out keeps its default. Colours are #RRGGBB, or accent, second, text, background, surface.

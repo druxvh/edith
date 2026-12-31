@@ -7,6 +7,7 @@ import { IconButton } from "@/components/bench/icon-button";
 import { exportStill } from "@/components/export/still";
 import { heldItem } from "@/components/library/drag";
 import { dragCaptions, dragOnCanvas, NO_GUIDES, type Guides } from "@/components/monitor/canvas-drag";
+import { Holding } from "@/components/monitor/holding";
 import { HoverBox, TransformBox } from "@/components/monitor/transform-box";
 import { addFile, addGraphic, applyFix, applyLook, applyMotion, applyMove, applyStage, applyTransition, jumpToEdit, nudgeOnCanvas, reveal } from "@/components/studio/actions";
 import { addEffectBlock, applyEffect } from "@/components/studio/effect-actions";
@@ -257,6 +258,7 @@ export function ProgramMonitor() {
                   )}
                   style={{ width: "100%", height: "100%" }}
                 />
+                {footage === "loading" ? null : <Holding player={player} />}
                 {safeMargins ? (
                   <div className="pointer-events-none absolute inset-0" aria-hidden="true">
                     <span className="absolute inset-[5%] border border-white/45" />

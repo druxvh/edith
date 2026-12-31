@@ -8,6 +8,7 @@ import { focusPanel, focusTimelineItem } from "@/components/studio/getting-aroun
 import { describeScreen } from "@/components/studio/on-screen";
 import { useKeys, type ActionId } from "@/components/studio/shortcuts";
 import { followHere, studyFiles } from "@/components/directions/actions";
+import { newMap } from "@/components/maps/actions";
 import { newTemplate, putTemplateOn, takeTemplateOff, templateFromVideo } from "@/components/templates/actions";
 import { zoomTimeline } from "@/components/timeline/timeline";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -68,6 +69,8 @@ const ACTIONS: Command[] = [
   { name: "Zoom the timeline in", group: "Timeline", keys: "zoomIn", run: () => zoomTimeline("in") },
   { name: "Zoom the timeline out", group: "Timeline", keys: "zoomOut", run: () => zoomTimeline("out") },
   { name: "Browse brand templates", group: "Library", run: () => openLibrary("templates") },
+  { name: "Make a map", group: "Project", run: () => newMap() },
+  { name: "Look around a street", group: "Project", run: () => newMap("look_around") },
   { name: "Browse directions", group: "Library", run: () => openLibrary("directions") },
   { name: "Study a video or picture you like", group: "Project", run: () => studyFiles() },
   { name: "Make a new brand template", group: "Project", run: newTemplate },

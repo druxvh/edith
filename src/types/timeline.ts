@@ -316,6 +316,28 @@ export const AnnotationPropsSchema = z.object({
   thickness: z.number().min(2).max(40),
 });
 
+/** A place on a map, how the camera looks at it, and for how long. */
+export const MapStopSchema = z.object({
+  name: z.string().max(80),
+  /** A second line under the name. */
+  note: z.string().max(120).optional(),
+  lng: z.number().min(-180).max(180),
+  lat: z.number().min(-85).max(85),
+  /** 0 is the whole world, 10 a city, 16 a street. */
+  zoom: z.number().min(0).max(20),
+  /** Degrees from straight down. */
+  pitch: z.number().min(0).max(80),
+  /** Degrees from north. */
+  bearing: z.number().min(-360).max(360),
+  /** Seconds the camera stays, and seconds it takes to get here. */
+  hold: z.number().min(0).max(120),
+  travel: z.number().min(0).max(120).optional(),
+  /** The road from the stop before to this one, as an encoded line. Left out, it is the shortest way. */
+  path: z.string().max(8000).optional(),
+});
+export type MapStop = z.infer<typeof MapStopSchema>;
+export const MAX_STOPS = 12;
+
 /**
  * Values a motion graphic's own controls can hold. What each one means, its limits and its
  * default live with the graphic (`src/remotion/graphics`), so adding one never touches this file.
@@ -326,6 +348,7 @@ export const ParamSchema = z.union([
   z.boolean(),
   z.array(z.string().max(300)).max(16),
   z.array(z.object({ label: z.string().max(80), value: z.number() })).max(16),
+  z.array(MapStopSchema).max(MAX_STOPS),
 ]);
 export type Param = z.infer<typeof ParamSchema>;
 export const MotionGraphicPropsSchema = z.object({
@@ -987,6 +1010,11 @@ export const AiBeatSchema = z.discriminatedUnion("type", [
     ...beatBase,
     type: z.literal("flow"),
     props: z.object({ title: z.string(), steps: z.array(z.string()).describe("Two to four parts, in the order things travel. At most two words each.") }),
+  }),
+  z.object({
+    ...beatBase,
+    type: z.literal("map"),
+    props: z.object({ places: z.array(z.object({ name: z.string(), lng: z.number().describe("Degrees east."), lat: z.number().describe("Degrees north."), close: z.enum(["country", "region", "city", "building"]).optional() })).describe("One to four places that are named, in the order they matter.") }),
   }),
   z.object({
     type: z.literal("punch_zoom"),

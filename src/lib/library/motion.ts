@@ -3,6 +3,7 @@ import * as brand from "../../remotion/graphics/brand";
 import { MOTION_CATEGORIES, type MotionCategory, type Offer, type Offers } from "../../remotion/graphics/define";
 import * as extras from "../../remotion/graphics/extras";
 import * as gatherings from "../../remotion/graphics/gatherings";
+import * as maps from "../../remotion/graphics/maps";
 import * as pictures from "../../remotion/graphics/pictures";
 import * as pieces from "../../remotion/graphics/pieces";
 import * as reading from "../../remotion/graphics/reading";
@@ -35,7 +36,7 @@ export type MotionTemplate = Omit<GraphicTemplate, "category"> & { category: Mot
 const offered = (offers: Offers) => offers.map(([kind, offer]) => make(kind, offer));
 
 export const MOTION_TEMPLATES: MotionTemplate[] = [
-  ...[reading, pictures, gatherings, brand, pieces, extras].flatMap(({ OFFERS }) => offered(OFFERS)),
+  ...[reading, pictures, gatherings, brand, pieces, extras, maps].flatMap(({ OFFERS }) => offered(OFFERS)),
   // Text effects
   make("keynote_headline", { stage: "dim" }),
   make("keynote_headline", { name: "Colour headline", params: { text: "Made of light", fill: "aurora", size: 210 }, stage: "dim" }),

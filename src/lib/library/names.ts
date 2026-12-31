@@ -1,8 +1,8 @@
 import { blockById, type BlockRef } from "../edl/edit";
 import { MARK_NAMES } from "../../remotion/components/marks";
 import { effectName } from "../../remotion/effects";
-import { graphicParams } from "../../remotion/graphics";
-import type { ARollSegment, OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
+import { graphicDef, graphicParams } from "../../remotion/graphics";
+import type { ARollSegment, MapStop, OverlayBlock, OverlayType, TimelineProject } from "../../types/timeline";
 import { TRANSITION_NAMES } from "./transitions";
 
 /** What each sort of graphic is called. */
@@ -51,7 +51,11 @@ export function overlayLabel(overlay: OverlayBlock): string {
     case "motion": {
       const { kind } = overlay.props;
       const params = graphicParams(kind, overlay.props.params);
-      const said = TEXT_PARAMS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+      const fields = graphicDef(kind)?.fields ?? {};
+      const stops = Object.keys(fields).find((key) => fields[key].type === "stops");
+      if (stops) return (params[stops] as MapStop[]).map((stop) => stop.name).filter(Boolean).join(" to ") || kindName(kind);
+      // A choice can be called "title" as well, and what is chosen is not what the graphic says.
+      const said = TEXT_PARAMS.filter((key) => !fields[key] || fields[key].type === "text").map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
       return said?.replace(/\s+/g, " ") ?? kindName(kind);
     }
     default:

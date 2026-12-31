@@ -8,6 +8,7 @@ import { OverlayLayer } from "./components/OverlayLayer";
 import "./fonts";
 import { CanvasReset, canvasStyle } from "./canvas";
 import { gradeLook } from "./fx/grade";
+import { QuietMaps } from "./maps/RealMap";
 import { getPreset } from "./presets";
 import { ThemeProvider } from "./theme";
 
@@ -42,7 +43,7 @@ export function LibraryPreview({ presetId, length, block, captions, captionStyle
             </ARollStage>
           </>
         ) : null}
-        {overlay ? <OverlayLayer overlays={[overlay]} /> : null}
+        {overlay ? <QuietMaps value><OverlayLayer overlays={[overlay]} /></QuietMaps> : null}
         {captions ? <KineticCaptions captions={captions} override={captionStyle} /> : null}
       </AbsoluteFill>
     </ThemeProvider>

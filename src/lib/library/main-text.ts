@@ -1,5 +1,5 @@
 import { graphicDef } from "../../remotion/graphics";
-import type { OverlayBlock } from "../../types/timeline";
+import type { MapStop, OverlayBlock } from "../../types/timeline";
 
 /** The words someone most likely wants to change about a graphic, so they can be typed right on the picture. */
 export interface MainText {
@@ -35,9 +35,13 @@ export function mainText(overlay: OverlayBlock): MainText | null {
     case "motion": {
       const def = graphicDef(overlay.props.kind);
       if (!def) return null;
-      const set = (key: string, value: string | string[]): OverlayBlock => ({ ...overlay, props: { ...overlay.props, params: { ...overlay.props.params, [key]: value } } });
+      const set = (key: string, value: string | string[] | MapStop[]): OverlayBlock => ({ ...overlay, props: { ...overlay.props, params: { ...overlay.props.params, [key]: value } } });
       for (const [key, spec] of Object.entries(def.fields)) {
         const current = overlay.props.params[key];
+        if (spec.type === "stops") {
+          const stops = Array.isArray(current) && current.length > 0 ? (current as MapStop[]) : spec.value;
+          return { label: "Names of the places, one on each line", lines: true, value: stops.map((stop) => stop.name).join("\n"), set: (value) => { const names = value.split("\n"); return set(key, stops.map((stop, i) => ({ ...stop, name: (names[i] ?? "").slice(0, 80) }))); } };
+        }
         if (spec.type === "text") return { label: spec.label, value: typeof current === "string" ? current : spec.value, set: (value) => set(key, value) };
         if (spec.type === "list") return { label: `${spec.label}, one on each line`, lines: true, value: (Array.isArray(current) ? (current as string[]) : spec.value).join("\n"), set: (value) => set(key, value.split("\n").slice(0, spec.max)) };
       }

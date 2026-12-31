@@ -1,11 +1,13 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { MapPinned, RotateCcw } from "lucide-react";
 import { createContext, use, useId, useState } from "react";
 import { Row, Segmented, SelectRow, SliderRow, Switch, TextField } from "@/components/bench/fields";
 import { IconButton } from "@/components/bench/icon-button";
+import { isMapKind, openStudio } from "@/components/maps/actions";
 import { FilePicker, TextList, ValueList } from "@/components/properties/content-form";
 import { PICTURE_FILES, PictureList } from "@/components/properties/picture-list";
+import { Button } from "@/components/ui/button";
 import { setParam } from "@/lib/edl/edit";
 import { cn } from "@/lib/utils";
 import { graphicDef } from "@/remotion/graphics";
@@ -15,7 +17,7 @@ import { TONES, tone, type Tone } from "@/remotion/graphics/kit";
 import { PRESETS } from "@/remotion/presets";
 import { themeOf } from "@/remotion/theme-of";
 import { editProject, useProjectStore } from "@/store/project-store";
-import type { OverlayOf, Param, PresetTheme } from "@/types/timeline";
+import type { MapStop, OverlayOf, Param, PresetTheme } from "@/types/timeline";
 
 /** The form for any motion graphic, built from the controls it says it has. */
 export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
@@ -24,7 +26,26 @@ export function MotionForm({ overlay }: { overlay: OverlayOf<"motion"> }) {
   const set = (key: string) => (value: Param) => editProject((p) => setParam(p, overlay.id, key, value), { mergeKey: `${overlay.id}:${key}` });
   const { params } = overlay.props;
   const asked = ({ needs }: Field) => !needs || (resolveParam(def.fields[needs.list], params[needs.list]) as unknown[]).length >= needs.count;
-  return Object.entries(def.fields).filter(([, spec]) => asked(spec)).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
+  const controls = Object.entries(def.fields).filter(([, spec]) => asked(spec)).map(([key, spec]) => <Control key={key} spec={spec} value={resolveParam(spec, overlay.props.params[key])} onChange={set(key)} />);
+  if (!isMapKind(overlay.props.kind)) return controls;
+  return (
+    <>
+      <Button className="w-full" onClick={() => openStudio(overlay.id)}><MapPinned aria-hidden="true" />{overlay.props.kind === "map_journey" ? "Open the map studio" : "Find a photo and look around"}</Button>
+      {controls}
+    </>
+  );
+}
+
+/** The places of a map. They are chosen and set in the studio, where they can be seen. */
+function StopList({ label, value }: { label: string; value: MapStop[] }) {
+  return (
+    <div>
+      <p className="mb-1 text-muted-foreground">{label}</p>
+      <ol className="space-y-1">
+        {value.map((stop, i) => <li key={i} className="flex items-center gap-2 rounded-md bg-white/5 px-2.5 py-1.5"><span className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-white/14 text-[0.6875rem]">{i + 1}</span><span className="min-w-0 flex-1 truncate">{stop.name || "No name"}</span><span className="shrink-0 text-xs text-muted-foreground tabular">{stop.hold.toFixed(1)} s</span></li>)}
+      </ol>
+    </div>
+  );
 }
 
 /** The colours a form is about, where that is not the open video, such as in a brand template. */
@@ -57,6 +78,10 @@ export function Control({ spec, value, onChange }: { spec: Field; value: Param; 
       return <FilePicker accept={PICTURE_FILES} label={spec.label} hasFile={Boolean(value)} onPicked={(src) => onChange(src)} onRemove={() => onChange("")} />;
     case "pictures":
       return <PictureList label={spec.label} value={value as string[]} max={spec.max} onChange={onChange} />;
+    case "stops":
+      return <StopList label={spec.label} value={value as MapStop[]} />;
+    case "panorama":
+      return <FilePicker accept={PICTURE_FILES} label={spec.label} hasFile={Boolean(value)} onPicked={(src) => onChange(src)} onRemove={() => onChange("")} />;
     case "icon":
       return <IconRow label={spec.label} value={String(value)} onChange={onChange} />;
   }

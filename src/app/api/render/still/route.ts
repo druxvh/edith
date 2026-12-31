@@ -1,6 +1,7 @@
 import { apiError } from "@/lib/server/media";
 import { renderFrame } from "@/lib/server/render-jobs";
 import { readProject } from "@/lib/server/render-request";
+import { MapKeysSchema } from "@/remotion/maps/keys";
 
 /** Renders one frame as a PNG. */
 export async function POST(request: Request) {
@@ -11,7 +12,8 @@ export async function POST(request: Request) {
   const frame = Number(body?.frame);
   if (!Number.isInteger(frame) || frame < 0 || frame >= project.durationInFrames) return apiError("That frame is outside the video.", 400);
   try {
-    const picture = await renderFrame(project, frame, new URL(request.url).origin);
+    const maps = MapKeysSchema.safeParse(body?.maps ?? {});
+    const picture = await renderFrame(project, frame, new URL(request.url).origin, maps.success ? maps.data : {});
     return new Response(new Uint8Array(picture), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Still failed", error);

@@ -21,7 +21,10 @@ function written(name: string, spec: Field): string {
       return `${name} colour`;
     case "icon":
       return `${name} icon`;
+    case "stops":
+      return `${name} [{name, note, lng, lat, zoom, pitch, bearing, hold, travel}, up to ${spec.max}]`;
     case "image":
+    case "panorama":
     case "pictures":
       return "";
     default:

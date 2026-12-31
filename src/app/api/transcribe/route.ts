@@ -12,7 +12,7 @@ import { SERVICES } from "@/lib/ai/providers";
 import { CLOUD_ENGINES, isCloud, SPEECH_MODEL_IDS, type CloudEngine, type SpeechEngine } from "@/lib/speech";
 import { TranscribeRequestSchema, type TranscribeLine, type TranscribeResponse } from "@/types/timeline";
 
-const serverKey = (engine: CloudEngine) => process.env[engine === "xai" ? "XAI_API_KEY" : SERVICES[engine].env] || undefined;
+const serverKey = (engine: CloudEngine) => process.env[engine === "xai" ? "XAI_API_KEY" : (SERVICES[engine].env ?? "")] || undefined;
 
 /** What the person chose, else the best thing that is ready: a model here, then a service this server has a key for, then nobody. */
 async function chooseEngine(asked: SpeechEngine | undefined): Promise<SpeechEngine | null> {
