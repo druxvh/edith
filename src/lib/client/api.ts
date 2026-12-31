@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ServerStatusSchema, type Connection, type ServerStatus } from "@/lib/ai/providers";
+import { ServerStatusSchema, type Connection, type ServerStatus, type ServiceId } from "@/lib/ai/providers";
 import { SpeechStatusSchema, type SpeechEngine, type SpeechModelId, type SpeechStatus } from "@/lib/speech";
 import {
   AiEditResponseSchema,
@@ -40,7 +40,7 @@ async function postJson<S extends z.ZodType>(url: string, body: unknown, schema:
 }
 
 /** Has a clip listened to. The answer arrives in lines, so progress can be shown on the way. */
-export async function transcribe(body: { src: string; durationInSeconds: number; engine?: SpeechEngine; deepgramKey?: string }, options: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<TranscribeResponse> {
+export async function transcribe(body: { src: string; durationInSeconds: number; engine?: SpeechEngine; apiKey?: string }, options: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<TranscribeResponse> {
   let response: Response;
   try {
     response = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: options.signal });
@@ -86,6 +86,21 @@ export const requestVoices = (body: VoicesRequest, signal?: AbortSignal): Promis
 
 export const fetchModels = (connection: Connection, signal?: AbortSignal): Promise<string[]> =>
   postJson("/api/providers/models", connection, z.object({ models: z.array(z.string()) }), signal).then((r) => r.models);
+
+/** Whether a service knows a key, in its own words. */
+export const checkKey = (id: ServiceId, apiKey: string | undefined, signal?: AbortSignal): Promise<string> =>
+  postJson("/api/providers/check", { id, apiKey: apiKey || undefined }, z.object({ message: z.string() }), signal).then((r) => r.message);
+
+export type SpeakerId = "elevenlabs" | "mistral" | "google";
+const VoiceSchema = z.object({ id: z.string(), name: z.string(), about: z.string().optional() });
+export type Voice = z.infer<typeof VoiceSchema>;
+export const fetchVoices = (provider: SpeakerId, apiKey: string | undefined, signal?: AbortSignal): Promise<Voice[]> =>
+  postJson("/api/providers/voices", { provider, apiKey: apiKey || undefined }, z.object({ voices: z.array(VoiceSchema) }), signal).then((r) => r.voices);
+
+export const makePicture = (body: { prompt: string; provider: string; model: string; apiKey?: string; shape?: string }, signal?: AbortSignal): Promise<{ src: string }> =>
+  postJson("/api/picture", body, z.object({ src: z.string() }), signal);
+export const makeSound = (body: { text: string; kind?: "voice" | "sound"; provider: string; model: string; voice?: string; apiKey?: string }, signal?: AbortSignal): Promise<{ src: string; seconds: number }> =>
+  postJson("/api/say", body, z.object({ src: z.string(), seconds: z.number() }), signal);
 
 let status: Promise<ServerStatus> | null = null;
 /** Asked once per visit. A failed answer is forgotten so the next caller tries again. */

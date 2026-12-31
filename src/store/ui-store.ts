@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { JobId } from "@/lib/ai/jobs";
 import type { BlockRef, EffectSeed } from "@/lib/edl/edit";
 import type { BrandTemplate } from "@/types/template";
 import type { AudioBlock, OverlayBlock } from "@/types/timeline";
@@ -51,6 +52,8 @@ interface UiState {
   recorder: boolean;
   /** Opens Settings on a certain page, when something sent the person there. */
   settingsPage: string | null;
+  /** The job that page should open, such as listening or directing. */
+  settingsJob: JobId | null;
   /** The layer whose name is being typed. */
   renaming: string | null;
   /** The marker whose name and settings are open. */
@@ -81,6 +84,7 @@ const initial: UiState = {
   dialog: null,
   recorder: false,
   settingsPage: null,
+  settingsJob: null,
   renaming: null,
   marker: null,
   template: null,

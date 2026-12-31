@@ -8,9 +8,9 @@ import { isFillerWord } from "../fillers";
 const ENDPOINT = "https://api.deepgram.com/v1/listen";
 /**
  * `numerals` writes "68" instead of "sixty eight", which the stat and chart beats rely on.
- * `diarize` tells voices apart, so captions break when someone else starts talking.
+ * `diarize_model` tells voices apart, so captions break when someone else starts talking.
  */
-const QUERY = "model=nova-3&filler_words=true&punctuate=true&numerals=true&diarize=true";
+const QUERY = "model=nova-3&filler_words=true&punctuate=true&numerals=true&diarize_model=latest";
 
 const ResponseSchema = z.object({
   results: z.object({
@@ -57,7 +57,7 @@ export async function transcribeFile(file: string, contentType: string, apiKey: 
   } as RequestInit);
 
   if (!response.ok) {
-    console.error("Deepgram error", response.status, await response.text().catch(() => ""));
+    console.error("Deepgram answered", response.status);
     throw new DeepgramError(
       response.status === 401 || response.status === 403
         ? "Deepgram rejected the key. Check it in Settings."

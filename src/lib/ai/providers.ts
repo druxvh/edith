@@ -34,6 +34,23 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-6";
 
+/** Services that do one thing and hold no conversation. They need a key as well. */
+export const SERVICE_IDS = ["elevenlabs", "deepgram", "maptiler", "mapillary"] as const;
+export type ServiceId = (typeof SERVICE_IDS)[number];
+export const SERVICES: Record<ServiceId, { name: string; summary: string; keyUrl: string; env: string }> = {
+  elevenlabs: { name: "ElevenLabs", summary: "Voices, listening and sound effects", keyUrl: "https://elevenlabs.io/app/settings/api-keys", env: "ELEVENLABS_API_KEY" },
+  deepgram: { name: "Deepgram", summary: "Fast listening", keyUrl: "https://console.deepgram.com", env: "DEEPGRAM_API_KEY" },
+  maptiler: { name: "MapTiler", summary: "Sharp satellite pictures for maps", keyUrl: "https://cloud.maptiler.com/account/keys", env: "MAPTILER_API_KEY" },
+  mapillary: { name: "Mapillary", summary: "Street photos from all round", keyUrl: "https://www.mapillary.com/dashboard/developers", env: "MAPILLARY_TOKEN" },
+};
+
+/** Everything a key can be kept for. */
+export const KEY_IDS = [...PROVIDER_IDS, ...SERVICE_IDS] as const;
+export const KeyIdSchema = z.enum(KEY_IDS);
+export type KeyId = z.infer<typeof KeyIdSchema>;
+export const isProvider = (id: string): id is ProviderId => (PROVIDER_IDS as readonly string[]).includes(id);
+export const keyInfo = (id: KeyId): { name: string; summary: string; keyUrl?: string; env?: string } => (isProvider(id) ? PROVIDERS[id] : SERVICES[id]);
+
 /** What one request needs to reach a model. Keys pass through the server and are never stored there. */
 export const ConnectionSchema = z.object({
   provider: ProviderIdSchema,
@@ -54,9 +71,8 @@ export const BriefSchema = z.object({
 export type Brief = z.infer<typeof BriefSchema>;
 
 export const ServerStatusSchema = z.object({
-  /** Providers the server already has a key for, from its environment. */
-  providers: z.array(ProviderIdSchema),
-  deepgram: z.boolean(),
+  /** What the server already has a key for, from its environment. */
+  providers: z.array(KeyIdSchema),
   /** Whether this server may call models on a local or private address. */
   localModels: z.boolean(),
   defaultModel: z.string(),

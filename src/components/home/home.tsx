@@ -15,6 +15,7 @@ import { TopBar } from "@/components/shell/top-bar";
 import { editTemplate } from "@/components/templates/actions";
 import { TemplateDialog } from "@/components/templates/template-dialog";
 import { TemplateButtons, TemplateList } from "@/components/templates/template-list";
+import { engineFor } from "@/components/settings/speech-page";
 import { Button } from "@/components/ui/button";
 import { previewProject } from "@/data/preview-project";
 import { SAMPLE_STILL_FRAME, sampleProject } from "@/data/sample-project";
@@ -23,11 +24,12 @@ import { setAspect, type AspectRatio } from "@/lib/edl/edit";
 import { FPS } from "@/lib/edl/time";
 import { RECIPES } from "@/lib/library/recipes";
 import { nameParts } from "@/lib/highlights/cut";
+import { isCloud } from "@/lib/speech";
 import { applyTemplate, factsFor } from "@/lib/template/apply";
 import { newId } from "@/lib/utils";
 import { DEFAULT_PRESET_ID } from "@/remotion/presets";
 import { listProjects, openProject, saveProject, type ProjectEntry } from "@/store/project-store";
-import { deepgramKey, directorRequest, useSettings } from "@/store/settings-store";
+import { directorRequest, hasKey, keyFor, useSettings } from "@/store/settings-store";
 import { templateById, useTemplates } from "@/store/template-store";
 import { setUi } from "@/store/ui-store";
 import type { HighlightsResponse } from "@/types/highlights";
@@ -131,8 +133,9 @@ export function Home({ demos }: { demos: string[] }) {
       }
       patch({ stage: "transcribe", share: null });
       const { cut, brief, speech } = useSettings.getState();
+      const engine = clip.kind === "upload" ? engineFor(speech, await speechStatus(signal).catch(() => null), (id) => hasKey(id)) : null;
       const { transcript, source, loudness, subject } = await transcribe(
-        { src, durationInSeconds: clip.durationInSeconds, engine: clip.kind === "upload" ? (speech ?? undefined) : undefined, deepgramKey: deepgramKey() },
+        { src, durationInSeconds: clip.durationInSeconds, engine: engine ?? undefined, apiKey: engine && isCloud(engine) ? keyFor(engine) : undefined },
         { signal, onProgress: (share) => patch({ share }) },
       );
       const director = directorRequest();

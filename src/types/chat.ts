@@ -131,6 +131,9 @@ export const ChatRequestSchema = z.object({
   message: z.string().min(1).max(12_000),
   /** What the app can do right now beyond cutting and drawing. */
   can: z.object({ picture: z.boolean().default(false), say: z.boolean().default(false) }).default({ picture: false, say: false }),
+  /** Names of what this person has saved, for the model to choose from. */
+  templates: z.array(z.string().max(80)).max(60).default([]),
+  directions: z.array(z.string().max(80)).max(60).default([]),
   /** Think longer before answering. */
   careful: z.boolean().default(false),
 });
@@ -138,6 +141,8 @@ export type ChatRequest = z.input<typeof ChatRequestSchema>;
 
 /** One line of the answer while it is being written. */
 export const ChatLineSchema = z.discriminatedUnion("type", [
+  /** The reply as far as it is written, and then the whole of it. */
+  z.object({ type: z.literal("saying"), text: z.string() }),
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("change"), change: z.unknown() }),
   z.object({ type: z.literal("remember"), text: z.string() }),
@@ -149,4 +154,4 @@ export const ChatLineSchema = z.discriminatedUnion("type", [
 ]);
 export type ChatLine = z.infer<typeof ChatLineSchema>;
 /** The lines that come from the model itself. */
-export type ChangeLine = Exclude<ChatLine, { type: "thinking" | "done" | "error" }>;
+export type ChangeLine = Exclude<ChatLine, { type: "saying" | "thinking" | "done" | "error" }>;

@@ -1,17 +1,31 @@
 import { create } from "zustand";
 import { z } from "zod";
-import { BriefSchema, PROVIDERS, ProviderIdSchema, type DirectorRequest, type ProviderId } from "@/lib/ai/providers";
+import { JobChoiceSchema, JobIdSchema, resolveJob, type JobChoice, type JobId, type LanguageJob, type Resolved } from "@/lib/ai/jobs";
+import { BriefSchema, isProvider, KeyIdSchema, PROVIDERS, ProviderIdSchema, type DirectorRequest, type KeyId, type ServerStatus } from "@/lib/ai/providers";
 import { SpeechEngineSchema } from "@/lib/speech";
 import { CutOptionsSchema } from "@/types/timeline";
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Earlier versions knew one provider, for the director. That choice becomes the one for directing. */
+function upgraded(value: unknown): unknown {
+  if (!isRecord(value) || value.jobs !== undefined || typeof value.provider !== "string") return value;
+  const model = isRecord(value.models) ? value.models[value.provider] : undefined;
+  return typeof model === "string" && model ? { ...value, jobs: { direct: { provider: value.provider, model } } } : value;
+}
+/** Keys used to be kept in two places. */
+function flattened(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.providers)) return value;
+  return { ...value.providers, ...(typeof value.deepgram === "string" && value.deepgram && { deepgram: value.deepgram }) };
+}
 
 /**
  * Choices that belong to the person, not to a project. Keys live only in this browser: they
  * are sent with a request, used once by the server, and never written down there.
  */
-const SettingsSchema = z.object({
-  /** Null follows the server: its own key if it has one, built-in rules otherwise. */
-  provider: ProviderIdSchema.nullable().default(null),
-  models: z.partialRecord(ProviderIdSchema, z.string()).default({}),
+const SettingsSchema = z.preprocess(upgraded, z.object({
+  /** Who does what. A job that is not in here goes to the best that there is a key for. */
+  jobs: z.partialRecord(JobIdSchema, JobChoiceSchema).default({}),
   baseUrls: z.partialRecord(ProviderIdSchema, z.string()).default({}),
   /** Who listens to new clips. Null takes the best thing that is ready. */
   speech: SpeechEngineSchema.nullable().default(null),
@@ -19,16 +33,15 @@ const SettingsSchema = z.object({
   cut: CutOptionsSchema.default({ pauses: true, fillers: true, pace: "natural" }),
   /** Off keeps keys only until the browser is closed. */
   rememberKeys: z.boolean().default(true),
-});
-const KeysSchema = z.object({
-  providers: z.partialRecord(ProviderIdSchema, z.string()).default({}),
-  deepgram: z.string().default(""),
-});
+}));
+const KeysSchema = z.preprocess(flattened, z.partialRecord(KeyIdSchema, z.string()));
 
 export type Settings = z.infer<typeof SettingsSchema>;
 export type Keys = z.infer<typeof KeysSchema>;
 interface SettingsState extends Settings {
   keys: Keys;
+  /** What the server can do by itself, once it has been asked. */
+  server: ServerStatus | null;
 }
 
 const SETTINGS_KEY = "edith:settings:v1";
@@ -47,7 +60,7 @@ function read<S extends z.ZodType>(storage: Storage | undefined, key: string, sc
 const inBrowser = typeof window !== "undefined";
 function load(): SettingsState {
   const settings = read(inBrowser ? localStorage : undefined, SETTINGS_KEY, SettingsSchema);
-  return { ...settings, keys: read(inBrowser ? (settings.rememberKeys ? localStorage : sessionStorage) : undefined, KEYS_KEY, KeysSchema) };
+  return { ...settings, keys: read(inBrowser ? (settings.rememberKeys ? localStorage : sessionStorage) : undefined, KEYS_KEY, KeysSchema), server: null };
 }
 
 export const useSettings = create<SettingsState>()(() => load());
@@ -57,14 +70,19 @@ export function updateSettings(patch: Partial<Settings>): void {
   save();
 }
 
-export function setKey(provider: ProviderId | "deepgram", value: string): void {
-  const { keys } = useSettings.getState();
-  useSettings.setState({ keys: provider === "deepgram" ? { ...keys, deepgram: value } : { ...keys, providers: { ...keys.providers, [provider]: value } } });
+export function setKey(id: KeyId, value: string): void {
+  const { [id]: _old, ...others } = useSettings.getState().keys;
+  useSettings.setState({ keys: value ? { ...others, [id]: value } : others });
   save();
+}
+/** Gives a job to someone, or back to whoever is best among the keys there are. */
+export function setJob(job: JobId, choice: JobChoice | null): void {
+  const { [job]: _old, ...others } = useSettings.getState().jobs;
+  updateSettings({ jobs: choice ? { ...others, [job]: choice } : others });
 }
 
 function save() {
-  const { keys, ...settings } = useSettings.getState();
+  const { keys, server: _server, ...settings } = useSettings.getState();
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     const [home, other] = settings.rememberKeys ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
@@ -75,16 +93,23 @@ function save() {
   }
 }
 
+type Known = Pick<SettingsState, "jobs" | "keys" | "server">;
+export const hasKey = (id: KeyId, { keys, server }: Pick<SettingsState, "keys" | "server"> = useSettings.getState()): boolean => Boolean(keys[id]) || (server?.providers.includes(id) ?? false);
+/** Who does a job right now, with the reason why. */
+export const whoDoes = (job: JobId, state: Known = useSettings.getState()): Resolved | null => resolveJob(job, state.jobs, (id) => hasKey(id, state));
+
 /** What to send with a request, or undefined to let the server decide. */
-export function directorRequest({ provider, models, baseUrls, keys }: SettingsState = useSettings.getState()): DirectorRequest | undefined {
-  const model = provider && models[provider];
-  if (!provider || !model) return undefined;
+export function requestFor(job: LanguageJob, state: SettingsState = useSettings.getState()): DirectorRequest | undefined {
+  const who = whoDoes(job, state);
+  if (!who || !isProvider(who.provider) || !who.model) return undefined;
+  const { provider, model } = who;
   return {
     provider,
     model,
-    ...(keys.providers[provider] && { apiKey: keys.providers[provider] }),
-    ...(PROVIDERS[provider].local && baseUrls[provider] && { baseUrl: baseUrls[provider] }),
+    ...(state.keys[provider] && { apiKey: state.keys[provider] }),
+    ...(PROVIDERS[provider].local && state.baseUrls[provider] && { baseUrl: state.baseUrls[provider] }),
   };
 }
+export const directorRequest = (): DirectorRequest | undefined => requestFor("direct");
 
-export const deepgramKey = () => useSettings.getState().keys.deepgram || undefined;
+export const keyFor = (id: KeyId): string | undefined => useSettings.getState().keys[id] || undefined;

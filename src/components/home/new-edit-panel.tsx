@@ -4,8 +4,8 @@ import { ArrowLeft, Check, ChevronRight, CircleAlert, Cpu, Ear, Loader2 } from "
 import { useId, useState, type ReactNode } from "react";
 import { Field, Segmented, SelectRow, Switch } from "@/components/bench/fields";
 import type { Clip } from "@/components/home/clip";
-import { useDirector, useServerStatus } from "@/components/settings/model-status";
-import { engineFor, SpeechChoices, useSpeech } from "@/components/settings/speech-page";
+import { useDirector } from "@/components/settings/model-status";
+import { SpeechChoices, useListener } from "@/components/settings/speech-page";
 import { newTemplate } from "@/components/templates/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -95,7 +95,7 @@ export function NewEditPanel({ clip, settings, job, picker, onSettings, onBack, 
           </Field>
           {settings.graphics ? (
             <>
-              <ChoiceRow icon={<Cpu aria-hidden="true" />} title={director.name} detail={director.connected ? `Directs the edit, ${director.detail}` : "Directs the edit. Connect Claude, GPT, Gemini or Ollama"} onClick={() => setUi({ dialog: "settings", settingsPage: "AI Director" })} />
+              <ChoiceRow icon={<Cpu aria-hidden="true" />} title={director.name} detail={director.connected ? `Directs the edit, ${director.detail}` : "Directs the edit. Connect Claude, GPT, Gemini or Ollama"} onClick={() => setUi({ dialog: "settings", settingsPage: "Keys and models", settingsJob: "direct" })} />
               {director.connected ? <Field label="Notes for the director" htmlFor={ids.notes}><Textarea id={ids.notes} rows={2} maxLength={1500} value={settings.notes} placeholder="Optional. What matters in this one?" onChange={(event) => onSettings({ notes: event.target.value })} /></Field> : null}
             </>
           ) : null}
@@ -138,19 +138,13 @@ function ChoiceRow({ icon, title, detail, onClick }: { icon: ReactNode; title: s
 
 /** Who will hear the clip. Until something can, it says what that means and how to change it. */
 function Listener() {
-  const choice = useSettings((s) => s.speech);
-  const key = useSettings((s) => s.keys.deepgram);
-  const server = useServerStatus();
-  const { status } = useSpeech();
+  const { engine, waiting, name, detail, status } = useListener();
   const [open, setOpen] = useState(false);
-  const hasKey = Boolean(key) || Boolean(server?.deepgram);
-  const engine = engineFor(choice, status, hasKey);
-  const waiting = status === null || server === null;
   const coming = status && !engine ? SPEECH_MODEL_IDS.find((id) => status.models[id].progress !== null) : undefined;
   return (
     <>
       {engine || waiting ? (
-        <ChoiceRow icon={<Ear aria-hidden="true" />} title={waiting ? "Checking speech recognition" : engine === "deepgram" ? "Deepgram Nova-3" : `${SPEECH_MODELS[engine as "accurate"].name}, on this computer`} detail={engine === "deepgram" ? "Listens to the clip over the internet" : "Listens to the clip. Nothing leaves this computer"} onClick={() => setOpen(true)} />
+        <ChoiceRow icon={<Ear aria-hidden="true" />} title={waiting ? "Checking speech recognition" : name} detail={waiting ? "One moment" : detail} onClick={() => setOpen(true)} />
       ) : coming ? (
         <ChoiceRow icon={<Loader2 className="animate-spin" aria-hidden="true" />} title={`${SPEECH_MODELS[coming].name}, ${Math.round((status!.models[coming].progress ?? 0) * 100)}% here`} detail="Create the edit whenever you like. It starts listening once this has arrived" onClick={() => setOpen(true)} />
       ) : (
@@ -163,7 +157,7 @@ function Listener() {
         <DialogContent className="sm:max-w-xl">
           <DialogTitle>Who should listen?</DialogTitle>
           <DialogDescription>Captions, cuts and graphics all start from the words in your clip.</DialogDescription>
-          {open ? <SpeechChoices hasKey={hasKey} /> : null}
+          {open ? <div className="thin-scroll max-h-[60dvh] overflow-y-auto p-px"><SpeechChoices /></div> : null}
           <div className="flex justify-end"><Button onClick={() => setOpen(false)}>Done</Button></div>
         </DialogContent>
       </Dialog>

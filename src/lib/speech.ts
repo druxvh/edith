@@ -27,8 +27,12 @@ export const SPEECH_MODEL_IDS = ["accurate", "quick"] as const satisfies (keyof 
 export const SpeechModelIdSchema = z.enum(SPEECH_MODEL_IDS);
 export type SpeechModelId = z.infer<typeof SpeechModelIdSchema>;
 
-/** Who listens to a new clip: a model on this computer, or Deepgram over the internet. */
-export const SpeechEngineSchema = z.enum([...SPEECH_MODEL_IDS, "deepgram"]);
+/** Services that listen over the internet, best first. */
+export const CLOUD_ENGINES = ["elevenlabs", "xai", "deepgram"] as const;
+export type CloudEngine = (typeof CLOUD_ENGINES)[number];
+export const isCloud = (engine: string): engine is CloudEngine => (CLOUD_ENGINES as readonly string[]).includes(engine);
+/** Who listens to a new clip: a model on this computer, or a service over the internet. */
+export const SpeechEngineSchema = z.enum([...SPEECH_MODEL_IDS, ...CLOUD_ENGINES]);
 export type SpeechEngine = z.infer<typeof SpeechEngineSchema>;
 
 export const SpeechStatusSchema = z.object({

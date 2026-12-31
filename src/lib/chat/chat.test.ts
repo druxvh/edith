@@ -167,9 +167,8 @@ describe("changes", () => {
       const settings = Object.fromEntries([...texts.slice(0, 1).map(([k]) => [k, "Mine"]), ...lists.map(([k, f]) => [k, f.type === "table" ? [{ label: "Mine", value: 1 }, { label: "Yours", value: 2 }] : ["Mine", "Yours"]])]);
       const { block } = build(kind, settings);
       const params = (block.props as { params: Record<string, unknown> }).params;
-      for (const [key, field] of texts) if (settings[key] === undefined) expect(params[key], `${kind}.${key}`).toBe("");
+      for (const [key] of texts) if (settings[key] === undefined) expect(params[key], `${kind}.${key}`).toBe("");
       for (const [key] of texts.slice(0, 1)) expect(params[key], `${kind}.${key}`).toBe("Mine");
-      void block;
     }
   });
 
@@ -177,7 +176,7 @@ describe("changes", () => {
     const withPicture = Object.entries(MOTION_GRAPHICS).find(([, def]) => Object.values(def.fields).some((f) => f.type === "image") && Object.values(def.fields).some((f) => f.type === "text"))!;
     const [kind, def] = withPicture;
     const image = Object.entries(def.fields).find(([, f]) => f.type === "image")![0];
-    const words = Object.fromEntries(Object.entries(def.fields).flatMap(([k, f]) => (f.type === "text" ? [[k, "Mine"]] : f.type === "list" ? [[k, ["Mine"]]] : [])));
+    const words = Object.fromEntries(Object.entries(def.fields).flatMap(([k, f]): [string, unknown][] => (f.type === "text" ? [[k, "Mine"]] : f.type === "list" ? [[k, ["Mine"]]] : [])));
     const { block } = build(kind, { ...words, [image]: "http://169.254.169.254/latest" });
     expect(JSON.stringify(block)).not.toContain("169.254");
   });

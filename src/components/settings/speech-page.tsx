@@ -1,12 +1,16 @@
 "use client";
 
-import { Check, CircleAlert, Cpu, Download, ExternalLink, Globe, Loader2, Trash2, X } from "lucide-react";
+import { Check, CircleAlert, Cpu, Download, Globe, Loader2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { speechAction, speechStatus } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
-import { SPEECH_MODEL_IDS, SPEECH_MODELS, type SpeechEngine, type SpeechModelId, type SpeechStatus } from "@/lib/speech";
+import { KeyField } from "@/components/settings/key-field";
+import { useServerStatus } from "@/components/settings/model-status";
+import { JOBS } from "@/lib/ai/jobs";
+import { keyInfo } from "@/lib/ai/providers";
+import { CLOUD_ENGINES, isCloud, SPEECH_MODEL_IDS, SPEECH_MODELS, type CloudEngine, type SpeechEngine, type SpeechModelId, type SpeechStatus } from "@/lib/speech";
 import { cn } from "@/lib/utils";
-import { updateSettings, useSettings } from "@/store/settings-store";
+import { hasKey, updateSettings, useSettings } from "@/store/settings-store";
 
 /** Model state from the server, asked again once a second while something is on its way. */
 export function useSpeech(): { status: SpeechStatus | null; act: (model: SpeechModelId, action: "download" | "cancel" | "remove") => Promise<void>; error: string | null } {
@@ -35,12 +39,25 @@ export function useSpeech(): { status: SpeechStatus | null; act: (model: SpeechM
   return { status, act, error };
 }
 
-/** Which engine a new clip will get, given what is chosen and what is ready. */
-export function engineFor(choice: SpeechEngine | null, status: SpeechStatus | null, hasKey: boolean): SpeechEngine | null {
-  const ready = (engine: SpeechEngine) => (engine === "deepgram" ? hasKey : Boolean(status?.allowed && status.models[engine].installed));
+/** Which engine a new clip will get, given what is chosen and what is ready. What runs here comes before what costs money. */
+export function engineFor(choice: SpeechEngine | null, status: SpeechStatus | null, has: (engine: CloudEngine) => boolean): SpeechEngine | null {
+  const ready = (engine: SpeechEngine) => (isCloud(engine) ? has(engine) : Boolean(status?.allowed && status.models[engine].installed));
   if (choice && ready(choice)) return choice;
-  return ([...SPEECH_MODEL_IDS, "deepgram"] as const).find(ready) ?? null;
+  return ([...SPEECH_MODEL_IDS, ...CLOUD_ENGINES] as const).find(ready) ?? null;
 }
+/** Who will listen to the next clip, and what it is called. */
+export function useListener(): { engine: SpeechEngine | null; waiting: boolean; name: string; detail: string; status: SpeechStatus | null } {
+  const choice = useSettings((s) => s.speech);
+  const keys = useSettings((s) => s.keys);
+  const server = useServerStatus();
+  const { status } = useSpeech();
+  const engine = engineFor(choice, status, (id) => hasKey(id, { keys, server }));
+  const waiting = status === null || server === null;
+  if (!engine) return { engine, waiting, status, name: "Nobody yet", detail: "Clips stay without captions, cuts and graphics" };
+  return isCloud(engine) ? { engine, waiting, status, name: CLOUD_INFO[engine].name, detail: `Listens over the internet, ${CLOUD_INFO[engine].price}` } : { engine, waiting, status, name: `${SPEECH_MODELS[engine].name}, on this computer`, detail: "Listens to the clip here, for free" };
+}
+
+const CLOUD_INFO: Record<CloudEngine, { name: string; why: string; price: string }> = Object.fromEntries(CLOUD_ENGINES.map((id) => { const pick = JOBS.listen.picks.find((p) => p.provider === id)!; return [id, { name: pick.name, why: pick.why, price: pick.price }]; })) as Record<CloudEngine, { name: string; why: string; price: string }>;
 
 export function ModelProgress({ progress, step, onCancel }: { progress: number; step: "download" | "unpack" | null; onCancel: () => void }) {
   return (
@@ -53,10 +70,13 @@ export function ModelProgress({ progress, step, onCancel }: { progress: number; 
 }
 
 /** Cards to choose who listens. Used in Settings and on the start screen. */
-export function SpeechChoices({ hasKey }: { hasKey: boolean }) {
+export function SpeechChoices() {
   const choice = useSettings((s) => s.speech);
+  const keys = useSettings((s) => s.keys);
+  const server = useServerStatus();
   const { status, act, error } = useSpeech();
-  const active = engineFor(choice, status, hasKey);
+  const has = (id: CloudEngine) => hasKey(id, { keys, server });
+  const active = engineFor(choice, status, has);
   const pick = (speech: SpeechEngine) => updateSettings({ speech });
   return (
     <div className="space-y-2">
@@ -75,7 +95,7 @@ export function SpeechChoices({ hasKey }: { hasKey: boolean }) {
               </div>
               {state?.installed ? (
                 <div className="flex shrink-0 items-center gap-1">
-                  {on ? <span className="flex items-center gap-1 text-xs text-[#5fd38d]"><Check className="size-3.5" aria-hidden="true" />In use</span> : <Button variant="secondary" size="xs" onClick={() => pick(id)}>Use this</Button>}
+                  {on ? <InUse /> : <Button variant="secondary" size="xs" onClick={() => pick(id)}>Use this</Button>}
                   <Button variant="ghost" size="icon-xs" className="size-6" aria-label={`Remove ${info.name}`} title={`Remove it and free ${info.megabytes} MB`} onClick={() => void act(id, "remove")}><Trash2 aria-hidden="true" /></Button>
                 </div>
               ) : state && state.progress === null ? (
@@ -88,16 +108,27 @@ export function SpeechChoices({ hasKey }: { hasKey: boolean }) {
           </div>
         );
       })}
-      <div className={cn("flex items-start gap-3 rounded-xl p-3.5 ring-1", active === "deepgram" ? "bg-white/8 ring-white/40" : "bg-white/3 ring-line")}>
-        <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-white">Deepgram Nova-3 <span className="font-normal text-muted-foreground">over the internet</span></p>
-          <p className="mt-0.5 text-xs text-pretty text-muted-foreground">Fast on any computer. Needs your own key, and the clip is sent to Deepgram.</p>
-        </div>
-        {active === "deepgram" ? <span className="flex shrink-0 items-center gap-1 text-xs text-[#5fd38d]"><Check className="size-3.5" aria-hidden="true" />In use</span> : hasKey ? <Button variant="secondary" size="xs" className="shrink-0" onClick={() => pick("deepgram")}>Use this</Button> : <a href="https://console.deepgram.com" target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 text-xs text-value hover:underline">Get a key<ExternalLink className="size-3" aria-hidden="true" /></a>}
-      </div>
+      {CLOUD_ENGINES.map((id) => {
+        const { name, why, price } = CLOUD_INFO[id];
+        const on = active === id;
+        return (
+          <div key={id} className={cn("rounded-xl p-3.5 ring-1", on ? "bg-white/8 ring-white/40" : "bg-white/3 ring-line")}>
+            <div className="flex items-start gap-3">
+              <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-white">{name} <span className="font-normal text-muted-foreground">over the internet</span></p>
+                <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{why} {price}. The sound of your clip is sent to {keyInfo(id).name}.</p>
+              </div>
+              {on ? <InUse /> : has(id) ? <Button variant="secondary" size="xs" className="shrink-0" onClick={() => pick(id)}>Use this</Button> : null}
+            </div>
+            {has(id) ? null : <div className="mt-3 pl-7"><KeyField id={id} onReady={() => pick(id)} /></div>}
+          </div>
+        );
+      })}
       {status && !status.allowed ? <p className="rounded-lg bg-[#ffb84d]/12 p-3 text-xs text-pretty ring-1 ring-[#ffb84d]/35">Models on this computer are switched off on this server. Start it with <code className="font-mono">EDITH_LOCAL_MODELS=1</code>, or run <code className="font-mono">npm run dev</code>.</p> : null}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>
   );
 }
+
+export const InUse = () => <span className="flex shrink-0 items-center gap-1 text-xs text-[#5fd38d]"><Check className="size-3.5" aria-hidden="true" />In use</span>;

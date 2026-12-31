@@ -1016,13 +1016,14 @@ export const TranscribeRequestSchema = z.object({
   durationInSeconds: z.number().positive(),
   /** Who should listen. Left out, the server takes the best thing it has. */
   engine: SpeechEngineSchema.optional(),
-  deepgramKey: z.string().trim().max(400).optional(),
+  /** The key for a service that listens over the internet. */
+  apiKey: z.string().trim().max(400).optional(),
 });
 
 export const TranscribeResponseSchema = z.object({
   transcript: z.array(TranscriptWordSchema),
   /** `none` means nobody listened. `mock` only appears in edits from an earlier version. */
-  source: z.enum(["local", "deepgram", "sample", "mock", "none"]),
+  source: z.enum(["local", "deepgram", "elevenlabs", "xai", "sample", "mock", "none"]),
   /** Loudness of the recording, for sound-reactive graphics. */
   loudness: z.string().optional(),
   /** Where the speaker is in each shot, for framing. */
