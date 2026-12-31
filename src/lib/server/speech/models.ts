@@ -2,7 +2,7 @@ import "server-only";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -116,5 +116,3 @@ export async function removeModel(id: SpeechModelId): Promise<void> {
   await rm(modelPath(id), { recursive: true, force: true });
 }
 
-/** Rough free space check is left to the system: a full disk fails the download with its own message. */
-export const modelBytes = async (id: SpeechModelId) => (await stat(path.join(modelPath(id), "encoder.int8.onnx")).catch(() => null))?.size ?? 0;

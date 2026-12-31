@@ -394,7 +394,6 @@ export const EffectsSchema = z.array(EffectSchema).max(MAX_EFFECTS);
 
 /** Where a block of effects works. Boxes and ellipses can be moved, turned and keyed like any graphic. */
 export const AREAS = ["frame", "box", "ellipse"] as const;
-export type Area = (typeof AREAS)[number];
 export const AdjustmentPropsSchema = z.object({
   area: z.enum(AREAS),
   /** Size of a box or an ellipse, in pixels of the 1080px design. */
@@ -1077,7 +1076,6 @@ export const PACES = ["calm", "natural", "tight"] as const;
 export const PaceSchema = z.enum(PACES);
 export type Pace = z.infer<typeof PaceSchema>;
 export const CutOptionsSchema = z.object({ pauses: z.boolean(), fillers: z.boolean(), pace: PaceSchema.default("natural") });
-export type CutOptions = z.infer<typeof CutOptionsSchema>;
 
 export const AiEditRequestSchema = z.object({
   transcript: z.array(TranscriptWordSchema),

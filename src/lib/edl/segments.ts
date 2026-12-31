@@ -211,10 +211,6 @@ export function exactIn(segments: ARollSegment[]): (sourceFrame: number) => numb
   return (sourceFrame) => { const on = plays(sourceFrame); const clip = on.find((s) => !s.teaser) ?? on[0]; return clip ? placeIn(clip, sourceFrame) : null; };
 }
 
-/** Every place a source frame plays. The same words can be heard twice, as a taste at the start and in full later. */
-export const sourceToTimelineAll = (segments: ARollSegment[], sourceFrame: number): number[] =>
-  segments.flatMap((segment) => (sourceFrame >= segment.sourceStartFrame && sourceFrame < sourceEnd(segment) ? [placeIn(segment, sourceFrame)] : []));
-
 export const placeIn = (segment: ARollSegment, sourceFrame: number) => segment.startFrame + Math.min(Math.round((sourceFrame - segment.sourceStartFrame) / speedOf(segment)), segment.durationInFrames - 1);
 
 /**

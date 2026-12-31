@@ -32,13 +32,13 @@ export const readDemo = (raw: unknown) => FileSchema.parse(raw);
 export const HOW_INDIA_PAYS: Demo = {
   id: "how-india-pays",
   name: "How India really pays",
-  about: "Ten minutes at a dinner table, cut to five. The intro, chapters, logo and music all come from one brand template.",
-  seconds: 291,
+  about: "Ten minutes at a dinner table, cut to five, with soft cuts and India at night from above. Intro, chapters, logo and music come from one brand template.",
+  seconds: 317,
   thumb: "/demo/how-india-pays.jpg",
-  still: 1404,
+  still: 1560,
   credit: { short: "Footage: WTF, Nikhil Kamath.", url: "https://youtu.be/hBvInWQWpZ0" },
   footage: "/demo/how-india-pays.mp4",
-  removed: 323,
+  removed: 298,
   load: async () => {
     const response = await fetch("/demo/how-india-pays.json");
     if (!response.ok) throw new Error("That demo is not here.");

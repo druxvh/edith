@@ -2,6 +2,9 @@
   "name": "edith",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -57,5 +60,9 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "ws": "^8.23.4",
+    "minimatch@^11.0.0": "^11.0.31"
   }
 }

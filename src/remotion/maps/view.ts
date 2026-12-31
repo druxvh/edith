@@ -81,6 +81,8 @@ export class MapView {
   private still: HTMLCanvasElement | null = null;
   /** When somebody has last moved the camera. */
   private moved = 0;
+  /** Counts the journeys it was asked to get ready for. Only the last one matters. */
+  private journeys = 0;
 
   constructor(box: HTMLElement, private style: StyleSpecification, camera: MapCamera, options: Partial<MapOptions> = {}) {
     this.camera = this.asked = camera;
@@ -125,8 +127,14 @@ export class MapView {
     this.turnTo(camera);
     // At once, so that the ground is on the same frame as what is drawn over it.
     this.map.redraw();
-    this.still?.remove();
+    this.takeStillAway();
+  }
+
+  private takeStillAway(): void {
+    if (!this.still) return;
+    this.still.remove();
     this.still = null;
+    if (this.map) this.map.getCanvas().style.visibility = "";
   }
 
   private turnTo(camera: MapCamera): void {
@@ -216,6 +224,8 @@ export class MapView {
       still.getContext("2d")?.drawImage(canvas, 0, 0);
       map.getContainer().append(still);
       this.still = still;
+      // Space around the Earth is clear, and the place that is visited would shine through it.
+      canvas.style.visibility = "hidden";
     }
     this.turnTo(camera);
     map.redraw();
@@ -228,7 +238,11 @@ export class MapView {
    * camera is going to stay, and what it only passes is fetched in the background after that. Resolves when it is back.
    */
   async scout(views: View[], at = 0): Promise<void> {
-    if (!(await this.ready) || !this.map) return;
+    const journey = ++this.journeys;
+    const over = () => this.gone || journey !== this.journeys;
+    if (!(await this.ready) || over()) return;
+    // First of all what can be seen now.
+    await this.idle(VISIT_MS);
     const coming = views.filter((view) => view.due > at);
     const stays = coming.filter((view) => view.matters);
     /** Has the browser fetch what the map has not been to. */
@@ -236,24 +250,25 @@ export class MapView {
       const list = new Set<string>();
       for (const { camera } of [...first, ...coming.filter((view) => !view.matters)]) for (const address of this.tilesFor(camera)) if (list.size < MOST && !fetched.has(address)) list.add(address);
       this.show(this.camera);
-      void fetchTiles([...list], () => this.gone);
+      void fetchTiles([...list], over);
     };
     let interrupted = false;
-    for (let i = 0; i < stays.length && !this.gone; ) {
+    for (let i = 0; i < stays.length && !over(); ) {
       if (await this.visit(stays[i].camera)) { i += 1; continue; }
       // It plays, or somebody is looking for a moment. The map goes on with this once they pause.
-      if (!interrupted) fetchRest(stays.slice(i));
+      if (!interrupted && !over()) fetchRest(stays.slice(i));
       interrupted = true;
-      while (!this.gone && performance.now() - this.moved < CALM_MS) await wait(150);
+      while (!over() && performance.now() - this.moved < CALM_MS) await wait(150);
     }
-    if (this.gone) return;
+    if (over()) return;
     this.show(this.camera);
     await this.idle(VISIT_MS);
-    if (!interrupted && !this.gone) fetchRest([]);
+    if (!interrupted && !over()) fetchRest([]);
   }
 
   remove(): void {
     this.gone = true;
+    this.takeStillAway();
     this.map?.remove();
     this.map = null;
   }

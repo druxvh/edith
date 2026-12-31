@@ -4,7 +4,7 @@ import { updateOverlay } from "@/lib/edl/edit";
 import { makeStop } from "@/lib/map/stops";
 import { flightSeconds } from "@/remotion/maps/camera";
 import { pausePlayback } from "@/store/playback-store";
-import { editProject, useProjectStore } from "@/store/project-store";
+import { editProject } from "@/store/project-store";
 import { setUi, useUiStore } from "@/store/ui-store";
 import type { Place } from "@/types/map";
 import type { MapStop, OverlayOf, Param, TimelineProject } from "@/types/timeline";
@@ -51,4 +51,3 @@ export function newMap(kind: "map_journey" | "look_around" = "map_journey"): voi
   openStudio(id);
 }
 export const isMapKind = (kind: string) => kind === "map_journey" || kind === "look_around";
-export const currentBlock = (id: string | null): MapBlock | undefined => mapBlock(useProjectStore.getState().project, id);

@@ -1,5 +1,4 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { useComfort } from "@/store/comfort-store";
 
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
@@ -17,9 +16,3 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** Whether things should keep still: the choice made in Settings, else the computer's own. */
-export function useReducedMotion(): boolean {
-  const system = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const choice = useComfort((state) => state.motion);
-  return choice === "less" || (choice === "system" && system);
-}

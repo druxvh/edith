@@ -22,12 +22,6 @@ export function setTransition(project: TimelineProject, toSegmentId: string, id:
 export const addTransition = (project: TimelineProject, toSegmentId: string, id: string): TimelineProject =>
   project.transitions.some((t) => t.toSegmentId === toSegmentId) ? project : setTransition(project, toSegmentId, id);
 
-/** Gives every transition in the video the same style. */
-export const setAllTransitions = (project: TimelineProject, patch: TransitionPatch): TimelineProject => ({
-  ...project,
-  transitions: project.transitions.map((t) => ({ id: t.id, toSegmentId: t.toSegmentId, durationInFrames: t.durationInFrames, kind: t.kind, ...patch })),
-});
-
 export function updateTransition(
   project: TimelineProject,
   id: string,

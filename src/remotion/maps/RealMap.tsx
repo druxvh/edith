@@ -49,7 +49,7 @@ export function RealMap({ look, camera, areas = [], areaColor, strength = 1, jou
     if (quiet || !box.current) return;
     // Photographs shimmer when they move, unless they are drawn finer than they are shown.
     const fine = isRendering ? window.devicePixelRatio * (base === "satellite" || base === "night" ? 1.5 : 1.25) : 1;
-    const made = new MapView(box.current, first.current.dress, first.current.camera, { pixelRatio: fine, maxCanvasSize: [8192, 8192] });
+    const made = new MapView(box.current, first.current.dress, first.current.camera, { pixelRatio: fine, maxCanvasSize: [8192, 8192], ...(isRendering && { maxTileCacheZoomLevels: 5, refreshExpiredTiles: false }) });
     view.current = made;
     const handle = isRendering ? delayRender("Starting the map", { timeoutInMilliseconds: 120_000 }) : null;
     let lacking = true;

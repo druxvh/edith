@@ -38,7 +38,6 @@ export const PictureRequestSchema = z.object({
   apiKey: z.string().trim().max(400).optional(),
   shape: z.enum(["16:9", "9:16", "1:1", "4:5"]).default("16:9"),
 });
-export type PictureRequest = z.input<typeof PictureRequestSchema>;
 
 /** The nearest size this maker knows. */
 const OPENAI_SIZES = { "16:9": "1536x1024", "9:16": "1024x1536", "1:1": "1024x1024", "4:5": "1024x1536" } as const;
@@ -81,7 +80,6 @@ export const SpeechRequestSchema = z.object({
   voice: z.string().trim().max(120).optional(),
   apiKey: z.string().trim().max(400).optional(),
 });
-export type SpeechRequest = z.input<typeof SpeechRequestSchema>;
 type Speaker = z.output<typeof SpeechRequestSchema>["provider"];
 
 const SPEAKER_NAMES: Record<Speaker, string> = { elevenlabs: "ElevenLabs", mistral: "Mistral", google: "Google Gemini" };

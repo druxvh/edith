@@ -10,6 +10,7 @@ import { loadCountries, pickCountries } from "@/remotion/maps/countries";
 import { mapKeys, onMapKeys } from "@/remotion/maps/keys";
 import { unpackLine } from "@/remotion/maps/line";
 import { creditsFor, mapStyle, type MapLook } from "@/remotion/maps/style";
+import { prefersLessMotion } from "@/store/comfort-store";
 import { MapView } from "@/remotion/maps/view";
 import type { MapStop } from "@/types/timeline";
 
@@ -90,7 +91,7 @@ export function LiveMap({ look, stops, active, areas, areaColor, line, color, on
       if (same(here, { lng, lat, zoom, pitch, bearing })) return;
       const near = Math.abs(here.lng - lng) + Math.abs(here.lat - lat) < 20 / 2 ** Math.min(zoom, here.zoom);
       const target = { center: [lng, lat] as [number, number], zoom, pitch, bearing };
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return void map.jumpTo(target);
+      if (prefersLessMotion()) return void map.jumpTo(target);
       if (near) map.easeTo({ ...target, duration: 350 });
       else map.flyTo({ ...target, duration: 1500 });
       heading.current = { lng, lat, zoom, pitch, bearing };

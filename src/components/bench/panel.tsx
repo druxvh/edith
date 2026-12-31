@@ -10,49 +10,6 @@ export function Panel({ label, className, children }: { label: string; className
   );
 }
 
-export interface TabItem<T extends string> {
-  id: T;
-  label: string;
-}
-
-/** Panel tabs: plain words with a rule under the open one. */
-export function PanelTabs<T extends string>({ label, tabs, value, onChange, children }: { label: string; tabs: TabItem<T>[]; value: T; onChange: (id: T) => void; children?: ReactNode }) {
-  return (
-    <div className="flex h-9 shrink-0 items-center border-b px-3">
-      <div role="tablist" aria-label={label} className="flex h-full min-w-0 gap-5 overflow-x-auto [scrollbar-width:none]">
-        {tabs.map((tab) => {
-          const open = tab.id === value;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={open}
-              tabIndex={open ? 0 : -1}
-              onClick={() => onChange(tab.id)}
-              onKeyDown={(event) => {
-                const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-                if (!step) return;
-                event.preventDefault();
-                const next = tabs[(tabs.findIndex((t) => t.id === value) + step + tabs.length) % tabs.length];
-                onChange(next.id);
-                (event.currentTarget.parentElement?.children[tabs.indexOf(next)] as HTMLElement | undefined)?.focus();
-              }}
-              className={cn(
-                "relative h-full shrink-0 text-sm whitespace-nowrap outline-none focus-visible:text-value",
-                open ? "text-white after:absolute after:inset-x-0 after:bottom-1 after:h-0.5 after:rounded-full after:bg-white" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="ml-auto flex items-center gap-0.5 pl-2">{children}</div>
-    </div>
-  );
-}
-
 export function PanelTitle({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">

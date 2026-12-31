@@ -1,5 +1,4 @@
-import { GRAPHICS_LAYER, layerById } from "../edl/layers";
-import { addAudio, addOverlay, alternateFraming, openCuts, setTransition, transformAt } from "../edl/edit";
+import { addAudio, addOverlay, alternateFraming, openCuts, setTransition } from "../edl/edit";
 import { sourceEnd } from "../edl/segments";
 import type { AspectRatio } from "../edl/edit";
 import { setAspect } from "../edl/edit";
@@ -214,9 +213,3 @@ export const RECIPES: Recipe[] = [
   },
 ];
 
-/** Whether a graphic still sits where it was put, used by tests to prove that recipes respect manual work. */
-export const keepsManualWork = (before: TimelineProject, after: TimelineProject): boolean =>
-  before.overlays.every((o) => {
-    const now = after.overlays.find((n) => n.id === o.id);
-    return now !== undefined && now.startFrame === o.startFrame && JSON.stringify(transformAt(now, 0)) === JSON.stringify(transformAt(o, 0));
-  }) && Boolean(layerById(after, GRAPHICS_LAYER));

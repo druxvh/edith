@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { KeyId, ProviderId } from "./providers";
+import type { KeyId } from "./providers";
 
 /**
  * Everything Edith can hand to a model, and which one is worth taking for it. Checked against the makers'
@@ -177,4 +177,3 @@ export const SETUPS: Setup[] = [
   { id: "free", name: "Free and private", about: "Everything on this computer, with Ollama and Parakeet. Nothing leaves it.", keys: [], jobs: { listen: choice("here", "accurate"), direct: choice("ollama", "bonsai-2:9b"), chat: choice("ollama", "bonsai-2:9b"), look: choice("ollama", "bonsai-2:9b") } },
 ];
 export type LanguageJob = Extract<JobId, "direct" | "chat" | "look">;
-export const isLanguageProvider = (id: string): id is ProviderId => ["anthropic", "openai", "google", "openrouter", "groq", "mistral", "xai", "deepseek", "ollama", "custom"].includes(id);

@@ -9,7 +9,6 @@ import { layersOf, updateLayer, videoLayer } from "../edl/layers";
 import { exactIn, isStill, segmentAt, segmentEnd, sourceEnd, sourceToTimelineExact, speedOf, talkSpan, timelineToSource } from "../edl/segments";
 import { clamp, formatClock, secondsToFrames } from "../edl/time";
 import { DEFAULT_TRANSITION_FRAMES } from "../edl/transitions";
-import { coversByItself } from "../edl/visibility";
 import { framesOf, keepStretches, openWith } from "../highlights/cut";
 import { bestLine, findHighlights } from "../highlights/find";
 import { CAPTION_TEMPLATES, LOOK_NAMES, MOVE_NAMES, MUSIC, SOUNDS } from "../library/animations";
@@ -582,9 +581,6 @@ function cutNear(project: TimelineProject, frame: number): { project: TimelinePr
   const clip = split.aRollSegments.find((s) => s.startFrame === at);
   return clip && edit.canTransitionInto(split, clip.id) ? { project: split, id: clip.id } : null;
 }
-
-/** Whether something would hide the speaker while they go on talking, which is worth saying. */
-export const hidesSpeaker = (what: string, settings: Record<string, unknown>): boolean => { try { return coversByItself(build(what, settings).block); } catch { return false; } };
 
 /** Carries out one change, or says in plain words why it cannot be done. */
 export function applyChange(project: TimelineProject, change: Change, env: Env): Done {

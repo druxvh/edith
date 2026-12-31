@@ -108,6 +108,7 @@ function SetupTab({ onDone }: { onDone: () => void }) {
         ))}
       </div>
       <ol className="mt-4 space-y-3 rounded-xl bg-white/4 p-4">
+        {local && state.server?.localModels === false ? <li><LocalOff /></li> : null}
         {setup.keys.map((id) => <Step key={id} done={hasKey(id, state)}><KeyField id={id} label /></Step>)}
         {chosen === "free" ? <Step done={atHome}><OllamaSteps model={homeModel} /></Step> : null}
         {local ? (
@@ -124,6 +125,8 @@ function SetupTab({ onDone }: { onDone: () => void }) {
     </div>
   );
 }
+
+const LocalOff = () => <p className="text-xs text-pretty text-[#ffc56b]">Local models are switched off on this server. Start it with EDITH_LOCAL_MODELS=1, or run npm run dev.</p>;
 
 const Step = ({ done, children }: { done: boolean; children: ReactNode }) => (
   <li className="flex gap-3">
@@ -259,7 +262,7 @@ function OtherModel({ job }: { job: LanguageJob }) {
   return (
     <div className="space-y-3 rounded-lg bg-white/4 p-3 ring-1 ring-line">
       <SelectRow label="From" value={provider} options={PROVIDER_IDS.map((value) => ({ value, label: `${PROVIDERS[value].name}: ${PROVIDERS[value].summary}` }))} onChange={(next) => { setProvider(next); setModel(suggestedModel(job, next) ?? ""); }} />
-      {info.local && !localAllowed ? <p className="text-xs text-pretty text-[#ffc56b]">Local models are switched off on this server. Start it with EDITH_LOCAL_MODELS=1, or run npm run dev.</p> : null}
+      {info.local && !localAllowed ? <LocalOff /> : null}
       {info.local ? (
         <Field label="Server address" htmlFor={ids.url}>
           <Input id={ids.url} value={baseUrl} placeholder={info.baseUrl} spellCheck={false} className="font-mono text-xs" onChange={(event) => updateSettings({ baseUrls: { ...useSettings.getState().baseUrls, [provider]: event.target.value.trim() } })} onBlur={() => void check(provider)} onKeyDown={(event) => event.key === "Enter" && void check(provider)} />

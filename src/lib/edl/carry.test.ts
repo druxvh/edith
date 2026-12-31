@@ -5,7 +5,7 @@ import type { TimelineProject, TranscriptWord } from "../../types/timeline";
 import { buildCaptions } from "./captions";
 import { chaptersOf, setChapters } from "./chapters";
 import * as edit from "./edit";
-import { isStill, packSegments, playsAt, segmentAt, segmentEnd, sourceEnd, sourceToTimelineAll } from "./segments";
+import { isStill, packSegments, playsAt, segmentAt, segmentEnd, sourceEnd } from "./segments";
 
 /** What a cut, a move or a change of speed does to everything that lies on the footage. */
 const talk = talkProject("editorial-dark");
@@ -37,7 +37,6 @@ describe("finding clips", () => {
     const plays = playsAt(clips);
     for (let f = -5; f < 2400; f += 7) expect(plays(f)).toEqual(clips.filter((s) => f >= s.sourceStartFrame && f < sourceEnd(s)));
     for (let f = -3; f < segmentEnd(clips.at(-1)!) + 5; f += 3) expect(segmentAt(clips, f)).toBe(clips.find((s) => f >= s.startFrame && f < segmentEnd(s)));
-    expect(sourceToTimelineAll(clips, 700)).toHaveLength(plays(700).length);
   });
 });
 
